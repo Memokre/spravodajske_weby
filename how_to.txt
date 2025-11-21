@@ -9,3 +9,8 @@ pip install -e . => in root directory
 
 python -m Orange.canvas   in active env
 
+
+
+git add .
+git commit -m "Initial code upload"
+git push origin main
