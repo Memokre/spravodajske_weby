@@ -1,0 +1,11 @@
+
+
+activate in the admin powershell :(
+
+pip install -e . => in root directory
+
+
+.\env\Scripts\activate
+
+python -m Orange.canvas   in active env
+
