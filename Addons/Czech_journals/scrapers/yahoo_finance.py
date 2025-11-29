@@ -1,30 +1,30 @@
-import sys
-import subprocess
-import time
+import asyncio
 import random
 import re
 import hashlib
+import traceback
+import sys
 from datetime import datetime
-from typing import Dict, Any, List, Optional, Callable
+from typing import Dict, Any, List, Optional, Callable, Set
 from urllib.parse import urljoin
 from bs4 import BeautifulSoup
-from Addons.Czech_journals.browser_manager import BrowserManager
 
-# Database Import
-from Addons.Czech_journals import database
-
-# Playwright Import
+# --- IMPORTS ---
+# We assume base_scraper.py is in the same package/folder
 try:
-    from playwright.sync_api import sync_playwright, Page, Error as PlaywrightError
+    from Addons.Czech_journals.scrapers.base_scraper import BaseScraper
 except ImportError:
-    sync_playwright = None
+    # Fallback for local testing if path differs
+    from .base_scraper import BaseScraper
+
+from Addons.Czech_journals import database
 
 # --- CONSTANTS ---
 BASE_URL = "https://finance.yahoo.com/"
 SOURCE_SHORT = "yahoo"
 SOURCE_FULL = "finance.yahoo.com"
 
-# --- HELPER FUNCTIONS ---
+# --- HELPER FUNCTIONS (Preserved from your original code) ---
 
 def get_md5_hash(url: str) -> str:
     return hashlib.md5(url.encode('utf-8')).hexdigest()[-8:]
@@ -49,242 +49,233 @@ def extract_financial_metrics(content: str) -> dict[str, list[str]]:
         "acronyms": acronyms
     }
 
-def ensure_browsers_installed(log_callback: Callable[[str], None] = print):
-    try:
-        log_callback("[Setup] Checking Playwright browsers...")
-        subprocess.check_call([sys.executable, "-m", "playwright", "install", "chromium"])
-    except Exception as e:
-        log_callback(f"[Setup] Warning: Browser install check failed: {e}")
+# --- ASYNC SCRAPER CLASS ---
 
-# --- PLAYWRIGHT INTERACTIONS ---
+class YahooScraper(BaseScraper):
+    def __init__(self, log_callback, progress_callback, stop_check_callback):
+        # Initialize BaseScraper with 5 concurrent tabs
+        # You can increase max_concurrency if your machine has more RAM
+        super().__init__(headless=True, max_concurrency=5)
+        self.log = log_callback
+        self.progress = progress_callback
+        self.should_stop = stop_check_callback
 
-def handle_cookie_popup(page: 'Page', url: str, log_callback: Callable[[str], None]):
-    log_callback(f"[Cookies] Navigating to {url}...")
-    try:
-        page.goto(url, timeout=60000)
-        page.wait_for_load_state('domcontentloaded')
-        time.sleep(2)
-
-        accept_button = page.locator('button[name="agree"], button:has-text("Accept all")').first
-        reject_button = page.locator('button[name="reject"], button:has-text("Reject all")').first
-
-        if accept_button.is_visible():
-            log_callback("[Cookies] Popup detected. Clicking 'Accept'...")
-            accept_button.click()
-            time.sleep(2)
-        elif reject_button.is_visible():
-            log_callback("[Cookies] Popup detected. Clicking 'Reject'...")
-            reject_button.click()
-            time.sleep(2)
-        else:
-            log_callback("[Cookies] No popup found.")
-            
-    except Exception as e:
-        log_callback(f"[Cookies] Warning: {e}")
-
-
-def scrape_article_links(page: 'Page', base_url: str, log_callback: Callable[[str], None]) -> set[str]:
-    log_callback("[Links] Scanning for article links...")
-    
-    try:
-        # 1. Scroll logic (Matches funcs.py)
-        log_callback("[Links] Scrolling to trigger lazy loading...")
-        for i in range(5):  # Increased from 3 to 5 to match funcs.py
-            page.keyboard.press("PageDown")
-            time.sleep(1.5)
+    async def get_links(self) -> Set[str]:
+        """
+        Navigates to the main page, scrolls to load dynamic content, and extracts links.
+        Uses a fresh Stealth Context.
+        """
+        self.log("[Links] Requesting stealth context...")
+        context = await self.browser.new_context()
+        page = await self.get_stealth_page(context)
         
-        page.keyboard.press("End")
-        time.sleep(2)
-
-        # 2. CRITICAL FIX: Wait for the news stream to actually attach to the DOM
         try:
-            log_callback("[Links] Waiting for stream items to load...")
-            page.wait_for_selector('li.stream-item', state="attached", timeout=10000)
-        except Exception:
-            log_callback("[Links] Warning: Timed out waiting for specific stream selector.")
+            self.log(f"[Links] Navigating to {BASE_URL}...")
+            await page.goto(BASE_URL, timeout=60000, wait_until="domcontentloaded")
+            
+            # 1. Handle Cookie Popup (Simplified async version)
+            try:
+                # Yahoo often uses 'consent' or 'agree' in name attributes
+                # We wait briefly to see if it pops up
+                btn = page.locator('button[name="agree"], button[name="reject"], button:has-text("Accept")').first
+                if await btn.is_visible(timeout=5000):
+                    self.log("[Links] Cookie popup detected. Clicking...")
+                    await btn.click()
+                    await asyncio.sleep(1)
+            except Exception:
+                pass # Popup might not appear, ignore errors
 
-    except Exception as e:
-        log_callback(f"[Links] Scrolling warning: {e}")
+            if self.should_stop(): return set()
 
-    try:
-        # 3. Parse Content
-        html_content = page.content()
-        soup = BeautifulSoup(html_content, 'html.parser')
-        unique_urls = set()
+            # 2. Scroll logic (Matches your funcs.py logic but async)
+            self.log("[Links] Scrolling to trigger lazy loading...")
+            for _ in range(5):
+                await page.keyboard.press("PageDown")
+                await asyncio.sleep(1.5)
+            
+            await page.keyboard.press("End")
+            await asyncio.sleep(2)
 
-        # A. Hero Section
-        target_section = soup.find('section', class_='module-hero')
-        hero_count = 0
-        if target_section:
-            for link in target_section.find_all('a', href=True):
-                href = link['href']
-                if '/news/' in href:
-                    full_url = urljoin(base_url, href).split('?')[0]
-                    if full_url not in unique_urls:
+            # 3. Extract Content
+            content = await page.content()
+            soup = BeautifulSoup(content, 'html.parser')
+            unique_urls = set()
+
+            # A. Hero Section Parsing
+            target_section = soup.find('section', class_='module-hero')
+            hero_count = 0
+            if target_section:
+                for link in target_section.find_all('a', href=True):
+                    href = link['href']
+                    if '/news/' in href:
+                        full_url = urljoin(BASE_URL, href).split('?')[0]
                         unique_urls.add(full_url)
                         hero_count += 1
-        
-        log_callback(f"[Links] Found {hero_count} links in Hero section.")
+            
+            self.log(f"[Links] Found {hero_count} links in Hero section.")
 
-        # B. News Stream (The "More News" section)
-        news_stream = soup.find('div', attrs={'data-testid': 'news-stream'})
-        stream_count = 0
-        
-        if news_stream:
-            stream_items = news_stream.find_all('li', class_='stream-item')
-            log_callback(f"[Links] Found {len(stream_items)} items in News Stream container.")
-
-            for item in stream_items:
-                link = item.find('a', href=True)
-                if link:
-                    href = link['href']
-                    abs_url = urljoin(base_url, href)
-                    
-                    # Filters
-                    if "noisefreefinance.com" in abs_url:
-                        continue
+            # B. News Stream Parsing
+            news_stream = soup.find('div', attrs={'data-testid': 'news-stream'})
+            stream_count = 0
+            if news_stream:
+                stream_items = news_stream.find_all('li', class_='stream-item')
+                for item in stream_items:
+                    link = item.find('a', href=True)
+                    if link:
+                        href = link['href']
+                        abs_url = urljoin(BASE_URL, href)
                         
-                    if '/news/' in abs_url or '/m/' in abs_url:
+                        # Apply your filters
+                        if "noisefreefinance.com" in abs_url: continue
+                        if '/news/' not in abs_url and '/m/' not in abs_url: continue
+
                         cleaned_url = abs_url.split('?')[0]
-                        if cleaned_url not in unique_urls:
-                            unique_urls.add(cleaned_url)
-                            stream_count += 1
-        
-        log_callback(f"[Links] Found {stream_count} valid links in News Stream.")
-                        
-        return unique_urls
+                        unique_urls.add(cleaned_url)
+                        stream_count += 1
+            
+            self.log(f"[Links] Found {stream_count} links in stream. Total unique: {len(unique_urls)}")
+            return unique_urls
 
-    except Exception as e:
-        log_callback(f"[Links] Error extracting links: {e}")
-        return set()
+        except Exception as e:
+            self.log(f"[Links] Error: {e}")
+            return set()
+        finally:
+            await context.close()
 
-def scrape_article_page(page: 'Page', url: str) -> Optional[Dict[str, Any]]:
-    try:
-        page.goto(url, timeout=45000)
-        page.wait_for_load_state('domcontentloaded')
-        html_content = page.content()
-    except Exception:
-        return None
+    async def process_article(self, url: str) -> Optional[Dict[str, Any]]:
+        """
+        Fetches and parses a single article using BaseScraper's robust fetcher.
+        """
+        if self.should_stop(): return None
 
-    soup = BeautifulSoup(html_content, 'html.parser')
+        try:
+            # Use BaseScraper to get raw HTML (handles retries & stealth automatically)
+            result = await self.fetch_page_content(url)
+            html_content = result['html']
+            
+            soup = BeautifulSoup(html_content, 'html.parser')
 
-    try:
-        title = soup.select_one('h1.cover-title')
-        title_text = title.get_text(strip=True) if title else "Not Found"
+            # --- Parsing Logic (Matches your original scrape_article_page) ---
+            title = soup.select_one('h1.cover-title')
+            title_text = title.get_text(strip=True) if title else "Not Found"
 
-        author = "Not Found"
-        author_container = soup.select_one('div.byline-attr-author')
-        if author_container:
-            if author_container.find('a'):
-                author = author_container.find('a').get_text(strip=True)
-            else:
-                author = author_container.get_text(strip=True).split('<span')[0].strip()
+            author = "Not Found"
+            author_container = soup.select_one('div.byline-attr-author')
+            if author_container:
+                if author_container.find('a'):
+                    author = author_container.find('a').get_text(strip=True)
+                else:
+                    author_text = author_container.get_text(strip=True)
+                    if '<span' in author_text:
+                        author = author_text.split('<span')[0].strip()
+                    else:
+                        author = author_text.strip()
 
-        time_el = soup.select_one('div.byline-attr-time-style time.byline-attr-meta-time')
-        date_str = time_el['datetime'] if time_el and time_el.has_attr('datetime') else datetime.now().isoformat()
+            time_el = soup.select_one('div.byline-attr-time-style time.byline-attr-meta-time')
+            date_str = time_el['datetime'] if time_el and time_el.has_attr('datetime') else datetime.now().isoformat()
 
-        article_body = soup.find('div', attrs={'data-testid': 'article-body'})
-        paragraphs = [p.get_text(strip=True) for p in article_body.find_all('p')] if article_body else []
-        full_text = "\n".join(filter(None, paragraphs))
+            article_body = soup.find('div', attrs={'data-testid': 'article-body'})
+            paragraphs = [p.get_text(strip=True) for p in article_body.find_all('p')] if article_body else []
+            full_text = "\n".join(filter(None, paragraphs))
 
-        if not full_text:
+            if not full_text:
+                return None
+
+            # Tickers & Metrics
+            ticker_box = soup.find('div', class_="scroll-carousel yf-r5lvmz")
+            tags = filter_tickers(ticker_box.get_text(separator=' ', strip=True)) if ticker_box else []
+            
+            metrics = extract_financial_metrics(full_text)
+            tags.extend([f"PCT:{p}" for p in metrics["percentages"]])
+            tags.extend([f"USD:{d}" for d in metrics["dollar_values"]])
+            tags.extend([f"ACR:{a}" for a in metrics["acronyms"]])
+            
+            tags_str = str(sorted(list(set(tags))))
+
+            return {
+                "title": title_text,
+                "url": url,
+                "date": date_str,
+                "author": author,
+                "source": SOURCE_FULL,
+                "content_snippet": full_text[:200] + "...",
+                "full_content": full_text,
+                "tags": tags_str
+            }
+
+        except Exception as e:
+            # Uncomment for detailed debugging if needed:
+            # self.log(f"Error parsing {url}: {e}") 
             return None
 
-        ticker_box = soup.find('div', class_="scroll-carousel yf-r5lvmz")
-        tags = filter_tickers(ticker_box.get_text(separator=' ', strip=True)) if ticker_box else []
-        
-        metrics = extract_financial_metrics(full_text)
-        tags.extend([f"PCT:{p}" for p in metrics["percentages"]])
-        tags.extend([f"USD:{d}" for d in metrics["dollar_values"]])
-        tags.extend([f"ACR:{a}" for a in metrics["acronyms"]])
-        
-        tags_str = str(sorted(list(set(tags))))
+# --- MAIN ORCHESTRATION ---
 
-        return {
-            "title": title_text,
-            "url": url,
-            "date": date_str,
-            "author": author,
-            "source": SOURCE_FULL,
-            "content_snippet": full_text[:200] + "...",
-            "full_content": full_text,
-            "tags": tags_str
-        }
+async def async_run_scraper(log, progress, stop) -> List[Dict[str, Any]]:
+    """
+    The main async entry point.
+    """
+    scraper = YahooScraper(log, progress, stop)
+    results = []
+    
+    try:
+        log("[DB] Initializing database...")
+        database.init_db()
+        
+        # 1. Start Browser Engine
+        await scraper.start()
+        
+        # 2. Get Links
+        if stop(): return []
+        links = await scraper.get_links()
+        total = len(links)
+        
+        if not total:
+            log("No links found.")
+            return []
+            
+        log(f"Found {total} unique articles. Starting async scrape...")
+        
+        # 3. Scrape Articles Concurrently
+        # We create a list of tasks. BaseScraper's semaphore limits active tabs to 5.
+        tasks = [scraper.process_article(url) for url in links]
+        
+        # Monitor progress as tasks finish
+        completed = 0
+        for future in asyncio.as_completed(tasks):
+            if stop(): 
+                log("Stop requested. Cancelling pending tasks...")
+                break
+            
+            data = await future
+            completed += 1
+            progress(100 * completed / total)
+            
+            if data:
+                saved = database.save_article(data)
+                status = "Saved" if saved else "Duplicate"
+                log(f"[{completed}/{total}] {status}: {data['title'][:30]}...")
+                results.append(data)
+            else:
+                # log(f"[{completed}/{total}] Skipped (empty/error).")
+                pass
 
     except Exception as e:
-        print(f"Parse error {url}: {e}")
-        return None
+        log(f"Critical Scraper Error: {e}")
+        traceback.print_exc() # Print full stack trace to console for developer
+    finally:
+        # Always clean up browser resources!
+        await scraper.stop()
+        
+    log(f"Scraping finished. Processed {len(results)} articles.")
+    return results
 
 def run_yahoo_scraper(
     log_callback: Callable[[str], None], 
     progress_callback: Callable[[float], None], 
     stop_check_callback: Callable[[], bool]
 ) -> List[Dict[str, Any]]:
-    
-    # 1. Ensure Browsers
-    ensure_browsers_installed(log_callback)
-    
-    results = []
-    
-    try:
-        log_callback("[DB] Initializing database...")
-        database.init_db()
-
-        # 2. GET CONTEXT FROM MANAGER
-        log_callback("[Browser] Requesting context...")
-        context = BrowserManager.get_new_context()
-        log_callback("[Browser] Context received.")
-        
-        context.route("**/*", lambda route: route.abort() if route.request.resource_type in ["image", "media", "font"] else route.continue_())
-        
-        page = context.new_page()
-
-        # 3. Main Page & Cookies
-        handle_cookie_popup(page, BASE_URL, log_callback)
-        
-        if stop_check_callback(): 
-            context.close()
-            return []
-
-        # 4. Get Links
-        article_urls = scrape_article_links(page, BASE_URL, log_callback)
-        total = len(article_urls)
-        
-        if not total:
-            log_callback("No articles found.")
-            context.close()
-            return []
-        
-        log_callback(f"Found {total} unique articles. Starting scrape...")
-
-        # 5. Scrape Loop
-        for i, url in enumerate(article_urls):
-            if stop_check_callback():
-                log_callback("Scraping cancelled.")
-                break
-
-            try:
-                data = scrape_article_page(page, url)
-                if data:
-                    saved = database.save_article(data)
-                    status = "Saved" if saved else "Duplicate"
-                    log_callback(f"[{i+1}/{total}] {status}: {data['title'][:30]}...")
-                    results.append(data)
-                else:
-                    log_callback(f"[{i+1}/{total}] Skipped (empty).")
-            except Exception as e:
-                log_callback(f"Error on {url}: {e}")
-
-            progress_callback(100 * (i + 1) / total)
-            time.sleep(random.uniform(0.5, 1.5))
-
-        context.close()
-
-    except Exception as e:
-        import traceback
-        log_callback(f"Scraper Error: {e}")
-        print(traceback.format_exc()) # Print full stack trace to console
-        return []
-
-    log_callback(f"Scraping finished. Processed {len(results)} articles.")
-    return results
+    """
+    Synchronous entry point called by the Widget Thread.
+    Wraps the async logic in asyncio.run().
+    """
+    return asyncio.run(async_run_scraper(log_callback, progress_callback, stop_check_callback))

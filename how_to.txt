@@ -1,6 +1,6 @@
 
 
-activate in the admin powershell :(
+activate in the admin powershell
 
 pip install -e . => in root directory
 
