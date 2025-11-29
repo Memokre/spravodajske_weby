@@ -1,8 +1,10 @@
 from typing import Callable, List, Dict, Any
 from datetime import datetime
-from .scrapers import yahoo_finance
+
+# Import the specific scraper module
+from Addons.Czech_journals.scrapers import yahoo_finance
 # Import database to expose fetching logic
-from . import database 
+from Addons.Czech_journals import database 
 
 SCRAPERS = {
     "Yahoo Finance": yahoo_finance

@@ -1,4 +1,5 @@
 import pandas as pd
+import threading
 from datetime import datetime
 
 from AnyQt.QtWidgets import (
@@ -6,7 +7,7 @@ from AnyQt.QtWidgets import (
     QGroupBox, QPushButton, QTextEdit, QLabel, QDateEdit, 
     QCheckBox, QListWidget, QWidget
 )
-from AnyQt.QtCore import QDate, Qt
+from AnyQt.QtCore import QDate, Qt, pyqtSignal, QObject
 
 from Orange.widgets.widget import OWWidget, Output
 from Orange.data import Table
@@ -20,8 +21,11 @@ class OWNewsScraper(OWWidget):
     icon = "icons/scraper.svg"
     priority = 10
     
-    want_main_area = False 
-    resizing_enabled = True
+    # --- SIGNALS ---
+    # Signals must be defined at the class level
+    sig_log = pyqtSignal(str)
+    sig_progress = pyqtSignal(float)
+    sig_finished = pyqtSignal(object) # Carries the result list
     
     class Outputs:
         data = Output("Data", Table)
@@ -30,7 +34,11 @@ class OWNewsScraper(OWWidget):
         super().__init__()
         
         self.should_stop = False
-        self.last_results = []
+        
+        # Connect Signals to GUI methods
+        self.sig_log.connect(self.log)
+        self.sig_progress.connect(self.update_progress)
+        self.sig_finished.connect(self.on_scraping_finished)
 
         # --- UI LAYOUT ---
         self.main_container = QWidget()
@@ -101,7 +109,6 @@ class OWNewsScraper(OWWidget):
         self.btn_fetch.setStyleSheet("font-weight: bold; padding: 5px;")
         self.btn_fetch.clicked.connect(self.start_scraping)
         
-        # Renamed to clarify it loads from DB now
         self.btn_load = QPushButton("LOAD DB & OUTPUT")
         self.btn_load.clicked.connect(self.load_from_db)
         
@@ -118,18 +125,18 @@ class OWNewsScraper(OWWidget):
         self.debug_text.setVisible(state == Qt.Checked)
 
     def log(self, message):
+        """Called via signal from background thread."""
         timestamp = datetime.now().strftime("%H:%M:%S")
         self.debug_text.append(f"[{timestamp}] {message}")
         scrollbar = self.debug_text.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())
-        QApplication.processEvents()
 
     def update_progress(self, value):
+        """Called via signal from background thread."""
         self.progressBarSet(value)
-        QApplication.processEvents()
 
     def check_stop(self):
-        QApplication.processEvents()
+        """Thread-safe check for stop flag."""
         return self.should_stop
 
     # --- ACTIONS ---
@@ -140,57 +147,71 @@ class OWNewsScraper(OWWidget):
             return
 
         source_name = current_item.text()
-        self.log(f"--- STARTING: {source_name} ---")
+        self.log(f"--- STARTING (Threaded): {source_name} ---")
         
         self.btn_fetch.setEnabled(False)
         self.progressBarInit()
         self.should_stop = False
         
+        # Launch the Worker Thread
+        # We pass the SIGNAL emitters, not the functions themselves
+        t = threading.Thread(
+            target=self._scraping_worker, 
+            args=(source_name,), 
+            daemon=True
+        )
+        t.start()
+
+    def _scraping_worker(self, source_name):
+        """Runs in background thread. No GUI access allowed here except via signals."""
         try:
-            # Scrapes and saves to DB inside the scraper logic
             results = orchestrator.run_scraper(
                 source_name=source_name,
-                log_callback=self.log,
-                progress_callback=self.update_progress,
+                log_callback=self.sig_log.emit,         # Send signal instead of direct call
+                progress_callback=self.sig_progress.emit,
                 stop_check_callback=self.check_stop
             )
-            
-            self.progressBarFinished()
-            self.log(f"Run complete. {len(results)} items processed.")
-            
+            self.sig_finished.emit(results)
         except Exception as e:
-            self.log(f"CRITICAL UI ERROR: {e}")
-        finally:
-            self.btn_fetch.setEnabled(True)
+            self.sig_log.emit(f"THREAD ERROR: {e}")
+            self.sig_finished.emit(None)
+
+    def on_scraping_finished(self, results):
+        """Called back on Main Thread when scraper finishes."""
+        self.progressBarFinished()
+        self.btn_fetch.setEnabled(True)
+        
+        if results:
+            self.log(f"Thread finished. Sending {len(results)} items to output.")
+            df = pd.DataFrame(results)
+            if 'id' in df.columns:
+                df = df.drop(columns=['id'])
+            orange_table = table_from_frame(df)
+            self.Outputs.data.send(orange_table)
+        else:
+            self.log("Thread finished. No data.")
+            self.Outputs.data.send(None)
 
     def load_from_db(self):
-        """Fetches data from SQLite based on date filters and outputs to Orange."""
-        # Convert QDate to Python datetime
+        """Fetches data from SQLite based on date filters."""
         q_start = self.date_from.date()
         q_end = self.date_to.date()
-        
         dt_start = datetime(q_start.year(), q_start.month(), q_start.day())
         dt_end = datetime(q_end.year(), q_end.month(), q_end.day())
         
         self.log(f"Fetching from DB: {q_start.toString()} to {q_end.toString()}")
-        
         try:
             rows = orchestrator.fetch_stored_data(dt_start, dt_end)
-            
             if rows:
                 self.log(f"Loaded {len(rows)} articles from DB.")
                 df = pd.DataFrame(rows)
-                
-                # Drop internal ID column if preferred, or keep it
                 if 'id' in df.columns:
                     df = df.drop(columns=['id'])
-
                 orange_table = table_from_frame(df)
                 self.Outputs.data.send(orange_table)
             else:
                 self.log("No articles found in that date range.")
                 self.Outputs.data.send(None)
-                
         except Exception as e:
             self.log(f"DB Error: {e}")
 
