@@ -1,0 +1,39 @@
+from typing import Callable, List, Dict, Any
+from datetime import datetime
+from .scrapers import yahoo_finance
+# Import database to expose fetching logic
+from . import database 
+
+SCRAPERS = {
+    "Yahoo Finance": yahoo_finance
+}
+
+def get_available_sources() -> List[str]:
+    return list(SCRAPERS.keys())
+
+def run_scraper(
+    source_name: str, 
+    log_callback: Callable[[str], None],
+    progress_callback: Callable[[float], None],
+    stop_check_callback: Callable[[], bool]
+) -> List[Dict[str, Any]]:
+    
+    if source_name not in SCRAPERS:
+        log_callback(f"Error: Unknown source '{source_name}'")
+        return []
+    
+    scraper_module = SCRAPERS[source_name]
+    
+    try:
+        if source_name == "Yahoo Finance":
+            return scraper_module.run_yahoo_scraper(log_callback, progress_callback, stop_check_callback)
+        
+        return []
+
+    except Exception as e:
+        log_callback(f"Orchestrator Error: {e}")
+        return []
+
+def fetch_stored_data(start_date: datetime, end_date: datetime) -> List[Dict[str, Any]]:
+    """Bridge to fetch data from the database."""
+    return database.fetch_articles_by_date(start_date, end_date)
