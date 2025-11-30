@@ -20,6 +20,16 @@ __pycache__
 .DS_Store
 .vs/
 
+# --- User Added ---
+
+# Documentation / Notes
 how_to.txt
 
+# Virtual Environments
 env/
+venv/
+
+# Local Database (Do not commit data)
+*.sqlite
+*.db
+czech_journals.sqlite
