@@ -2,17 +2,14 @@ import asyncio
 import logging
 from typing import Optional, Dict, List
 from playwright.async_api import async_playwright, Playwright, Browser, BrowserContext, Page, Response
-
-# [UPDATED] New Import for playwright-stealth 2.0.0+
 from playwright_stealth import Stealth 
-
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Resource types to block to save bandwidth (kept minimal to avoid breaking layouts)
+# Resource types to block to save bandwidth
 BLOCKED_RESOURCE_TYPES = [
     "image", "media", "other", "texttrack",
     "object", "beacon", "csp_report", "imageset"
@@ -20,47 +17,55 @@ BLOCKED_RESOURCE_TYPES = [
 
 class BaseScraper:
     """
-    A foundational stealth scraper class that manages the browser lifecycle.
-    Implements the 'One Browser, Many Contexts' pattern.
+    A foundational scraper class that manages the browser lifecycle.
+    Allows toggling Stealth and Resource Blocking for different sites.
     """
 
-    def __init__(self, headless: bool = True, max_concurrency: int = 5):
+    def __init__(self, headless: bool = True, max_concurrency: int = 5, 
+                 use_stealth_plugin: bool = True, enable_resource_blocking: bool = True):
         """
         Args:
             headless: Run browser without GUI.
             max_concurrency: Limits the number of concurrent tabs/contexts.
+            use_stealth_plugin: Enable 'playwright-stealth' (Disable for Novinky).
+            enable_resource_blocking: Block images/fonts (Disable for sensitive sites).
         """
         self.headless = headless
         self.semaphore = asyncio.Semaphore(max_concurrency)
         self.playwright: Optional[Playwright] = None
         self.browser: Optional[Browser] = None
+        
+        # [NEW] Configurable flags
+        self.use_stealth_plugin = use_stealth_plugin
+        self.enable_resource_blocking = enable_resource_blocking
 
     async def start(self):
         """
-        Initializes the heavy browser process with stealth arguments.
-        Must be called once at startup.
+        Initializes the browser process.
         """
         logger.info("Starting BaseScraper Browser Engine...")
         self.playwright = await async_playwright().start()
 
-        # Critical CDP arguments for evasion
+        # Standard arguments for stability
         launch_args = [
-            "--disable-blink-features=AutomationControlled", 
             "--no-sandbox",
             "--disable-infobars",
             "--disable-dev-shm-usage",
             "--disable-extensions",
             "--disable-gpu"
         ]
+        
+        # Only add AutomationControlled evasion if we are trying to be stealthy
+        if self.use_stealth_plugin:
+            launch_args.append("--disable-blink-features=AutomationControlled")
 
         self.browser = await self.playwright.chromium.launch(
             headless=self.headless,
             args=launch_args
         )
-        logger.info("Browser engine started successfully.")
+        logger.info(f"Browser started (Stealth={'ON' if self.use_stealth_plugin else 'OFF'}).")
 
     async def stop(self):
-        """Cleanly shuts down the browser resources."""
         if self.browser:
             await self.browser.close()
         if self.playwright:
@@ -78,25 +83,25 @@ class BaseScraper:
 
     async def get_stealth_page(self, context: BrowserContext) -> Page:
         """
-        Applies stealth to the context and creates a new page.
+        Returns a page, optionally applying stealth patches based on config.
         """
-        # [UPDATED] New Stealth Logic for Version 2.0.0+
-        # We apply stealth to the CONTEXT, which automatically covers all pages created in it.
-        stealth = Stealth()
-        await stealth.apply_stealth_async(context)
-        
-        # Now create the page (it will inherit stealth settings)
+        # [BRANCH] If enabled, apply the Stealth Plugin
+        if self.use_stealth_plugin:
+            stealth = Stealth()
+            await stealth.apply_stealth_async(context)
+
         page = await context.new_page()
         
-        # Redundant manual patch (still good to keep as a backup)
-        await page.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
+        # [BRANCH] Manual JS patching only if stealth is requested
+        if self.use_stealth_plugin:
+            await page.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
         
-        # Enable resource blocking
-        await page.route("**/*", self._intercept_route)
+        # [BRANCH] Resource blocking
+        if self.enable_resource_blocking:
+            await page.route("**/*", self._intercept_route)
         
         return page
 
-    # [FIXED] Added explicit 'retry=' keyword to prevent infinite hang
     @retry(
         retry=retry_if_exception_type(Exception), 
         stop=stop_after_attempt(3),
@@ -109,14 +114,12 @@ class BaseScraper:
         async with self.semaphore:
             context = None
             try:
-                # 1. Create a fresh context (Isolated "Incognito" session)
                 context = await self.browser.new_context(
                     user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
                     locale="en-US",
                     viewport={"width": 1920, "height": 1080}
                 )
                 
-                # 2. Get a stealth-patched page (Using the new logic above)
                 page = await self.get_stealth_page(context)
                 
                 logger.info(f"Navigating to {url}")

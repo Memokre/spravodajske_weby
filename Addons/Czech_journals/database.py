@@ -16,6 +16,7 @@ def get_connection():
 def init_db():
     conn = get_connection()
     c = conn.cursor()
+    # [FIX] Removed 'tags TEXT'
     c.execute('''
         CREATE TABLE IF NOT EXISTS articles (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -26,7 +27,6 @@ def init_db():
             source TEXT,
             content_snippet TEXT,
             full_content TEXT,
-            tags TEXT, 
             scraped_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
     ''')
@@ -38,9 +38,10 @@ def save_article(article_data: Dict[str, Any]) -> bool:
     conn = get_connection()
     c = conn.cursor()
     try:
+        # [FIX] Removed 'tags' from INSERT
         c.execute('''
-            INSERT INTO articles (url, title, date_published, author, source, content_snippet, full_content, tags)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO articles (url, title, date_published, author, source, content_snippet, full_content)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         ''', (
             article_data['url'],
             article_data.get('title'),
@@ -48,8 +49,7 @@ def save_article(article_data: Dict[str, Any]) -> bool:
             article_data.get('author'),
             article_data.get('source'),
             article_data.get('content_snippet'),
-            article_data.get('full_content'),
-            article_data.get('tags')
+            article_data.get('full_content')
         ))
         conn.commit()
         return True
@@ -71,25 +71,22 @@ def get_unique_sources() -> List[str]:
     finally:
         conn.close()
 
-# [NEW] Get Min/Max dates for the UI label
 def get_data_range() -> Tuple[Any, Any]:
     init_db()
     conn = get_connection()
     c = conn.cursor()
     try:
         c.execute("SELECT MIN(date_published), MAX(date_published) FROM articles")
-        return c.fetchone() # Returns tuple (min_date, max_date)
+        return c.fetchone() 
     except Exception:
         return (None, None)
     finally:
         conn.close()
 
-# [NEW] Helper to build query parts (avoids code duplication)
 def _build_query_parts(start_date: datetime, end_date: datetime, sources: List[str] = None):
     start_str = start_date.strftime("%Y-%m-%d")
     end_str = end_date.strftime("%Y-%m-%d")
     
-    # Range includes the full end day
     params = [start_str, end_str + "T23:59:59"]
     where_sql = "WHERE date_published >= ? AND date_published <= ?"
     
@@ -100,7 +97,6 @@ def _build_query_parts(start_date: datetime, end_date: datetime, sources: List[s
         
     return where_sql, params
 
-# [NEW] Fast count for the button label
 def count_articles_filtered(start_date: datetime, end_date: datetime, sources: List[str] = None) -> int:
     init_db()
     conn = get_connection()

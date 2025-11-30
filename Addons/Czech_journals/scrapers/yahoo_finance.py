@@ -10,11 +10,9 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 
 # --- IMPORTS ---
-# We assume base_scraper.py is in the same package/folder
 try:
     from Addons.Czech_journals.scrapers.base_scraper import BaseScraper
 except ImportError:
-    # Fallback for local testing if path differs
     from .base_scraper import BaseScraper
 
 from Addons.Czech_journals import database
@@ -24,47 +22,34 @@ BASE_URL = "https://finance.yahoo.com/"
 SOURCE_SHORT = "yahoo"
 SOURCE_FULL = "finance.yahoo.com"
 
-# --- HELPER FUNCTIONS (Preserved from your original code) ---
-
-def get_md5_hash(url: str) -> str:
-    return hashlib.md5(url.encode('utf-8')).hexdigest()[-8:]
-
-def filter_tickers(raw_text: str) -> list[str]:
-    ticker_pattern = re.compile(r'\b[A-Z]{1,5}(?:\.[A-Z]{1,2})?\b')
-    potential_tickers = ticker_pattern.findall(raw_text)
-    return sorted(list(set(potential_tickers)))
-
-def extract_financial_metrics(content: str) -> dict[str, list[str]]:
-    percent_pattern = re.compile(r'([+-]?\s*\d{1,3}(?:\.\d+)?)\s*%')
-    dollar_pattern = re.compile(r'\$[,\d]{1,16}\.\d{2}\b')
-    acronym_pattern = re.compile(r'\b(GDP|CPI|Fed|IPO|M&A|CEO|CFO|EPS|EBITDA|S&P|Q\d)\b')
-    
-    percentages = [match.group(1).strip() for match in percent_pattern.finditer(content)]
-    dollars = dollar_pattern.findall(content)
-    acronyms = acronym_pattern.findall(content)
-
-    return {
-        "percentages": percentages,
-        "dollar_values": dollars,
-        "acronyms": acronyms
-    }
-
 # --- ASYNC SCRAPER CLASS ---
 
 class YahooScraper(BaseScraper):
     def __init__(self, log_callback, progress_callback, stop_check_callback):
-        # Initialize BaseScraper with 5 concurrent tabs
-        # You can increase max_concurrency if your machine has more RAM
         super().__init__(headless=True, max_concurrency=5)
         self.log = log_callback
         self.progress = progress_callback
         self.should_stop = stop_check_callback
 
+    async def _handle_consent(self, page):
+        """Handles cookie popups."""
+        try:
+            accept_btn = page.locator('button[name="agree"], button:has-text("Accept all")').first
+            reject_btn = page.locator('button[name="reject"], button:has-text("Reject all")').first
+            
+            if await accept_btn.is_visible(timeout=3000):
+                self.log("[Stealth] Clicking 'Accept all' cookies...")
+                await accept_btn.click()
+                await asyncio.sleep(2)
+            elif await reject_btn.is_visible(timeout=3000):
+                self.log("[Stealth] Clicking 'Reject all' cookies...")
+                await reject_btn.click()
+                await asyncio.sleep(2)
+        except Exception:
+            pass
+
     async def get_links(self) -> Set[str]:
-        """
-        Navigates to the main page, scrolls to load dynamic content, and extracts links.
-        Uses a fresh Stealth Context.
-        """
+        """Navigates to main page to collect links."""
         self.log("[Links] Requesting stealth context...")
         context = await self.browser.new_context()
         page = await self.get_stealth_page(context)
@@ -72,37 +57,24 @@ class YahooScraper(BaseScraper):
         try:
             self.log(f"[Links] Navigating to {BASE_URL}...")
             await page.goto(BASE_URL, timeout=60000, wait_until="domcontentloaded")
-            
-            # 1. Handle Cookie Popup (Simplified async version)
-            try:
-                # Yahoo often uses 'consent' or 'agree' in name attributes
-                # We wait briefly to see if it pops up
-                btn = page.locator('button[name="agree"], button[name="reject"], button:has-text("Accept")').first
-                if await btn.is_visible(timeout=5000):
-                    self.log("[Links] Cookie popup detected. Clicking...")
-                    await btn.click()
-                    await asyncio.sleep(1)
-            except Exception:
-                pass # Popup might not appear, ignore errors
+            await self._handle_consent(page)
 
             if self.should_stop(): return set()
 
-            # 2. Scroll logic (Matches your funcs.py logic but async)
-            self.log("[Links] Scrolling to trigger lazy loading...")
+            self.log("[Links] Scrolling...")
             for _ in range(5):
                 await page.keyboard.press("PageDown")
                 await asyncio.sleep(1.5)
-            
             await page.keyboard.press("End")
             await asyncio.sleep(2)
 
-            # 3. Extract Content
             content = await page.content()
             soup = BeautifulSoup(content, 'html.parser')
             unique_urls = set()
 
-            # A. Hero Section Parsing
+            # Target 'module-hero'
             target_section = soup.find('section', class_='module-hero')
+            
             hero_count = 0
             if target_section:
                 for link in target_section.find_all('a', href=True):
@@ -114,9 +86,7 @@ class YahooScraper(BaseScraper):
             
             self.log(f"[Links] Found {hero_count} links in Hero section.")
 
-            # B. News Stream Parsing
             news_stream = soup.find('div', attrs={'data-testid': 'news-stream'})
-            stream_count = 0
             if news_stream:
                 stream_items = news_stream.find_all('li', class_='stream-item')
                 for item in stream_items:
@@ -125,95 +95,116 @@ class YahooScraper(BaseScraper):
                         href = link['href']
                         abs_url = urljoin(BASE_URL, href)
                         
-                        # Apply your filters
                         if "noisefreefinance.com" in abs_url: continue
                         if '/news/' not in abs_url and '/m/' not in abs_url: continue
 
                         cleaned_url = abs_url.split('?')[0]
                         unique_urls.add(cleaned_url)
-                        stream_count += 1
             
-            self.log(f"[Links] Found {stream_count} links in stream. Total unique: {len(unique_urls)}")
+            self.log(f"[Links] Total unique links found: {len(unique_urls)}")
             return unique_urls
 
         except Exception as e:
-            self.log(f"[Links] Error: {e}")
+            self.log(f"[Links] Critical Error: {e}")
+            traceback.print_exc()
             return set()
         finally:
             await context.close()
 
     async def process_article(self, url: str) -> Optional[Dict[str, Any]]:
-        """
-        Fetches and parses a single article using BaseScraper's robust fetcher.
-        """
         if self.should_stop(): return None
 
         try:
-            # Use BaseScraper to get raw HTML (handles retries & stealth automatically)
-            result = await self.fetch_page_content(url)
-            html_content = result['html']
-            
+            async with self.semaphore:
+                context = await self.browser.new_context(
+                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                )
+                page = await self.get_stealth_page(context)
+                try:
+                    await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                    await self._handle_consent(page)
+                    html_content = await page.content()
+                finally:
+                    await context.close()
+
             soup = BeautifulSoup(html_content, 'html.parser')
 
-            # --- Parsing Logic (Matches your original scrape_article_page) ---
+            # 1. Parse Title
             title = soup.select_one('h1.cover-title')
+            if not title: title = soup.select_one('h1')
             title_text = title.get_text(strip=True) if title else "Not Found"
+            
+            if title_text == "Not Found":
+                return None
 
+            # 2. Parse Author
             author = "Not Found"
-            author_container = soup.select_one('div.byline-attr-author')
+            author_container = soup.select_one('div.byline-attr-author') or soup.select_one('.caas-attr-author')
             if author_container:
                 if author_container.find('a'):
                     author = author_container.find('a').get_text(strip=True)
                 else:
-                    author_text = author_container.get_text(strip=True)
-                    if '<span' in author_text:
-                        author = author_text.split('<span')[0].strip()
-                    else:
-                        author = author_text.strip()
+                    txt = author_container.get_text(strip=True)
+                    author = txt.split('<span')[0].strip() if '<span' in txt else txt
 
-            time_el = soup.select_one('div.byline-attr-time-style time.byline-attr-meta-time')
-            date_str = time_el['datetime'] if time_el and time_el.has_attr('datetime') else datetime.now().isoformat()
+            # 3. Parse Date (Standardized)
+            date_obj = datetime.now() # Default to NOW if all else fails
+            
+            # Try Priority 1: The ISO attribute (Most reliable)
+            time_el = soup.select_one('div.byline-attr-time-style time')
+            if not time_el: time_el = soup.find('time')
 
+            if time_el and time_el.has_attr('datetime'):
+                raw_dt = time_el['datetime']
+                try:
+                    # Fix the 'Z' issue immediately at source
+                    if raw_dt.endswith("Z"):
+                        raw_dt = raw_dt.replace("Z", "+00:00")
+                    date_obj = datetime.fromisoformat(raw_dt)
+                except ValueError:
+                    pass # Keep 'now'
+            else:
+                # Priority 2: Text-based fallback
+                time_span = soup.select_one('.caas-attr-meta-time')
+                if time_span:
+                    # Try to parse "Tue, Nov 28, 2023..."
+                    # If complex parsing fails, we stick with 'now' to keep DB schema clean
+                    pass
+
+            # Format as SQL-friendly string (No 'T', no 'Z')
+            date_str = date_obj.strftime("%Y-%m-%d %H:%M:%S")
+
+            # 4. Parse Body
             article_body = soup.find('div', attrs={'data-testid': 'article-body'})
-            paragraphs = [p.get_text(strip=True) for p in article_body.find_all('p')] if article_body else []
-            full_text = "\n".join(filter(None, paragraphs))
+            if not article_body:
+                article_body = soup.select_one('.caas-body')
+
+            if article_body:
+                paragraphs = [p.get_text(strip=True) for p in article_body.find_all('p')]
+                full_text = "\n".join(filter(None, paragraphs))
+            else:
+                return None
 
             if not full_text:
                 return None
 
-            # Tickers & Metrics
-            ticker_box = soup.find('div', class_="scroll-carousel yf-r5lvmz")
-            tags = filter_tickers(ticker_box.get_text(separator=' ', strip=True)) if ticker_box else []
-            
-            metrics = extract_financial_metrics(full_text)
-            tags.extend([f"PCT:{p}" for p in metrics["percentages"]])
-            tags.extend([f"USD:{d}" for d in metrics["dollar_values"]])
-            tags.extend([f"ACR:{a}" for a in metrics["acronyms"]])
-            
-            tags_str = str(sorted(list(set(tags))))
-
             return {
                 "title": title_text,
                 "url": url,
-                "date": date_str,
+                "date": date_str, # Clean SQL format
                 "author": author,
                 "source": SOURCE_FULL,
                 "content_snippet": full_text[:200] + "...",
-                "full_content": full_text,
-                "tags": tags_str
+                "full_content": full_text
             }
 
         except Exception as e:
-            # Uncomment for detailed debugging if needed:
-            # self.log(f"Error parsing {url}: {e}") 
+            self.log(f"[Error] {url}: {e}")
             return None
 
 # --- MAIN ORCHESTRATION ---
 
 async def async_run_scraper(log, progress, stop) -> List[Dict[str, Any]]:
-    """
-    The main async entry point.
-    """
     scraper = YahooScraper(log, progress, stop)
     results = []
     
@@ -221,29 +212,23 @@ async def async_run_scraper(log, progress, stop) -> List[Dict[str, Any]]:
         log("[DB] Initializing database...")
         database.init_db()
         
-        # 1. Start Browser Engine
         await scraper.start()
         
-        # 2. Get Links
-        if stop(): return []
         links = await scraper.get_links()
         total = len(links)
         
         if not total:
-            log("No links found.")
+            log("No links found on main page.")
             return []
             
-        log(f"Found {total} unique articles. Starting async scrape...")
+        log(f"Starting batch scrape of {total} articles...")
         
-        # 3. Scrape Articles Concurrently
-        # We create a list of tasks. BaseScraper's semaphore limits active tabs to 5.
         tasks = [scraper.process_article(url) for url in links]
-        
-        # Monitor progress as tasks finish
         completed = 0
+        
         for future in asyncio.as_completed(tasks):
             if stop(): 
-                log("Stop requested. Cancelling pending tasks...")
+                log("Stop requested.")
                 break
             
             data = await future
@@ -256,17 +241,15 @@ async def async_run_scraper(log, progress, stop) -> List[Dict[str, Any]]:
                 log(f"[{completed}/{total}] {status}: {data['title'][:30]}...")
                 results.append(data)
             else:
-                # log(f"[{completed}/{total}] Skipped (empty/error).")
                 pass
 
     except Exception as e:
-        log(f"Critical Scraper Error: {e}")
-        traceback.print_exc() # Print full stack trace to console for developer
+        log(f"Global Scraper Error: {e}")
+        traceback.print_exc()
     finally:
-        # Always clean up browser resources!
         await scraper.stop()
         
-    log(f"Scraping finished. Processed {len(results)} articles.")
+    log(f"Batch finished. {len(results)} valid articles collected.")
     return results
 
 def run_yahoo_scraper(
@@ -274,8 +257,4 @@ def run_yahoo_scraper(
     progress_callback: Callable[[float], None], 
     stop_check_callback: Callable[[], bool]
 ) -> List[Dict[str, Any]]:
-    """
-    Synchronous entry point called by the Widget Thread.
-    Wraps the async logic in asyncio.run().
-    """
     return asyncio.run(async_run_scraper(log_callback, progress_callback, stop_check_callback))

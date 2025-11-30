@@ -26,7 +26,7 @@ This add-on allows you to fetch financial news and articles from various sources
 
 ### 1. Prepare the Files
 1.  Unzip the provided project archive (e.g., `spravodajske_weby.zip`) to a folder on your computer.
-2.  Open your terminal (Command Prompt or PowerShell) as admin and navigate into that folder:
+2.  Open your terminal (Command Prompt or PowerShell) as Administrator and navigate into that folder:
     ```bash
     cd path/to/unzipped/folder
     ```
@@ -41,10 +41,6 @@ pip install -e .
 # 2. Install the browser binaries for Playwright (Critical Step)
 playwright install chromium
 
+# 3. Install the Text Mining add-on (Required for Corpus features)
 pip install Orange3-Text
-  ```
-
-If you encounter any Qt related errors, run:
- ```bash
-    pip install -r requirments.txt
-    ```
+ ```
