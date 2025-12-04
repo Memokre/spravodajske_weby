@@ -13,7 +13,12 @@ INSTALL_REQUIRES = [
     'pandas',
     'playwright',         # Required for Scraper
     'playwright-stealth', # Required for Stealth
-    'tenacity'            # Required for Retries
+    'tenacity',           # Required for Retries
+    # --- ADDED GUI DEPENDENCIES ---
+    'PyQt5',              # The main GUI library for Orange3
+    'PyQtWebEngine',      # Needed for web components (Playwright might use this)
+    'AnyQt',              # The Qt abstraction layer Orange uses
+    # ------------------------------
 ]
 
 ENTRY_POINTS = {
