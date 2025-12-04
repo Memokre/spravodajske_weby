@@ -101,6 +101,6 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
         return corpus
         
     except Exception as e:
-        print(f"Corpus creation failed: {e}")
+        # print(f"Corpus creation failed: {e}")
         # Fallback: Create normal table
         return Table.from_numpy(domain, X, Y, metas=M)

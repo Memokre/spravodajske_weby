@@ -1,260 +1,157 @@
 import asyncio
-import random
-import re
-import hashlib
-import traceback
-import sys
 from datetime import datetime
-from typing import Dict, Any, List, Optional, Callable, Set
+from typing import Dict, Any, Optional, Set
 from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 
-# --- IMPORTS ---
-try:
-    from Addons.Czech_journals.scrapers.base_scraper import BaseScraper
-except ImportError:
-    from .base_scraper import BaseScraper
+# --- 1. CONFIGURATION ---
+SCRAPER_CONFIG = {
+    "name": "Yahoo Finance",
+    "use_stealth": True,         
+    
+    # Keep False. Yahoo needs scripts to load the infinite scroll.
+    "resource_blocking": False,   
+    
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "locale": "en-US"
+}
 
-from Addons.Czech_journals import database
-
-# --- CONSTANTS ---
 BASE_URL = "https://finance.yahoo.com/"
-SOURCE_SHORT = "yahoo"
 SOURCE_FULL = "finance.yahoo.com"
 
-# --- ASYNC SCRAPER CLASS ---
-
-class YahooScraper(BaseScraper):
-    def __init__(self, log_callback, progress_callback, stop_check_callback):
-        super().__init__(headless=True, max_concurrency=5)
-        self.log = log_callback
-        self.progress = progress_callback
-        self.should_stop = stop_check_callback
-
-    async def _handle_consent(self, page):
-        """Handles cookie popups."""
-        try:
-            accept_btn = page.locator('button[name="agree"], button:has-text("Accept all")').first
-            reject_btn = page.locator('button[name="reject"], button:has-text("Reject all")').first
-            
-            if await accept_btn.is_visible(timeout=3000):
-                self.log("[Stealth] Clicking 'Accept all' cookies...")
-                await accept_btn.click()
-                await asyncio.sleep(2)
-            elif await reject_btn.is_visible(timeout=3000):
-                self.log("[Stealth] Clicking 'Reject all' cookies...")
-                await reject_btn.click()
-                await asyncio.sleep(2)
-        except Exception:
-            pass
-
-    async def get_links(self) -> Set[str]:
-        """Navigates to main page to collect links."""
-        self.log("[Links] Requesting stealth context...")
-        context = await self.browser.new_context()
-        page = await self.get_stealth_page(context)
-        
-        try:
-            self.log(f"[Links] Navigating to {BASE_URL}...")
-            await page.goto(BASE_URL, timeout=60000, wait_until="domcontentloaded")
-            await self._handle_consent(page)
-
-            if self.should_stop(): return set()
-
-            self.log("[Links] Scrolling...")
-            for _ in range(5):
-                await page.keyboard.press("PageDown")
-                await asyncio.sleep(1.5)
-            await page.keyboard.press("End")
-            await asyncio.sleep(2)
-
-            content = await page.content()
-            soup = BeautifulSoup(content, 'html.parser')
-            unique_urls = set()
-
-            # Target 'module-hero'
-            target_section = soup.find('section', class_='module-hero')
-            
-            hero_count = 0
-            if target_section:
-                for link in target_section.find_all('a', href=True):
-                    href = link['href']
-                    if '/news/' in href:
-                        full_url = urljoin(BASE_URL, href).split('?')[0]
-                        unique_urls.add(full_url)
-                        hero_count += 1
-            
-            self.log(f"[Links] Found {hero_count} links in Hero section.")
-
-            news_stream = soup.find('div', attrs={'data-testid': 'news-stream'})
-            if news_stream:
-                stream_items = news_stream.find_all('li', class_='stream-item')
-                for item in stream_items:
-                    link = item.find('a', href=True)
-                    if link:
-                        href = link['href']
-                        abs_url = urljoin(BASE_URL, href)
-                        
-                        if "noisefreefinance.com" in abs_url: continue
-                        if '/news/' not in abs_url and '/m/' not in abs_url: continue
-
-                        cleaned_url = abs_url.split('?')[0]
-                        unique_urls.add(cleaned_url)
-            
-            self.log(f"[Links] Total unique links found: {len(unique_urls)}")
-            return unique_urls
-
-        except Exception as e:
-            self.log(f"[Links] Critical Error: {e}")
-            traceback.print_exc()
-            return set()
-        finally:
-            await context.close()
-
-    async def process_article(self, url: str) -> Optional[Dict[str, Any]]:
-        if self.should_stop(): return None
-
-        try:
-            async with self.semaphore:
-                context = await self.browser.new_context(
-                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-                )
-                page = await self.get_stealth_page(context)
+# --- 2. HELPER (Private) ---
+async def _handle_consent(page):
+    """Aggressively handles Yahoo's consent popups."""
+    try:
+        consent_selectors = [
+            'button[name="agree"]', 'button.btn.primary',
+            'button:has-text("Accept all")', 'button[value="agree"]',
+            'button[name="reject"]', 'button:has-text("Reject all")'
+        ]
+        for selector in consent_selectors:
+            if await page.locator(selector).first.is_visible(timeout=2000):
                 try:
-                    await page.goto(url, wait_until="domcontentloaded", timeout=60000)
-                    await self._handle_consent(page)
-                    html_content = await page.content()
-                finally:
-                    await context.close()
+                    await page.locator(selector).first.click()
+                except: pass
+                return
+    except: pass
 
-            soup = BeautifulSoup(html_content, 'html.parser')
+# --- 3. UNIVERSAL INTERFACE FUNCTIONS ---
 
-            # 1. Parse Title
-            title = soup.select_one('h1.cover-title')
-            if not title: title = soup.select_one('h1')
-            title_text = title.get_text(strip=True) if title else "Not Found"
-            
-            if title_text == "Not Found":
-                return None
-
-            # 2. Parse Author
-            author = "Not Found"
-            author_container = soup.select_one('div.byline-attr-author') or soup.select_one('.caas-attr-author')
-            if author_container:
-                if author_container.find('a'):
-                    author = author_container.find('a').get_text(strip=True)
-                else:
-                    txt = author_container.get_text(strip=True)
-                    author = txt.split('<span')[0].strip() if '<span' in txt else txt
-
-            # 3. Parse Date (Standardized)
-            date_obj = datetime.now() # Default to NOW if all else fails
-            
-            # Try Priority 1: The ISO attribute (Most reliable)
-            time_el = soup.select_one('div.byline-attr-time-style time')
-            if not time_el: time_el = soup.find('time')
-
-            if time_el and time_el.has_attr('datetime'):
-                raw_dt = time_el['datetime']
-                try:
-                    # Fix the 'Z' issue immediately at source
-                    if raw_dt.endswith("Z"):
-                        raw_dt = raw_dt.replace("Z", "+00:00")
-                    date_obj = datetime.fromisoformat(raw_dt)
-                except ValueError:
-                    pass # Keep 'now'
-            else:
-                # Priority 2: Text-based fallback
-                time_span = soup.select_one('.caas-attr-meta-time')
-                if time_span:
-                    # Try to parse "Tue, Nov 28, 2023..."
-                    # If complex parsing fails, we stick with 'now' to keep DB schema clean
-                    pass
-
-            # Format as SQL-friendly string (No 'T', no 'Z')
-            date_str = date_obj.strftime("%Y-%m-%d %H:%M:%S")
-
-            # 4. Parse Body
-            article_body = soup.find('div', attrs={'data-testid': 'article-body'})
-            if not article_body:
-                article_body = soup.select_one('.caas-body')
-
-            if article_body:
-                paragraphs = [p.get_text(strip=True) for p in article_body.find_all('p')]
-                full_text = "\n".join(filter(None, paragraphs))
-            else:
-                return None
-
-            if not full_text:
-                return None
-
-            return {
-                "title": title_text,
-                "url": url,
-                "date": date_str, # Clean SQL format
-                "author": author,
-                "source": SOURCE_FULL,
-                "content_snippet": full_text[:200] + "...",
-                "full_content": full_text
-            }
-
-        except Exception as e:
-            self.log(f"[Error] {url}: {e}")
-            return None
-
-# --- MAIN ORCHESTRATION ---
-
-async def async_run_scraper(log, progress, stop) -> List[Dict[str, Any]]:
-    scraper = YahooScraper(log, progress, stop)
-    results = []
+async def get_front_page_links(page, limit: int = 10) -> Set[str]:
+    """
+    Harvests article links using a 'Smart Scroll' loop.
+    """
+    unique_urls = set()
     
     try:
-        log("[DB] Initializing database...")
-        database.init_db()
+        await page.goto(BASE_URL, timeout=60000, wait_until="domcontentloaded")
+        await _handle_consent(page)
         
-        await scraper.start()
+        # Give the initial load a moment to settle
+        await asyncio.sleep(3)
+
+        # --- SMART SCROLL LOGIC ---
+        scroll_attempts = 0
+        max_attempts = 5 # <--- CAP SET TO 5
+        last_count = 0
         
-        links = await scraper.get_links()
-        total = len(links)
-        
-        if not total:
-            log("No links found on main page.")
-            return []
+        while len(unique_urls) < limit and scroll_attempts < max_attempts:
+            # 1. Harvest current links from the WHOLE page
+            content = await page.content()
+            soup = BeautifulSoup(content, 'html.parser')
             
-        log(f"Starting batch scrape of {total} articles...")
-        
-        tasks = [scraper.process_article(url) for url in links]
-        completed = 0
-        
-        for future in asyncio.as_completed(tasks):
-            if stop(): 
-                log("Stop requested.")
+            # Find all anchors
+            anchors = soup.find_all('a', href=True)
+            
+            for a in anchors:
+                href = a['href']
+                full_url = urljoin(BASE_URL, href)
+                
+                # <--- STRICT FILTER: Only allow https://finance.yahoo.com/news/ ---
+                if 'finance.yahoo.com/news/' in full_url:
+                    
+                    # Exclude junk/ads that might sneak in
+                    if any(x in full_url for x in ["noisefreefinance.com", "google.com", "facebook.com"]):
+                        continue
+                        
+                    clean_url = full_url.split('?')[0].split('#')[0]
+                    unique_urls.add(clean_url)
+            
+            current_count = len(unique_urls)
+            
+            if current_count >= limit:
                 break
             
-            data = await future
-            completed += 1
-            progress(100 * completed / total)
+            # 2. Scroll Action
+            # Press End to trigger infinite load
+            await page.keyboard.press("End")
+            await asyncio.sleep(2.5) # Wait for network loading
             
-            if data:
-                saved = database.save_article(data)
-                status = "Saved" if saved else "Duplicate"
-                log(f"[{completed}/{total}] {status}: {data['title'][:30]}...")
-                results.append(data)
-            else:
-                pass
+            # Small wiggle to help trigger observers
+            await page.mouse.wheel(0, -200) 
+            await asyncio.sleep(0.5)
+            await page.keyboard.press("End")
+            
+            last_count = current_count
+            scroll_attempts += 1
+            
+        return unique_urls
 
     except Exception as e:
-        log(f"Global Scraper Error: {e}")
-        traceback.print_exc()
-    finally:
-        await scraper.stop()
-        
-    log(f"Batch finished. {len(results)} valid articles collected.")
-    return results
+        return unique_urls
 
-def run_yahoo_scraper(
-    log_callback: Callable[[str], None], 
-    progress_callback: Callable[[float], None], 
-    stop_check_callback: Callable[[], bool]
-) -> List[Dict[str, Any]]:
-    return asyncio.run(async_run_scraper(log_callback, progress_callback, stop_check_callback))
+async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
+    try:
+        # 1. Navigate
+        await page.goto(url, wait_until="domcontentloaded", timeout=45000)
+        await _handle_consent(page)
+        
+        # Wait for title to ensure hydration
+        try:
+            await page.wait_for_selector('h1', timeout=5000)
+        except: pass
+        
+        # 2. Parse
+        html_content = await page.content()
+        soup = BeautifulSoup(html_content, 'html.parser')
+
+        # Title
+        title = soup.select_one('h1.cover-title, h1[data-test-locator="headline"], h1')
+        title_text = title.get_text(strip=True) if title else "Not Found"
+        
+        if title_text == "Not Found": return None
+
+        # Author & Date
+        author = "Unknown"
+        auth_el = soup.select_one('div.byline-attr-author, .caas-attr-author')
+        if auth_el: author = auth_el.get_text(strip=True)
+
+        date_str = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+        time_el = soup.select_one('time')
+        if time_el and time_el.has_attr('datetime'):
+            try:
+                # Cleanup date string
+                raw_dt = time_el['datetime'].replace("Z", "+00:00")
+                dt_obj = datetime.fromisoformat(raw_dt)
+                date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
+            except: pass
+
+        # Body
+        body = soup.select_one('div[data-testid="article-body"], .caas-body, div.caas-content-wrapper')
+        if not body: return None
+        
+        full_text = "\n".join([p.get_text(strip=True) for p in body.find_all('p')])
+
+        return {
+            "title": title_text,
+            "url": url,
+            "date": date_str,
+            "author": author,
+            "source": SOURCE_FULL,
+            "content_snippet": full_text[:200] + "...",
+            "full_content": full_text
+        }
+
+    except Exception as e:
+        return None

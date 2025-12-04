@@ -2,7 +2,8 @@
 from AnyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
     QComboBox, QSpinBox, QDateEdit, QStackedWidget,
-    QListWidget, QListWidgetItem, QPushButton, QFrame
+    QListWidget, QListWidgetItem, QPushButton, QFrame,
+    QCheckBox
 )
 from AnyQt.QtCore import QDate, Qt, QTimer
 import pandas as pd
@@ -14,26 +15,22 @@ class DatabaseTab(QWidget):
         super().__init__()
         self.main = main_widget
         
-        # --- Main Layout ---
         layout = QVBoxLayout()
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(15)
         self.setLayout(layout)
 
-        # --- Top Area: 2 Columns ---
         top_row = QHBoxLayout()
         layout.addLayout(top_row)
 
-        # === LEFT COLUMN: TIME FILTERS ===
+        # === LEFT COLUMN: FILTERS ===
         left_col = QVBoxLayout()
         top_row.addLayout(left_col, stretch=1)
 
-        # 1. DB Range Stats
         self.lbl_stats = QLabel("Checking DB...")
         self.lbl_stats.setStyleSheet("color: #666; font-size: 10px;")
         left_col.addWidget(self.lbl_stats)
 
-        # 2. Dropdown
         left_col.addWidget(QLabel("<b>Select Period:</b>"))
         self.combo_time = QComboBox()
         self.combo_time.addItems([
@@ -44,10 +41,8 @@ class DatabaseTab(QWidget):
         self.combo_time.currentIndexChanged.connect(self.on_ui_changed)
         left_col.addWidget(self.combo_time)
 
-        # 3. Dynamic Inputs (Stack)
         self.stack = QStackedWidget()
         left_col.addWidget(self.stack)
-
         self.stack.addWidget(QWidget()) # Page 0: Empty
 
         # Page 1: Custom Age
@@ -67,14 +62,12 @@ class DatabaseTab(QWidget):
         p_range = QWidget()
         l_range = QVBoxLayout(p_range)
         l_range.setContentsMargins(0,5,0,0)
-        
         l_range.addWidget(QLabel("From:"))
         self.date_from = QDateEdit()
         self.date_from.setCalendarPopup(True)
         self.date_from.setDate(QDate.currentDate().addDays(-7))
         self.date_from.dateChanged.connect(self.on_ui_changed)
         l_range.addWidget(self.date_from)
-        
         l_range.addWidget(QLabel("To:"))
         self.date_to = QDateEdit()
         self.date_to.setCalendarPopup(True)
@@ -84,6 +77,23 @@ class DatabaseTab(QWidget):
         l_range.addStretch()
         self.stack.addWidget(p_range)
 
+        # --- LIMIT CHECKBOX (For DB Return) ---
+        limit_box = QHBoxLayout()
+        limit_box.setContentsMargins(0, 5, 0, 0)
+        
+        self.chk_db_limit = QCheckBox("Limit per source:")
+        self.chk_db_limit.setChecked(False) # Default: Return All (Unchecked)
+        self.chk_db_limit.toggled.connect(self.on_db_limit_toggled)
+        
+        self.spin_db_limit = QSpinBox()
+        self.spin_db_limit.setRange(1, 100000)
+        self.spin_db_limit.setValue(100)
+        self.spin_db_limit.setEnabled(False) 
+        
+        limit_box.addWidget(self.chk_db_limit)
+        limit_box.addWidget(self.spin_db_limit)
+        left_col.addLayout(limit_box)
+        
         left_col.addStretch()
 
         # === RIGHT COLUMN: SOURCES ===
@@ -92,13 +102,11 @@ class DatabaseTab(QWidget):
 
         head_src = QHBoxLayout()
         head_src.addWidget(QLabel("<b>Sources:</b>"))
-        
         btn_refresh = QPushButton("↻")
         btn_refresh.setFixedSize(24, 24)
         btn_refresh.setToolTip("Refresh DB Sources")
         btn_refresh.clicked.connect(self.refresh_sources)
         head_src.addWidget(btn_refresh)
-        
         right_col.addLayout(head_src)
 
         self.list_sources = QListWidget()
@@ -111,29 +119,26 @@ class DatabaseTab(QWidget):
         line.setFrameShadow(QFrame.Sunken)
         layout.addWidget(line)
 
-        # --- BOTTOM BUTTON ---
+        # --- LOAD BUTTON ---
         self.btn_load = QPushButton("CALCULATING...")
         self.btn_load.setFixedHeight(45)
-        self.btn_load.setStyleSheet("""
-            QPushButton { font-weight: bold; font-size: 13px; border-radius: 4px; border: 1px solid #999; background-color: #e0e0e0; }
-            QPushButton:hover { background-color: #d5d5d5; }
-            QPushButton:pressed { background-color: #bdbdbd; }
-        """)
+        self.btn_load.setStyleSheet("font-weight: bold; font-size: 13px; background-color: #e0e0e0;")
         self.btn_load.clicked.connect(self.load_data)
         layout.addWidget(self.btn_load)
 
-        # Init
         self.refresh_sources()
         self.update_stats()
         self.on_ui_changed()
+
+    def on_db_limit_toggled(self, checked):
+        self.spin_db_limit.setEnabled(checked)
 
     def update_stats(self):
         min_d, max_d = database.get_data_range()
         if min_d and max_d:
             try:
                 self.lbl_stats.setText(f"DB Range: {min_d[:10]} - {max_d[:10]}")
-            except:
-                pass
+            except: pass
         else:
             self.lbl_stats.setText("DB Empty")
 
@@ -141,7 +146,6 @@ class DatabaseTab(QWidget):
         self.list_sources.blockSignals(True)
         self.list_sources.clear()
         srcs = database.get_unique_sources()
-        
         if not srcs:
             self.list_sources.addItem("(No Data)")
             self.list_sources.setEnabled(False)
@@ -152,7 +156,6 @@ class DatabaseTab(QWidget):
                 it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
                 it.setCheckState(Qt.Checked)
                 self.list_sources.addItem(it)
-        
         self.list_sources.blockSignals(False)
         self.on_ui_changed()
 
@@ -180,7 +183,6 @@ class DatabaseTab(QWidget):
             d2 = self.date_to.date()
             start = datetime(d1.year(), d1.month(), d1.day())
             end = datetime(d2.year(), d2.month(), d2.day(), 23, 59, 59)
-            
         return start, end
 
     def get_selected_sources(self):
@@ -203,20 +205,29 @@ class DatabaseTab(QWidget):
         s, e = self.get_date_range()
         count = database.count_articles_filtered(s, e, srcs)
         
-        # [FIX] Always enable button, just change text color
+        # Always set text to EXPORT ARTICLES, but change color based on availability
+        self.btn_load.setText("EXPORT ARTICLES")
+        
         if count == 0:
-            self.btn_load.setText("0 Found (Export Anyway)")
+            # Yellow/Orange for empty/warning state
             self.btn_load.setStyleSheet("font-weight: bold; background-color: #ffecb3; color: #bf360c;")
         else:
-            self.btn_load.setText(f"EXPORT {count} ARTICLES")
+            # Green for ready state
             self.btn_load.setStyleSheet("font-weight: bold; background-color: #c8e6c9; color: #1b5e20;")
 
     def load_data(self):
         s, e = self.get_date_range()
         srcs = self.get_selected_sources()
         
-        self.main.log(f"Exporting {s.date()} -> {e.date()} ({len(srcs)} sources)")
-        rows = database.fetch_articles_filtered(s, e, srcs)
+        # Check if limit is enabled
+        limit = None
+        if self.chk_db_limit.isChecked():
+            limit = self.spin_db_limit.value()
+            self.main.log(f"Exporting (Limit {limit}/source) {s.date()} -> {e.date()} ({len(srcs)} sources)")
+        else:
+            self.main.log(f"Exporting (All) {s.date()} -> {e.date()} ({len(srcs)} sources)")
+            
+        rows = database.fetch_articles_filtered(s, e, srcs, limit=limit)
         
         if rows:
             df = pd.DataFrame(rows)

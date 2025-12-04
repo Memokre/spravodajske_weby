@@ -7,9 +7,13 @@ DESCRIPTION = "Czech Journals scraping and analysis add-on for Orange3"
 # Runtime dependencies
 INSTALL_REQUIRES = [
     'Orange3',
+    'Orange3-Text',       # Required for Bag of Words/Corpus
     'requests',
     'beautifulsoup4',
     'pandas',
+    'playwright',         # Required for Scraper
+    'playwright-stealth', # Required for Stealth
+    'tenacity'            # Required for Retries
 ]
 
 ENTRY_POINTS = {
@@ -38,7 +42,6 @@ if __name__ == '__main__':
         },
         install_requires=INSTALL_REQUIRES,
         entry_points=ENTRY_POINTS,
-        # Vital because Addons/__init__.py contains declare_namespace()
-        namespace_packages=['Addons'], 
+        # namespace_packages has been removed to fix the install error
         zip_safe=False,
     )
