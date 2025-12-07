@@ -24,23 +24,36 @@ This add-on allows you to fetch financial news and articles from various sources
 
 ## 🛠️ Installation
 
+> **⚠️ CRITICAL REQUIREMENT: Python 3.10**
+> This add-on requires a stable **Python 3.10** environment to function correctly with Orange3 and Playwright. Newer versions (like 3.13) are known to cause compatibility issues with Orange widgets.
+>
+> **Install Python 3.10 on Windows via Winget:**
+> ```powershell
+> winget install -e --id Python.Python.3.10
+> ```
+> *After installing, restart your terminal before proceeding.*
+
 ### 1. Prepare the Files
-1.  Unzip the provided project archive (e.g., `spravodajske_weby.zip`) to a folder on your computer.
+1.  Unzip the provided project archive to a folder on your computer.
 2.  Open your terminal (Command Prompt or PowerShell) as Administrator and navigate into that folder:
     ```bash
     cd path/to/unzipped/folder
     ```
 
-### 2. Install Dependencies & Add-on
-It is recommended to install the add-on in "editable" mode. This allows the add-on to run directly from your folder.
+### 2. Set Up Environment & Install
+It is highly recommended to use a virtual environment to enforce Python 3.10 usage.
 
 ```bash
-# 1. Install the add-on and its python dependencies
+# 1. Create and activate a Python 3.10 virtual environment
+py -3.10 -m venv venv
+.\venv\Scripts\activate
+
+# 2. Install the add-on and dependencies
 pip install -e .
 
-# 2. Install the browser binaries for Playwright (Critical Step)
+# 3. Install the browser binaries for Playwright (Critical Step)
 playwright install chromium
 
-# 3. Install the Text Mining add-on (Required for Corpus features)
+# 4. Install the Text Mining add-on (Required for Corpus features)
 pip install Orange3-Text
  ```
