@@ -24,8 +24,8 @@ This add-on allows you to fetch financial news and articles from various sources
 
 ## 🛠️ Installation
 
-> **⚠️ CRITICAL REQUIREMENT: Python 3.10**
-> This add-on requires a stable **Python 3.10** environment to function correctly with Orange3 and Playwright. Newer versions (like 3.13) are known to cause compatibility issues with Orange widgets.
+> **⚠️ CRITICAL REQUIREMENT: Python 3.12**
+> This add-on requires a stable **Python 3.12** environment to function correctly with Orange3 and Playwright. Newer versions (like 3.13) are known to cause compatibility issues with Orange widgets.
 >
 > **Install Python 3.10 on Windows via Winget:**
 > ```powershell
