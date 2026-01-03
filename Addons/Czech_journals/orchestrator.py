@@ -7,15 +7,14 @@ from itertools import cycle
 from Addons.Czech_journals.scrapers.base_scraper import BrowserManager
 from Addons.Czech_journals import database
 
-# Import scrapers
-from Addons.Czech_journals.scrapers import yahoo_finance
 from Addons.Czech_journals.scrapers import novinky
+from Addons.Czech_journals.scrapers import echo24
 
 # Registry
 SCRAPERS = {
-    "Yahoo Finance": yahoo_finance,
-    "Novinky.cz": novinky
-}
+    "Novinky.cz": novinky,
+    "Echo24.cz": echo24
+    }
 
 def get_available_sources() -> List[str]:
     return list(SCRAPERS.keys())

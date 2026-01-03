@@ -5,7 +5,7 @@ from Orange.widgets import gui
 from Orange.widgets.widget import OWWidget, Output
 from Orange.widgets.settings import Setting
 from Orange.data import Table
-
+import datetime
 from Addons.Czech_journals.widgets.news_scraper.scraper_tab import ScraperTab
 from Addons.Czech_journals.widgets.news_scraper.db_tab import DatabaseTab
 from Addons.Czech_journals.widgets.news_scraper.log_tab import LogTab
@@ -63,10 +63,9 @@ class OWNewsScraper(OWWidget):
         self.db_tab = DatabaseTab(t2, self)
         t2.layout().addWidget(self.db_tab)
         
-        # Re-add the Logs tab using the new self-contained LogTab
         t3 = gui.createTabPage(self.tabs_widget, "Logs")
-        self.log_tab = LogTab(self) # Updated call: LogTab takes only main_widget
-        t3.layout().addWidget(self.log_tab) # Add the self-contained LogTab to the page
+        self.log_tab = LogTab(self)
+        t3.layout().addWidget(self.log_tab)
 
     def log(self, message):
         self.log_tab.log(message)
@@ -78,14 +77,12 @@ class OWNewsScraper(OWWidget):
         return self.should_stop
 
     def clear_outputs(self):
-        """Clears the output channels immediately."""
         self.Outputs.data.send(None)
         if TRY_CORPUS:
             self.Outputs.corpus.send(None)
 
     def _scraping_worker(self, selected_sources, max_articles, only_new):
         try:
-            # Simplified call - no continue_bg
             results = orchestrator.run_scraper(
                 source_names=selected_sources,
                 log_callback=self.sig_log.emit,
@@ -110,28 +107,36 @@ class OWNewsScraper(OWWidget):
         self.process_output(results)
 
     def process_output(self, rows_or_df):
-        is_empty = False
-        if rows_or_df is None: is_empty = True
-        elif isinstance(rows_or_df, list):
-            if not rows_or_df: is_empty = True
-        elif hasattr(rows_or_df, "empty"):
-             if rows_or_df.empty: is_empty = True
-
-        if is_empty:
+        if rows_or_df is None:
             return
 
-        data_list = rows_or_df.to_dict('records') if hasattr(rows_or_df, "to_dict") else rows_or_df
+        # Standardize input to list of dicts
+        if hasattr(rows_or_df, "to_dict"):
+            data_list = rows_or_df.to_dict('records')
+        else:
+            data_list = rows_or_df
         
+        # Ensure all datetime objects are converted to numeric timestamps
+        for row in data_list:
+            for key in list(row.keys()):
+                value = row[key]
+                if isinstance(value, (datetime.datetime, datetime.date)):
+                    if isinstance(value, datetime.datetime):
+                        row[key] = value.timestamp()
+                    else:
+                        row[key] = datetime.datetime.combine(value, datetime.time.min).timestamp()
+
         try:
             corpus = funcs.transform_to_corpus(data_list)
             if corpus:
-                if TRY_CORPUS:
+                if TRY_CORPUS and isinstance(corpus, Corpus):
                     self.Outputs.corpus.send(corpus)
+                
                 self.Outputs.data.send(corpus)
             else:
-                self.log("Error: Corpus creation failed.")
+                self.log("Scraper Error: Failed to generate data table.")
         except Exception as e:
-            self.log(f"CRITICAL ERROR in process_output: {e}")
+            self.log(f"Process Error: {e}")
 
 if __name__ == "__main__":
     from Orange.widgets.utils.widgetpreview import WidgetPreview

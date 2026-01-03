@@ -14,10 +14,12 @@ INSTALL_REQUIRES = [
     'playwright',         # Required for Scraper
     'playwright-stealth', # Required for Stealth
     'tenacity',           # Required for Retries
-    # --- ADDED GUI DEPENDENCIES ---
+ 
     'PyQt5',              # The main GUI library for Orange3
     'PyQtWebEngine',      # Needed for web components (Playwright might use this)
-    'AnyQt',              # The Qt abstraction layer Orange uses
+    'AnyQt',       
+    'lxml',      # Added for fast parsing
+    'html5lib',# The Qt abstraction layer Orange uses
     # ------------------------------
 ]
 
