@@ -14,7 +14,8 @@ INSTALL_REQUIRES = [
     'playwright',         # Required for Scraper
     'playwright-stealth', # Required for Stealth
     'tenacity',           # Required for Retries
- 
+    'dateparser',
+     'feedparser',
     'PyQt5',              # The main GUI library for Orange3
     'PyQtWebEngine',      # Needed for web components (Playwright might use this)
     'AnyQt',       

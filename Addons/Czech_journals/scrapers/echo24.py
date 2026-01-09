@@ -135,11 +135,11 @@ async def scrape_article(page, url: str) -> Optional[Dict]:
             "url": url,
             "date": date_str,
             "author": author,
-            "source": "echo24.cz",
+            "source": SCRAPER_CONFIG["base_url"],
             "content_snippet": content_snippet if content_snippet else full_content[:200] + "...",
-            "full_content": full_content,
-            "tags": tags
+            "full_content": full_content
         }
+
 
     except Exception:
         return None

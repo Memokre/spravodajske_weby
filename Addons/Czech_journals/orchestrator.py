@@ -9,13 +9,23 @@ from Addons.Czech_journals import database
 
 from Addons.Czech_journals.scrapers import novinky
 from Addons.Czech_journals.scrapers import echo24
+from Addons.Czech_journals.scrapers import tiscali
+from Addons.Czech_journals.scrapers import idnes 
+from Addons.Czech_journals.scrapers import lidovky
+from Addons.Czech_journals.scrapers import kurzy
+from Addons.Czech_journals.scrapers import denik
+#from Addons.Czech_journals.scrapers import irozhlas
 
-# Registry
 SCRAPERS = {
     "Novinky.cz": novinky,
-    "Echo24.cz": echo24
-    }
-
+    "Tiscali.cz": tiscali,
+    "Echo24.cz": echo24,
+    "iDnes.cz": idnes,
+    "Lidovky.cz": lidovky,
+    "Kurzy.cz": kurzy,
+    "Denik.cz": denik
+    #"iRozhlas.cz": irozhlas
+}
 def get_available_sources() -> List[str]:
     return list(SCRAPERS.keys())
 
