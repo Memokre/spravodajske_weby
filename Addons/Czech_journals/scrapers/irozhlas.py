@@ -15,26 +15,17 @@ SCRAPER_CONFIG = {
 
 # --- 2. HARVEST FUNCTION ---
 
-async def get_front_page_links(page, limit: int = 10) -> Set[str]:
-    """
-    Harvests article URLs from the official RSS feed using feedparser.
-    """
+async def get_front_page_links(page) -> Set[str]:
+    """Harvests all article URLs from the official RSS feed."""
     unique_urls = set()
-    
     try:
-        # Highlighting: Using feedparser for efficient frontpage harvesting
         feed = feedparser.parse(SCRAPER_CONFIG["rss_url"])
-        
         for entry in feed.entries:
-                
             url = entry.link
-            # Basic validation to ensure we stay on the domain
             if "irozhlas.cz" in url:
                 unique_urls.add(url)
-
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
-    
     return unique_urls
 
 # --- 3. EXTRACTION FUNCTION ---

@@ -32,46 +32,25 @@ async def _handle_consent(page):
     except: pass
 
 # --- 3. HARVEST FUNCTION ---
-
-async def get_front_page_links(page, limit: int = 10) -> Set[str]:
+async def get_front_page_links(page) -> Set[str]:
+    """Harvests all available links from the front page."""
     unique_urls = set()
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
-        
         await _handle_consent(page)
         
-        scrolls = 0
-        max_scrolls = 5 # Hard cap to prevent infinite scrolling
-        
-        while scrolls < max_scrolls:
+        for _ in range(5):
             await page.keyboard.press("PageDown")
             await asyncio.sleep(0.8)
-            scrolls += 1
-            
-            if scrolls % 3 == 0:
-                content = await page.content()
-                # Break if we have enough links (unless limit is huge)
-                if limit < 1000 and content.count('/clanek/') > (limit * 1.2) + 10:
-                    break
         
-        content = await page.content()
-        soup = BeautifulSoup(content, 'html.parser')
-        
-        raw_links = soup.select('a[href]')
-        for link in raw_links:
+        soup = BeautifulSoup(await page.content(), 'html.parser')
+        for link in soup.select('a[href]'):
             href = link.get('href')
-            if not href: continue
-            
-            full_url = urljoin(SCRAPER_CONFIG["base_url"], href)
-            
-            # Highlight: Apply strict filtering for /clanek/
-            if full_url.startswith("https://www.novinky.cz/clanek/"): # Only allow links that start with the article path
-                clean_url = full_url.split('#')[0].split('?')[0]
-                unique_urls.add(clean_url)
-        
-    except Exception as e:
-        pass
-    
+            if href:
+                full_url = urljoin(SCRAPER_CONFIG["base_url"], href)
+                if full_url.startswith("https://www.novinky.cz/clanek/"):
+                    unique_urls.add(full_url.split('#')[0].split('?')[0])
+    except Exception: pass
     return unique_urls
 
 # --- 4. EXTRACTION FUNCTION ---

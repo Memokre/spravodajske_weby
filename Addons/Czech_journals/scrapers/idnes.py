@@ -27,10 +27,8 @@ async def _handle_consent(page):
         pass
     return False
 
-async def get_front_page_links(page, limit: int = 0) -> Set[str]:
-    """
-    Získava odkazy na články z hlavnej stránky.
-    """
+async def get_front_page_links(page) -> Set[str]:
+    """Získava všetky dostupné odkazy z hlavnej stránky."""
     unique_urls = set()
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
@@ -46,10 +44,8 @@ async def get_front_page_links(page, limit: int = 0) -> Set[str]:
                 "els => els.map(e => e.href)"
             )
             unique_urls.update([l for l in links if "idnes.cz/zpravy" in l or "idnes.cz/ekonomika" in l])
-
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
-    
     return unique_urls
 
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:

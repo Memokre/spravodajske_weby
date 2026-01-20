@@ -37,52 +37,30 @@ async def _handle_cookies(page) -> None:
 
 # --- 3. HARVESTING (Using main.py Rubric Logic) ---
 
-async def get_front_page_links(page, limit: int = 10) -> Set[str]:
-    """
-    Implements the rubric scraping logic from main.py:
-    1. Opens hamburger menu.
-    2. Fetches rubric URLs.
-    3. Scans rubrics for article links.
-    """
+async def get_front_page_links(page) -> Set[str]:
+    """Harvests all article URLs from the first 5 rubrics."""
     unique_urls: Set[str] = set()
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=30000)
         await _handle_cookies(page)
         
-        # Open hamburger menu and wait for categories
         menu_button = await page.query_selector(".hamburger")
         if menu_button:
             await menu_button.click()
             await page.wait_for_selector(".js-ClickMenu", timeout=5000)
             
-            # Extract rubric URLs filtering with BLACKLIST
             rubric_links = await page.query_selector_all(".js-ClickMenu a")
-            rubric_hrefs = []
-            for link in rubric_links:
-                href = await link.get_attribute("href")
-                if href and href not in BLACKLIST:
-                    rubric_hrefs.append(urljoin(SCRAPER_CONFIG["base_url"], href))
+            rubric_hrefs = [urljoin(SCRAPER_CONFIG["base_url"], await link.get_attribute("href")) 
+                           for link in rubric_links if await link.get_attribute("href") not in BLACKLIST]
             
-            # Visit rubrics to gather article links (e.g. from .list-flow)
-            # We limit to the first 5 rubrics to avoid excessive wait times in one cycle
             for rub_url in rubric_hrefs[:5]:
-                if len(unique_urls) >= limit: break
-                
                 await page.goto(rub_url, wait_until="domcontentloaded")
-                content = await page.content()
-                soup = BeautifulSoup(content, "lxml")
-                
-                # Logic: Articles in rubrics are usually children of .list-flow
+                soup = BeautifulSoup(await page.content(), "lxml")
                 for a_tag in soup.select(".list-flow a"):
                     href = a_tag.get("href")
-                    if href and "/a/" in href: # Article identifier for Echo24
-                        full_url = urljoin(SCRAPER_CONFIG["base_url"], href).split("?")[0]
-                        unique_urls.add(full_url)
-                        if len(unique_urls) >= limit: break
-                        
-    except Exception:
-        pass
-            
+                    if href and "/a/" in href:
+                        unique_urls.add(urljoin(SCRAPER_CONFIG["base_url"], href).split("?")[0])
+    except Exception: pass
     return unique_urls
 
 # --- 4. EXTRACTION (Using main.py Selectors) ---

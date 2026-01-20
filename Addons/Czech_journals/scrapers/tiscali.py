@@ -20,52 +20,33 @@ async def _handle_consent(page):
     except:
         pass
 
-async def get_front_page_links(page, limit: int = 0) -> Set[str]:
-    """
-    Harvests ALL article URLs from the front page by scrolling to the bottom.
-    The limit parameter is ignored here as requested.
-    """
+async def get_front_page_links(page) -> Set[str]:
+    """Harvests ALL article URLs from the front page by scrolling to the bottom."""
     unique_urls = set()
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="networkidle", timeout=60000)
         await _handle_consent(page)
 
-        load_more_selector = "button.btn.btn-load-more"
-        
-        # 1. Handle the "Load More" button if it exists initially
-        if await page.locator(load_more_selector).is_visible():
-            await page.click(load_more_selector)
+        if await page.locator("button.btn.btn-load-more").is_visible():
+            await page.click("button.btn.btn-load-more")
             await asyncio.sleep(2)
 
-        # 2. Infinite scroll logic to reach the bottom of the page
         last_height = await page.evaluate("document.body.scrollHeight")
         same_counter = 0
-
         while True:
             await page.mouse.wheel(0, 2000)
-            await asyncio.sleep(1.0) # Wait for lazy-loaded content
-
+            await asyncio.sleep(1.0)
             new_height = await page.evaluate("document.body.scrollHeight")
-            
             if new_height == last_height:
                 same_counter += 1
-                if same_counter >= 5: # Stop if height doesn't change after 5 attempts
-                    break
-            else:
-                same_counter = 0
-            
+                if same_counter >= 5: break
+            else: same_counter = 0
             last_height = new_height
 
-        # 3. Final extraction of all links
-        links = await page.eval_on_selector_all(
-            "h3.media-title a",
-            "els => els.map(e => e.href)"
-        )
+        links = await page.eval_on_selector_all("h3.media-title a", "els => els.map(e => e.href)")
         unique_urls.update(links)
-
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
-    
     return unique_urls
 
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:

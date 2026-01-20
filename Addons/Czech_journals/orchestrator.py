@@ -41,9 +41,10 @@ async def _run_round_robin(
     """
     Revised Logic for Stability:
     1. Start a SEPARATE BrowserManager for each source.
-    2. Harvest Links (using dedicated browsers).
+    2. Harvest Links (using dedicated browsers) - NOW GATHERS ALL AVAILABLE LINKS.
     3. Queue ALL available new links.
     4. Scrape in Round-Robin, stopping only when max_articles is reached PER SOURCE.
+    5. Clean articles: Drop any with empty content or snippets.
     """
     
     # Use a dictionary to hold one isolated manager per source
@@ -89,10 +90,10 @@ async def _run_round_robin(
             page = await ctx.new_page()
 
             try:
-                # --- MODIFICATION: Pass max_articles directly. Rely on scraper's internal limits. ---
+                # --- MODIFICATION: Removed limit argument to gather all available links ---
                 log(f"[{name}] Scanning front page...")
                 
-                raw_links = await module.get_front_page_links(page, limit=max_articles)
+                raw_links = await module.get_front_page_links(page)
                 
                 raw_list = list(raw_links)
                 log(f"[{name}] Found {len(raw_list)} raw links.")
@@ -100,13 +101,12 @@ async def _run_round_robin(
                 if not raw_list:
                     continue
 
-                # --- FILTERING & QUEUEING LOGIC (MODIFIED TO QUEUE ALL AVAILABLE LINKS) ---
+                # --- FILTERING & QUEUEING LOGIC (QUEUES ALL AVAILABLE LINKS) ---
                 final_queue = []
                 
                 if only_new_articles:
                     # Case A: Only New (Ignore DB)
                     new_links = database.filter_new_urls(raw_list)
-                    # Queue ALL new links found to maximize chances of hitting quota
                     final_queue = new_links
                     log(f"[{name}] Queued {len(final_queue)} NEW articles to scrape (Max attempt count).")
                     
@@ -120,7 +120,7 @@ async def _run_round_robin(
                     # 2. Queue ALL available missing links for scraping
                     final_queue = missing_urls
                     
-                    log(f"[{name}] Using {len(db_take)} from DB + Queued {len(final_queue)} to scrape (Max attempt count).")
+                    log(f"[{name}] Using {len(db_take)} from DB + Queued {len(final_queue)} to scrape.")
                     
                     # Add DB items to results
                     if db_take:
@@ -162,7 +162,7 @@ async def _run_round_robin(
                 # Get the next source name in the cycle
                 name = next(source_cycle)
 
-                # 1. Check if the current source is done (empty queue or limit met)
+                # Check if the current source is done (empty queue or limit met)
                 if not queues.get(name):
                     continue
                 
@@ -175,7 +175,7 @@ async def _run_round_robin(
                 config = getattr(module, "SCRAPER_CONFIG", {})
                 manager = managers[name]
                 
-                # 2. Pop one URL (Scrape attempt)
+                # Pop one URL (Scrape attempt)
                 url = queues[name].pop(0)
                 
                 # Scrape
@@ -184,8 +184,20 @@ async def _run_round_robin(
                 
                 try:
                     data = await module.scrape_article(page, url)
+
+                    # --- NEW ARTICLE CLEANING LOGIC ---
+                    # If content or snippet is empty, drop the article and do not count it toward quota
                     if data:
-                        # --- SUCCESS: Only this path moves the progress bar ---
+                        snippet_ok = bool(data.get("content_snippet", "").strip())
+                        content_ok = bool(data.get("full_content", "").strip())
+                        
+                        if not snippet_ok or not content_ok:
+                            log(f"[{name}] Dropped: Empty content or snippet ({url[:40]}...)")
+                            data = None 
+                    # ---------------------------------------------
+
+                    if data:
+                        # SUCCESS: Only this path moves the progress bar
                         database.save_article(data)
                         
                         results_by_source[name].append(data)
@@ -201,8 +213,8 @@ async def _run_round_robin(
                         if on_data_ready:
                             on_data_ready(list(all_results))
                     else:
-                        # --- FAILURE: Progress bar remains unchanged ---
-                        log(f"[{name}] Failed to extract (Attempt did not count): {url[:30]}...") 
+                        # --- FAILURE/DROPPED: Progress bar remains unchanged ---
+                        log(f"[{name}] Failed/Dropped (Attempt did not count): {url[:30]}...") 
                 except Exception as e:
                     log(f"[{name}] Error: {e}")
                 finally:

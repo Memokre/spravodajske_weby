@@ -34,38 +34,19 @@ SCRAPER_CONFIG = {
 
 # --- 2. HARVEST FUNCTION (Mandatory) ---
 
-async def get_front_page_links(page, limit: int = 10) -> Set[str]:
+async def get_front_page_links(page) -> Set[str]:
     """
     Navigates to the front page and extracts article URLs.
     
-    Args:
-        page: An active Playwright Page object (provided by Orchestrator).
-        limit: A soft limit on how many links to return.
-        
     Returns:
         A set of unique URL strings (absolute URLs).
     """
     unique_urls = set()
-    
     try:
-        # 1. Navigate
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=30000)
-        
-        # 2. Handle Consent (Optional helper function can be defined above)
-        # await _handle_consent(page)
-        
-        # 3. Extract Links
-        # Example logic:
-        # links = await page.locator('a.article-link').all()
-        # for link in links:
-        #     url = await link.get_attribute('href')
-        #     unique_urls.add(url)
-        
-        pass # <--- YOUR HARVEST LOGIC HERE
-
+        # YOUR HARVEST LOGIC HERE
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
-    
     return unique_urls
 
 # --- 3. EXTRACTION FUNCTION (Mandatory) ---

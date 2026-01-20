@@ -37,19 +37,13 @@ async def _handle_consent(page):
 
 # --- 3. HARVEST FUNCTION ---
 
-async def get_front_page_links(page, limit: int = 0) -> Set[str]:
-    """
-    Extracts article URLs from H4 tags. Returns all discovered links.
-    """
+async def get_front_page_links(page) -> Set[str]:
+    """Extracts all article URLs from H4 tags discovered while scrolling."""
     unique_urls = set()
-    # Matches IDs directly following the subdomain, e.g., zpravy.kurzy.cz/843438-
     article_pattern = re.compile(r"zpravy\.kurzy\.cz/\d{6}-")
-    
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
         await _handle_consent(page)
-        
-        # Ensure initial headlines are rendered
         await page.wait_for_selector("h4", timeout=15000)
 
         for _ in range(5):
@@ -57,7 +51,6 @@ async def get_front_page_links(page, limit: int = 0) -> Set[str]:
             await page.mouse.wheel(0, 3000)
             await asyncio.sleep(1.5)
             
-            # Targeted extraction from H4 anchors
             h4_locators = await page.locator("h4").all()
             for h4 in h4_locators:
                 link_el = h4.locator("a").first
@@ -65,10 +58,8 @@ async def get_front_page_links(page, limit: int = 0) -> Set[str]:
                     href = await link_el.get_attribute("href")
                     if href and article_pattern.search(href):
                         unique_urls.add(href)
-
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
-    
     return unique_urls
 
 # --- 4. EXTRACTION FUNCTION ---

@@ -48,19 +48,17 @@ def _parse_cz_date(text: str) -> str:
 
 # --- 3. HARVEST FUNKCE ---
 
-async def get_front_page_links(page, limit: int = 10) -> Set[str]:
-    """Sběr odkazů s dynamickým scrollováním."""
+async def get_front_page_links(page) -> Set[str]:
+    """Sběr všech dostupných odkazů s dynamickým scrollováním."""
     unique_urls = set()
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="networkidle", timeout=60000)
         await _handle_consent(page)
 
-        # Scrollování pro načtení dynamických prvků
         for _ in range(3):
             await page.mouse.wheel(0, 1200)
             await asyncio.sleep(1)
 
-        # Sběr a filtrace odkazů
         links = await page.evaluate(r"""() => {
             return Array.from(document.querySelectorAll('a[href]'))
                 .map(a => a.href)
@@ -68,13 +66,9 @@ async def get_front_page_links(page, limit: int = 10) -> Set[str]:
         }""")
         
         for url in links:
-            if len(unique_urls) >= limit:
-                break
             unique_urls.add(url)
-
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
-    
     return unique_urls
 
 # --- 4. EXTRACTION FUNKCE ---
