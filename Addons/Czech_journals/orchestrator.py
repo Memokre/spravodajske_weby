@@ -6,7 +6,6 @@ from itertools import cycle
 # Import the BrowserManager
 from Addons.Czech_journals.scrapers.base_scraper import BrowserManager
 from Addons.Czech_journals import database
-
 from Addons.Czech_journals.scrapers import novinky
 from Addons.Czech_journals.scrapers import echo24
 from Addons.Czech_journals.scrapers import tiscali
@@ -15,19 +14,21 @@ from Addons.Czech_journals.scrapers import lidovky
 from Addons.Czech_journals.scrapers import kurzy
 from Addons.Czech_journals.scrapers import denik
 from Addons.Czech_journals.scrapers import seznamzpravy
+from Addons.Czech_journals.scrapers import ceskenoviny
 
-#from Addons.Czech_journals.scrapers import irozhlas
+# from Addons.Czech_journals.scrapers import irozhlas
 
 SCRAPERS = {
-    "Seznam.cz": seznamzpravy,
+    "Seznam Zprávy": seznamzpravy,
+    "České noviny": ceskenoviny,
     "Novinky.cz": novinky,
-    "Tiscali.cz": tiscali,
-    "Echo24.cz": echo24,
-    "iDnes.cz": idnes,
+    "Tiscali": tiscali,
+    "Echo24": echo24,
+    "iDNES.cz": idnes,
     "Lidovky.cz": lidovky,
     "Kurzy.cz": kurzy,
-    "Denik.cz": denik
-    #"iRozhlas.cz": irozhlas
+    "Deník.cz": denik
+    # "iRozhlas.cz": irozhlas
 }
 def get_available_sources() -> List[str]:
     return list(SCRAPERS.keys())

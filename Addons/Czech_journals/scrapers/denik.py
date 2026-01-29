@@ -74,7 +74,7 @@ async def get_front_page_links(page) -> Set[str]:
 # --- 4. EXTRACTION FUNKCE ---
 
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
-    """Extrakce obsahu článků s fixem escape znaků."""
+    """Extrakce obsahu článků se standardizovanou validací data."""
     try:
         await page.goto(url, wait_until="domcontentloaded", timeout=45000)
         
@@ -109,11 +109,35 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         }""")
 
         full_content = data['fullContent'].strip()
-        # Fallback pro perex pokud chybí
         content_snippet = data['perex'].strip() if data['perex'] else full_content[:200]
 
-        # Priorita data: ISO atribut -> Badge text
-        date_str = data['timeAttr'] if data['timeAttr'] else _parse_cz_date(data['badgeText'])
+        # --- DATE LOGIC (STANDARDIZED) ---
+        now = datetime.now()
+        date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
+
+        # Priorita data: ISO atribut -> Badge text parsing
+        raw_dt = data['timeAttr'] if data['timeAttr'] else _parse_cz_date(data['badgeText'])
+
+        if raw_dt:
+            try:
+                # String cleaning logic from novinky.py
+                raw_dt = raw_dt.replace("T", " ").replace("Z", "")
+                if "+" in raw_dt: raw_dt = raw_dt.split("+")[0]
+                if "." in raw_dt: raw_dt = raw_dt.split(".")[0]
+                raw_dt = raw_dt.strip()
+
+                # Conversion to object for validation
+                dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
+                
+                # Ultra old date check (5 years) or future check
+                five_years_ago = now - timedelta(days=5*365)
+                if dt_obj < five_years_ago or dt_obj > (now + timedelta(days=1)):
+                    date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
+                else:
+                    date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
+            except Exception:
+                pass
+        # ---------------------------
 
         return {
             "title": data['title'].strip() or "Bez nadpisu",

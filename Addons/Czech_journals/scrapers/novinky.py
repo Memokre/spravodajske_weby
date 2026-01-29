@@ -1,7 +1,7 @@
 ﻿import asyncio
 import traceback
 import random
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Set, Dict, Any, Optional
 from urllib.parse import urljoin
 from bs4 import BeautifulSoup
@@ -58,7 +58,6 @@ async def get_front_page_links(page) -> Set[str]:
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
     try:
         
-        # We use a standard request. Session logic was removed as it's not needed.
         response = await page.request.get(
             url,
             headers={"User-Agent": SCRAPER_CONFIG["user_agent"]}
@@ -98,7 +97,8 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         if auth_el: author = auth_el.get_text(strip=True)
         
         # --- Date Logic ---
-        date_str = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+        now = datetime.now()
+        date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
 
         date_el = soup.select_one('div[data-dot="ogm-date-of-publication"] time')
         if not date_el:
@@ -115,7 +115,14 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                 raw_dt = raw_dt.strip()
 
                 dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
-                date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
+                
+                # Check for "nonsensical" dates (older than 5 years or future dates)
+                five_years_ago = now - timedelta(days=5*365)
+                if dt_obj < five_years_ago or dt_obj > (now + timedelta(days=1)):
+                    date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
+                else:
+                    date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
+                    
             except Exception:
                 pass
         # ---------------------------
@@ -125,7 +132,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             "url": url,
             "date": date_str,
             "author": author,
-            "source": SCRAPER_CONFIG["base_url"],
+            "source": SCRAPER_CONFIG["name"],
             "content_snippet": full_content[:200] + "...",
             "full_content": full_content
         }

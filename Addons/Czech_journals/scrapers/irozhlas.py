@@ -5,7 +5,7 @@ from typing import Set, Dict, Any, Optional
 
 # --- 1. CONFIGURATION ---
 SCRAPER_CONFIG = {
-    "name": "iRozhlas.cz",
+    "name": "iRozhlas",
     "base_url": "https://www.irozhlas.cz",
     "rss_url": "https://www.irozhlas.cz/rss/irozhlas",
     "use_stealth": True,
@@ -68,7 +68,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             "url": url,
             "date": date_str,
             "author": author.strip(),
-            "source": SCRAPER_CONFIG["base_url"],
+            "source": SCRAPER_CONFIG["name"],
             "content_snippet": full_content[:200].strip() + "...",
             "full_content": full_content.strip()
         }

@@ -1,12 +1,12 @@
 ﻿import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Set
 from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 
 # --- 1. CONFIGURATION ---
 SCRAPER_CONFIG = {
-    "name": "Echo24.cz",
+    "name": "Echo24",
     "base_url": "https://www.echo24.cz/",
     "use_stealth": True,
     "resource_blocking": True,
@@ -14,7 +14,6 @@ SCRAPER_CONFIG = {
     "locale": "cs-CZ"
 }
 
-# Blacklist from main.py logic
 BLACKLIST = ['/s/homepage', '/s/podcasty', 'https://www.blogosvet.cz?utm_source=echo_menu', '/s/specialni-prilohy']
 
 # --- 2. HELPER FUNCTIONS ---
@@ -35,7 +34,7 @@ async def _handle_cookies(page) -> None:
                 return
         except: continue
 
-# --- 3. HARVESTING (Using main.py Rubric Logic) ---
+# --- 3. HARVESTING ---
 
 async def get_front_page_links(page) -> Set[str]:
     """Harvests all article URLs from the first 5 rubrics."""
@@ -63,7 +62,7 @@ async def get_front_page_links(page) -> Set[str]:
     except Exception: pass
     return unique_urls
 
-# --- 4. EXTRACTION (Using main.py Selectors) ---
+# --- 4. EXTRACTION ---
 
 async def scrape_article(page, url: str) -> Optional[Dict]:
     """Parses article content using preferred main.py selectors."""
@@ -72,29 +71,51 @@ async def scrape_article(page, url: str) -> Optional[Dict]:
         html = await page.content()
         soup = BeautifulSoup(html, "lxml")
 
-        # Selectors directly from main.py logic
+        # TITLE
         title_el = soup.find('h1', class_='articleNewDetail__title')
         title = title_el.get_text(strip=True) if title_el else "N/A"
 
-        # Date from meta or time tag
-        date_str = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-        time_tag = soup.find('time', class_='articleNew-online__time')
-        if time_tag and time_tag.get('datetime'):
-            date_str = time_tag.get('datetime').split("+")[0].replace("Z", "")
+        # --- DATE LOGIC (STANDARDIZED) ---
+        now = datetime.now()
+        date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
 
-        # Author selector from main.py
+        time_tag = soup.find('time', class_='articleNew-online__time')
+        raw_dt = None
+        if time_tag and time_tag.get('datetime'):
+            raw_dt = time_tag.get('datetime')
+        
+        if raw_dt:
+            try:
+                # Standard cleaning logic
+                raw_dt = raw_dt.strip().replace("T", " ").replace("Z", "")
+                if "+" in raw_dt: raw_dt = raw_dt.split("+")[0]
+                if "." in raw_dt: raw_dt = raw_dt.split(".")[0]
+                raw_dt = raw_dt.strip()
+
+                dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
+                
+                # Check for "nonsensical" dates (older than 5 years or future dates)
+                five_years_ago = now - timedelta(days=5*365)
+                if dt_obj < five_years_ago or dt_obj > (now + timedelta(days=1)):
+                    date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
+                else:
+                    date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
+            except Exception:
+                pass
+        # ---------------------------
+
+        # AUTHOR
         author_el = soup.find('a', class_='articleNew-opinion__author')
         author = author_el.get_text(strip=True) if author_el else "Redakce Echo24"
 
-        # Content snippet (perex)
+        # CONTENT SNIPPET
         perex_el = soup.find('p', class_='perex')
         content_snippet = perex_el.get_text(strip=True).replace('\xa0', ' ') if perex_el else ""
 
-        # Main content paragraphs (p:not([class]) and h2)
+        # FULL CONTENT
         content_parts = soup.select('.articleNewDetail__content p:not([class]), .articleNewDetail__content h2')
         full_content_list = []
         for part in content_parts:
-            # Join text strings within the tag to avoid deep nesting issues
             text = "".join(part.find_all(string=True, recursive=False)).strip()
             text = text.replace('\xa0', ' ')
             if text:
@@ -104,20 +125,15 @@ async def scrape_article(page, url: str) -> Optional[Dict]:
         if not full_content.strip():
             return None
 
-        # Tags from the site only (no regex per your request)
-        tags_p = soup.select('.articleNewDetail__tags .btn-tag')
-        tags = [tag.get_text(strip=True) for tag in tags_p]
-
         return {
             "title": title,
             "url": url,
             "date": date_str,
             "author": author,
-            "source": SCRAPER_CONFIG["base_url"],
+            "source": SCRAPER_CONFIG["name"],
             "content_snippet": content_snippet if content_snippet else full_content[:200] + "...",
             "full_content": full_content
         }
-
 
     except Exception:
         return None

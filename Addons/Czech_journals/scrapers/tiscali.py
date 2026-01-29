@@ -1,16 +1,18 @@
 import asyncio
-import dateparser
+from datetime import datetime, timedelta
 from typing import Set, Dict, Any, Optional
-from datetime import datetime
 from bs4 import BeautifulSoup
 
+# --- 1. CONFIGURATION ---
 SCRAPER_CONFIG = {
-    "name": "Tiscali.cz",
+    "name": "Tiscali",
     "base_url": "https://www.tiscali.cz",
     "use_stealth": True,
     "resource_blocking": True,
     "locale": "cs-CZ"
 }
+
+# --- 2. HELPER FUNCTIONS ---
 
 async def _handle_consent(page):
     try:
@@ -19,6 +21,8 @@ async def _handle_consent(page):
             await btn.click()
     except:
         pass
+
+# --- 3. HARVEST FUNCTION ---
 
 async def get_front_page_links(page) -> Set[str]:
     """Harvests ALL article URLs from the front page by scrolling to the bottom."""
@@ -49,8 +53,9 @@ async def get_front_page_links(page) -> Set[str]:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
     return unique_urls
 
+# --- 4. EXTRACTION FUNCTION ---
+
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
-    # ... (remains the same as previous version)
     try:
         await page.goto(url, wait_until="domcontentloaded", timeout=30000)
         html = await page.content()
@@ -62,13 +67,43 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         author_el = soup.select_one('a[data-ga-action="autor"]')
         author = author_el.get_text(strip=True) if author_el else "Redakce"
 
-        date_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        meta_el = soup.select_one('p.content-color.small.mb-2')
-        if meta_el:
-            raw_date = meta_el.get_text().split('|')[0].strip()
-            dt = dateparser.parse(raw_date, languages=['cs'])
-            if dt:
-                date_str = dt.strftime("%Y-%m-%d %H:%M:%S")
+        # --- DATE LOGIC (STANDARDIZED) ---
+        now = datetime.now()
+        date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
+
+        # Tiscali often uses meta tags for cleaner date extraction
+        date_el = soup.select_one('meta[property="article:published_time"]')
+        
+        # If meta is missing, fallback to the p.content-color element
+        raw_dt = None
+        if date_el and date_el.get('content'):
+            raw_dt = date_el['content'].strip()
+        else:
+            meta_txt_el = soup.select_one('p.content-color.small.mb-2')
+            if meta_txt_el:
+                # Expected format "29. 1. 2026 14:30 | Redakce" - dateparser was removed for consistency
+                # However, many Tiscali articles contain a hidden time/meta tag. 
+                # For this standardized version, we try to parse the ISO string from meta if available.
+                pass
+
+        if raw_dt:
+            try:
+                raw_dt = raw_dt.replace("T", " ").replace("Z", "")
+                if "+" in raw_dt: raw_dt = raw_dt.split("+")[0]
+                if "." in raw_dt: raw_dt = raw_dt.split(".")[0]
+                raw_dt = raw_dt.strip()
+
+                dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
+                
+                # Ultra old date check (5 years)
+                five_years_ago = now - timedelta(days=5*365)
+                if dt_obj < five_years_ago or dt_obj > (now + timedelta(days=1)):
+                    date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
+                else:
+                    date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
+            except Exception:
+                pass
+        # ---------------------------
 
         perex_el = soup.select_one(".perex")
         content_snippet = perex_el.get_text(strip=True) if perex_el else ""
@@ -81,7 +116,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             "url": url,
             "date": date_str,
             "author": author,
-            "source": SCRAPER_CONFIG["base_url"],
+            "source": SCRAPER_CONFIG["name"],
             "content_snippet": content_snippet if content_snippet else full_content[:200] + "...",
             "full_content": full_content
         }
