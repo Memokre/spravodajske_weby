@@ -2,7 +2,7 @@
 from AnyQt.QtWidgets import QWidget, QListWidget, QCheckBox, QListWidgetItem, QSpinBox, QLabel, QHBoxLayout
 from AnyQt.QtCore import Qt
 from Orange.widgets import gui
-from Addons.Czech_journals import orchestrator
+from Addons.Czech_journals.widgets.news_scraper import orchestrator
 
 class ScraperTab(QWidget):
     def __init__(self, parent_tab, main_widget):

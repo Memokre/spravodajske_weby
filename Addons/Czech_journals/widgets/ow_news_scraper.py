@@ -10,7 +10,7 @@ from Addons.Czech_journals.widgets.news_scraper.scraper_tab import ScraperTab
 from Addons.Czech_journals.widgets.news_scraper.db_tab import DatabaseTab
 from Addons.Czech_journals.widgets.news_scraper.log_tab import LogTab
 
-from Addons.Czech_journals import orchestrator
+from Addons.Czech_journals.widgets.news_scraper import orchestrator
 from Addons.Czech_journals import funcs
 
 TRY_CORPUS = False

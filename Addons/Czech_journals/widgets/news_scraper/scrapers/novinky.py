@@ -1,6 +1,7 @@
 ﻿import asyncio
 import traceback
 import random
+import re
 from datetime import datetime, timedelta
 from typing import Set, Dict, Any, Optional
 from urllib.parse import urljoin
@@ -30,6 +31,13 @@ async def _handle_consent(page):
              if await btn.is_visible(timeout=2000):
                  await btn.click()
     except: pass
+
+def _clean_text(s: str) -> str:
+    """Normalizes whitespace and strips surrounding literal quotes."""
+    if not s:
+        return ""
+    # Standardizing whitespace and removing common surrounding quote marks
+    return re.sub(r"\s+", " ", s).strip().strip('"').strip("'").strip("„").strip("“")
 
 # --- 3. HARVEST FUNCTION ---
 async def get_front_page_links(page) -> Set[str]:
@@ -71,7 +79,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
 
         # TITLE
         title_el = soup.select_one('div[data-dot="ogm-article-header"] h1') or soup.find('h1')
-        title_text = title_el.get_text(strip=True) if title_el else "NOT FOUND"
+        title_text = _clean_text(title_el.get_text()) if title_el else "NOT FOUND"
         
         if "Něco nám brání" in title_text:
             return None
@@ -84,17 +92,18 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         if rich_content:
             blocks = rich_content.find_all(['p', 'h2', 'h3'])
             if blocks:
-                paragraphs = [b.get_text(strip=True) for b in blocks]
+                # Clean each block individually before joining to remove quotes from paragraphs
+                paragraphs = [_clean_text(b.get_text()) for b in blocks if _clean_text(b.get_text())]
                 full_content = "\n\n".join(paragraphs)
             else:
-                full_content = rich_content.get_text(separator='\n', strip=True)
+                full_content = _clean_text(rich_content.get_text(separator='\n'))
         else:
             return None
 
         # METADATA
         author = "Novinky.cz"
         auth_el = soup.select_one('div[data-dot="mol-author_names"]')
-        if auth_el: author = auth_el.get_text(strip=True)
+        if auth_el: author = _clean_text(auth_el.get_text())
         
         # --- Date Logic ---
         now = datetime.now()
@@ -132,8 +141,8 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             "url": url,
             "date": date_str,
             "author": author,
-            "source": SCRAPER_CONFIG["name"],
-            "content_snippet": full_content[:200] + "...",
+            "source": SCRAPER_CONFIG["base_url"],
+            "content_snippet": (full_content[:200] + "...") if len(full_content) > 200 else full_content,
             "full_content": full_content
         }
 
