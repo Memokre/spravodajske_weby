@@ -14,9 +14,12 @@ from Addons.Czech_journals.scrapers import idnes
 from Addons.Czech_journals.scrapers import lidovky
 from Addons.Czech_journals.scrapers import kurzy
 from Addons.Czech_journals.scrapers import denik
+from Addons.Czech_journals.scrapers import seznamzpravy
+
 #from Addons.Czech_journals.scrapers import irozhlas
 
 SCRAPERS = {
+    "Seznam.cz": seznamzpravy,
     "Novinky.cz": novinky,
     "Tiscali.cz": tiscali,
     "Echo24.cz": echo24,
