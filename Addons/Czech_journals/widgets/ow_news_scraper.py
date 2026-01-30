@@ -31,7 +31,7 @@ class OWNewsScraper(OWWidget):
 
     want_main_area = False
     resizing_enabled = True
-    
+    help = "widgets/news_scraper"
     selected_source_index = Setting(0)
     show_debug = Setting(True)
     

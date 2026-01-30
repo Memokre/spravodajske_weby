@@ -21,6 +21,8 @@ INSTALL_REQUIRES = [
     'AnyQt',       
     'lxml',      # Added for fast parsing
     'html5lib',# The Qt abstraction layer Orange uses
+    'stanza',
+    'torch==2.8.0'
     # ------------------------------
 ]
 
@@ -33,6 +35,9 @@ ENTRY_POINTS = {
     # Syntax: Category Name = path.to.widgets.package
     'orange.widgets': (
         'Czech Journals = Addons.Czech_journals.widgets',
+    ),
+    'orange.canvas.help': (
+        'html-index = Addons.Czech_journals.widgets:WIDGET_HELP_PATH',
     ),
 }
 

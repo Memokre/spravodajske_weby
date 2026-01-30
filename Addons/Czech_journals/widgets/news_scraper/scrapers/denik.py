@@ -144,7 +144,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             "url": url,
             "date": date_str,
             "author": data['author'].strip() or "Redakce",
-            "source": SCRAPER_CONFIG["base_url"],
+            "source": SCRAPER_CONFIG["name"],
             "content_snippet": content_snippet[:200].strip() + "...",
             "full_content": full_content
         }

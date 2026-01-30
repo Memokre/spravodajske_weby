@@ -58,7 +58,8 @@ Widgets
 .. toctree::
    :maxdepth: 1
 
-   widgets/mywidget
+   widgets/corpus_cleaner
+   widgets/news_scraper
 
 Indices and tables
 ==================

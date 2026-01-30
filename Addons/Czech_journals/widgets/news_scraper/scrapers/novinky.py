@@ -141,7 +141,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             "url": url,
             "date": date_str,
             "author": author,
-            "source": SCRAPER_CONFIG["base_url"],
+            "source": SCRAPER_CONFIG["name"],
             "content_snippet": (full_content[:200] + "...") if len(full_content) > 200 else full_content,
             "full_content": full_content
         }

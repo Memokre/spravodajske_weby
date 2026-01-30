@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Czech Corpus Cleaner &#8212; Orange3 Example Add-on 0.1 documentation</title>
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../_static/nature.css?v=279e0f84" />
+    <script src="../_static/documentation_options.js?v=2709fde1"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Czech News Scraper" href="news_scraper.html" />
+    <link rel="prev" title="Developing Orange3 Add-ons" href="../index.html" /> 
+  </head><body>
+    <div class="related" role="navigation" aria-label="Related">
+      <h3>Navigation</h3>
+      <ul>
+        <li class="right" style="margin-right: 10px">
+          <a href="../genindex.html" title="General Index"
+             accesskey="I">index</a></li>
+        <li class="right" >
+          <a href="news_scraper.html" title="Czech News Scraper"
+             accesskey="N">next</a> |</li>
+        <li class="right" >
+          <a href="../index.html" title="Developing Orange3 Add-ons"
+             accesskey="P">previous</a> |</li>
+        <li class="nav-item nav-item-0"><a href="../index.html">Orange3 Example Add-on 0.1 documentation</a> &#187;</li>
+        <li class="nav-item nav-item-this"><a href="">Czech Corpus Cleaner</a></li> 
+      </ul>
+    </div>  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="czech-corpus-cleaner">
+<h1>Czech Corpus Cleaner<a class="headerlink" href="#czech-corpus-cleaner" title="Link to this heading">¶</a></h1>
+<p>![Czech Corpus Cleaner Icon](icons/corpus_cleaner.svg)</p>
+<p>A widget that cleans Czech text using Stanza lemmatization and POS filtering.</p>
+<section id="signals">
+<h2>Signals<a class="headerlink" href="#signals" title="Link to this heading">¶</a></h2>
+<p><strong>Inputs</strong>:
+- <strong>Corpus</strong></p>
+<blockquote>
+<div><p>An Orange Corpus object containing the text data to be processed.</p>
+</div></blockquote>
+<p><strong>Outputs</strong>:
+- <strong>Corpus</strong></p>
+<blockquote>
+<div><p>The processed Corpus with lemmatized and filtered text.</p>
+</div></blockquote>
+</section>
+<section id="description">
+<h2>Description<a class="headerlink" href="#description" title="Link to this heading">¶</a></h2>
+<p>The <strong>Czech Corpus Cleaner</strong> utilizes the [Stanza](<a class="reference external" href="https://stanfordnlp.github.io/stanza/">https://stanfordnlp.github.io/stanza/</a>) NLP library to process Czech text. It performs tokenization, lemmatization, and Part-of-Speech (POS) filtering.</p>
+<p><strong>Text Processing</strong>
+- <strong>Enable Lemmatization</strong>: If checked, words are converted to their dictionary base form (e.g., “psali” -&gt; “psát”).
+- <strong>Case Transformation</strong>:</p>
+<blockquote>
+<div><ul class="simple">
+<li><p><em>lowercase</em>: Converts all text to lowercase.</p></li>
+<li><p><em>UPPERCASE</em>: Converts all text to uppercase.</p></li>
+</ul>
+</div></blockquote>
+<p><strong>Filter Words (POS)</strong>
+Select which parts of speech to keep. Unchecked categories will be removed from the text.
+- <strong>Nouns</strong>: Keep words tagged as NOUN.
+- <strong>Verbs</strong>: Keep words tagged as VERB.
+- <strong>Adjectives</strong>: Keep words tagged as ADJ.
+- <strong>Proper Nouns</strong>: Keep words tagged as PROPN.
+- <strong>Adverbs</strong>: Keep words tagged as ADV.</p>
+<p><strong>Constraints &amp; Control</strong>
+- <strong>Min Word Length</strong>: If enabled, removes words shorter than the specified character count.
+- <strong>Max Word Length</strong>: If enabled, removes words longer than the specified character count.
+- <strong>Check for updates</strong>: If checked, the widget will query Stanza servers for newer model versions before processing. Keep unchecked for faster offline performance.</p>
+</section>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper">
+  <div>
+    <h3><a href="../index.html">Table of Contents</a></h3>
+    <ul>
+<li><a class="reference internal" href="#">Czech Corpus Cleaner</a><ul>
+<li><a class="reference internal" href="#signals">Signals</a></li>
+<li><a class="reference internal" href="#description">Description</a></li>
+</ul>
+</li>
+</ul>
+
+  </div>
+  <div>
+    <h4>Previous topic</h4>
+    <p class="topless"><a href="../index.html"
+                          title="previous chapter">Developing Orange3 Add-ons</a></p>
+  </div>
+  <div>
+    <h4>Next topic</h4>
+    <p class="topless"><a href="news_scraper.html"
+                          title="next chapter">Czech News Scraper</a></p>
+  </div>
+  <div role="note" aria-label="source link">
+    <h3>This Page</h3>
+    <ul class="this-page-menu">
+      <li><a href="../_sources/widgets/corpus_cleaner.md.txt"
+            rel="nofollow">Show Source</a></li>
+    </ul>
+   </div>
+<search id="searchbox" style="display: none" role="search">
+  <h3 id="searchlabel">Quick search</h3>
+    <div class="searchformwrapper">
+    <form class="search" action="../search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+      <input type="submit" value="Go" />
+    </form>
+    </div>
+</search>
+<script>document.getElementById('searchbox').style.display = "block"</script>
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+    <div class="related" role="navigation" aria-label="Related">
+      <h3>Navigation</h3>
+      <ul>
+        <li class="right" style="margin-right: 10px">
+          <a href="../genindex.html" title="General Index"
+             >index</a></li>
+        <li class="right" >
+          <a href="news_scraper.html" title="Czech News Scraper"
+             >next</a> |</li>
+        <li class="right" >
+          <a href="../index.html" title="Developing Orange3 Add-ons"
+             >previous</a> |</li>
+        <li class="nav-item nav-item-0"><a href="../index.html">Orange3 Example Add-on 0.1 documentation</a> &#187;</li>
+        <li class="nav-item nav-item-this"><a href="">Czech Corpus Cleaner</a></li> 
+      </ul>
+    </div>
+    <div class="footer" role="contentinfo">
+    &#169; Copyright 2015, Biolab.
+      Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.1.0.
+    </div>
+  </body>
+</html>
