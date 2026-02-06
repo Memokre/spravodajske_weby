@@ -1,5 +1,6 @@
 import os
 import numpy as np
+import unicodedata
 from PyQt5.QtWidgets import QWidget, QHBoxLayout
 from Orange.widgets import gui
 
@@ -14,17 +15,14 @@ class MainTab(QWidget):
         self.apply_btn = None 
         self._setup_ui()
         
-        # Initialize button state
         self.mark_dirty() 
 
     def _setup_ui(self):
-        # --- Column 1: Text Processing ---
         col1 = gui.widgetBox(self, "Text Processing")
         gui.checkBox(col1, self.parent, "do_lemmatize", "Enable Lemmatization", callback=self.mark_dirty)
         
         gui.separator(col1, height=10) 
         
-        # REMOVED "Keep Original"
         gui.radioButtons(col1, self.parent, "case_transform", 
                          btnLabels=["lowercase", "UPPERCASE"],
                          callback=self.mark_dirty)
@@ -36,7 +34,6 @@ class MainTab(QWidget):
                      tooltip="If checked, Stanza will check online for newer models. Keep unchecked for faster offline performance.",
                      callback=self.mark_dirty)
 
-        # --- Column 2: POS Filtering ---
         col2 = gui.widgetBox(self, "Filter Words (POS)")
         gui.checkBox(col2, self.parent, "keep_nouns", "Nouns (NOUN)", callback=self.mark_dirty)
         gui.checkBox(col2, self.parent, "keep_verbs", "Verbs (VERB)", callback=self.mark_dirty)
@@ -45,22 +42,18 @@ class MainTab(QWidget):
         gui.checkBox(col2, self.parent, "keep_adv", "Adverbs (ADV)", callback=self.mark_dirty)
         col2.layout().addStretch(1)
 
-        # --- Column 3: Constraints & Control ---
         col3_box = gui.widgetBox(self, "Constraints & Control")
         
-        # Row 1: Min Length
         r1 = gui.hBox(col3_box)
         gui.checkBox(r1, self.parent, "min_len_active", "Min Word Length", callback=self.mark_dirty)
         gui.spin(r1, self.parent, "min_length", minv=1, maxv=50, checked='min_len_active', callback=self.mark_dirty)
         
-        # Row 2: Max Length
         r2 = gui.hBox(col3_box)
         gui.checkBox(r2, self.parent, "max_len_active", "Max Word Length", callback=self.mark_dirty)
         gui.spin(r2, self.parent, "max_length", minv=1, maxv=50, checked='max_len_active', callback=self.mark_dirty)
 
         col3_box.layout().addStretch(1)
         
-        # Apply Button
         self.apply_btn = gui.button(col3_box, self, "Apply Changes", callback=self.on_apply_click)
         self.apply_btn.setStyleSheet("""
             QPushButton {
@@ -78,7 +71,6 @@ class MainTab(QWidget):
         self.main_layout.addWidget(col3_box)
 
     def mark_dirty(self):
-        """Enable the button and turn it GREEN (Ready to apply)."""
         if self.apply_btn:
             self.apply_btn.setEnabled(True)
             self.apply_btn.setText("Apply Changes")
@@ -94,7 +86,6 @@ class MainTab(QWidget):
             """)
 
     def mark_clean(self):
-        """Disable the button and turn it ORANGE (Applied/Current)."""
         if self.apply_btn:
             self.apply_btn.setEnabled(False)
             self.apply_btn.setText("Applied")
@@ -125,28 +116,18 @@ class MainTab(QWidget):
             return corpus
 
         lang = 'cs'
-        
         model_exists = os.path.exists(os.path.expanduser(f'~/stanza_resources/{lang}'))
         
         if not model_exists:
-            print("Model not found locally. Downloading Stanza 'cs' model...")
             stanza.download(lang)
-            
         elif settings.get("check_updates", False):
-            print("User requested update check. Connecting to Stanza servers...")
             stanza.download(lang)
 
         has_pos_filter = any([settings["keep_nouns"], settings["keep_verbs"], settings["keep_adj"]])
         procs = 'tokenize,lemma,pos' if has_pos_filter else 'tokenize,lemma'
         
         try:
-            nlp = stanza.Pipeline(
-                lang=lang, 
-                processors=procs, 
-                use_gpu=False, 
-                verbose=False, 
-                download_method=None
-            )
+            nlp = stanza.Pipeline(lang=lang, processors=procs, use_gpu=False, verbose=False, download_method=None)
         except TypeError:
             nlp = stanza.Pipeline(lang=lang, processors=procs, use_gpu=False, verbose=False)
 
@@ -159,6 +140,13 @@ class MainTab(QWidget):
 
         def clean_text(text):
             if not text or not isinstance(text, str): return ""
+            
+            # Sanitization Layer: Fix literal escapes like \u0040 and normalize Unicode
+            if "\\" in text:
+                try: text = text.encode('utf-8').decode('unicode-escape')
+                except: pass
+            text = unicodedata.normalize('NFKC', text)
+            
             doc = nlp(text)
             words = []
             for sent in doc.sentences:
@@ -166,10 +154,11 @@ class MainTab(QWidget):
                     if not has_pos_filter or w.upos in allowed:
                         token = w.lemma if settings["do_lemmatize"] else w.text
                         
-                        # Simplified case logic (0=lower, 1=upper)
-                        if settings["case_transform"] == 0: token = token.lower()
-                        elif settings["case_transform"] == 1: token = token.upper()
+                        c_transform = int(settings.get("case_transform", 0))
+                        if c_transform == 0: token = token.lower()
+                        elif c_transform == 1: token = token.upper()
                         
+                        # Real character length check after normalization
                         t_len = len(token)
                         
                         if settings["min_len_active"]:

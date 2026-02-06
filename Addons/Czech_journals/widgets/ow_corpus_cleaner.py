@@ -42,24 +42,20 @@ class OWCorpusCleaner(OWWidget):
     width = 750 
     height = 280
 
-    # UI Settings
     do_lemmatize = Setting(True)
-    case_transform = Setting(0) # 0 = Lower, 1 = Upper
+    case_transform = Setting(0) 
     
-    # Filter Settings
     keep_nouns = Setting(True)
     keep_verbs = Setting(True)
     keep_adj = Setting(True)
     keep_propn = Setting(True)
     keep_adv = Setting(False)
     
-    # Constraints
     min_len_active = Setting(True)
     min_length = Setting(3) 
     max_len_active = Setting(False)
     max_length = Setting(20)
     
-    # Update Check
     check_updates = Setting(False)
 
     class Inputs:
@@ -71,18 +67,16 @@ class OWCorpusCleaner(OWWidget):
     def __init__(self):
         super().__init__()
         
-        # --- SAFEGUARDS ---
-        # 1. Type safety for lengths
+        try: self.case_transform = int(self.case_transform)
+        except: self.case_transform = 0
+        
         try: self.min_length = int(self.min_length)
         except: self.min_length = 3
         try: self.max_length = int(self.max_length)
         except: self.max_length = 20
             
-        # 2. Logic safety for Case Transform
-        # If user had 'Keep Original' (index 2) saved, force reset to Lowercase (0)
         if self.case_transform > 1:
             self.case_transform = 0
-        # ------------------
 
         self.corpus = None
         self.worker = None
@@ -109,18 +103,18 @@ class OWCorpusCleaner(OWWidget):
             self.worker.wait()
 
         settings = {
-            "do_lemmatize": self.do_lemmatize,
-            "case_transform": self.case_transform,
-            "keep_nouns": self.keep_nouns,
-            "keep_verbs": self.keep_verbs,
-            "keep_adj": self.keep_adj,
-            "keep_propn": self.keep_propn,
-            "keep_adv": self.keep_adv,
-            "min_len_active": self.min_len_active,
-            "min_length": self.min_length,
-            "max_len_active": self.max_len_active, 
-            "max_length": self.max_length,
-            "check_updates": self.check_updates
+            "do_lemmatize": bool(self.do_lemmatize),
+            "case_transform": int(self.case_transform),
+            "keep_nouns": bool(self.keep_nouns),
+            "keep_verbs": bool(self.keep_verbs),
+            "keep_adj": bool(self.keep_adj),
+            "keep_propn": bool(self.keep_propn),
+            "keep_adv": bool(self.keep_adv),
+            "min_len_active": bool(self.min_len_active),
+            "min_length": int(self.min_length),
+            "max_len_active": bool(self.max_len_active), 
+            "max_length": int(self.max_length),
+            "check_updates": bool(self.check_updates)
         }
 
         self.progressBarInit() 

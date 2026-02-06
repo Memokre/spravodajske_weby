@@ -1,29 +1,30 @@
 from setuptools import setup, find_packages
+import os
 
 NAME = "Orange3-Czech-Journals"
 VERSION = "0.1.0"
-DESCRIPTION = "Czech Journals scraping and analysis add-on for Orange3"
+
+DESCRIPTION = "Czech Journals Add-on: A comprehensive toolset for researchers working with Czech media archives. Includes automated scrapers for iDnes, Seznam Zprávy, and Novinky, plus a specialized Corpus Cleaner with Stanza lemmatization, POS filtering, and Unicode sanitization."
 
 # Runtime dependencies
 INSTALL_REQUIRES = [
     'Orange3',
-    'Orange3-Text',       # Required for Bag of Words/Corpus
+    'Orange3-Text',
     'requests',
     'beautifulsoup4',
     'pandas',
-    'playwright',         # Required for Scraper
-    'playwright-stealth', # Required for Stealth
-    'tenacity',           # Required for Retries
+    'playwright',
+    'playwright-stealth',
+    'tenacity',
     'dateparser',
-     'feedparser',
-    'PyQt5',              # The main GUI library for Orange3
-    'PyQtWebEngine',      # Needed for web components (Playwright might use this)
-    'AnyQt',       
-    'lxml',      # Added for fast parsing
-    'html5lib',# The Qt abstraction layer Orange uses
+    'feedparser',
+    'PyQt5',
+    'PyQtWebEngine',
+    'AnyQt',
+    'lxml',
+    'html5lib',
     'stanza',
     'torch==2.8.0'
-    # ------------------------------
 ]
 
 ENTRY_POINTS = {
@@ -32,7 +33,6 @@ ENTRY_POINTS = {
         'czech_journals = Addons.Czech_journals',
     ),
     # Register the widget category in the Orange Canvas
-    # Syntax: Category Name = path.to.widgets.package
     'orange.widgets': (
         'Czech Journals = Addons.Czech_journals.widgets',
     ),
@@ -45,16 +45,14 @@ if __name__ == '__main__':
     setup(
         name=NAME,
         version=VERSION,
-        description=DESCRIPTION,
-        # Automatically find packages under the 'Addons' folder
+        description=DESCRIPTION,  # The content from package.md is now here
         packages=find_packages(),
-        # CRITICAL: Include non-python files (like icons) found in the package
         include_package_data=True,
         package_data={
             "Addons.Czech_journals.widgets": ["icons/*.svg", "icons/*.png"],
         },
         install_requires=INSTALL_REQUIRES,
         entry_points=ENTRY_POINTS,
-        # namespace_packages has been removed to fix the install error
         zip_safe=False,
     )
+    

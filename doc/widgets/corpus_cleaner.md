@@ -1,8 +1,6 @@
 Czech Corpus Cleaner
 ====================
 
-![Czech Corpus Cleaner Icon](icons/corpus_cleaner.svg)
-
 A widget that cleans Czech text using Stanza lemmatization and POS filtering.
 
 Signals

@@ -1,0 +1,17 @@
+Orange3
+Orange3-Text
+requests
+beautifulsoup4
+pandas
+playwright
+playwright-stealth
+tenacity
+dateparser
+feedparser
+PyQt5
+PyQtWebEngine
+AnyQt
+lxml
+html5lib
+stanza
+torch==2.8.0
