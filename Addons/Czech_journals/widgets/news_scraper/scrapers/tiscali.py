@@ -81,9 +81,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         else:
             meta_txt_el = soup.select_one('p.content-color.small.mb-2')
             if meta_txt_el:
-                # Expected format "29. 1. 2026 14:30 | Redakce" - dateparser was removed for consistency
-                # However, many Tiscali articles contain a hidden time/meta tag. 
-                # For this standardized version, we try to parse the ISO string from meta if available.
+    
                 pass
 
         if raw_dt:
@@ -106,7 +104,6 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         # ---------------------------
 
         perex_el = soup.select_one(".perex")
-        content_snippet = perex_el.get_text(strip=True) if perex_el else ""
         
         body_el = soup.select_one("#article-content")
         full_content = body_el.get_text(separator="\n", strip=True) if body_el else ""
@@ -117,7 +114,6 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             "date": date_str,
             "author": author,
             "source": SCRAPER_CONFIG["name"],
-            "content_snippet": content_snippet if content_snippet else full_content[:200] + "...",
             "full_content": full_content
         }
     except Exception as e:

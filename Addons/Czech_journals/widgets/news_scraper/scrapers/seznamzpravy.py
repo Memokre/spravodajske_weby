@@ -74,7 +74,7 @@ async def get_front_page_links(page) -> Set[str]:
 
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
     """
-    Navigates to an article and extracts content matching the DB schema.
+    Navigates to an article and extracts content, merging perex into full_content.
     """
     try:
         response = await page.request.get(url, timeout=30000)
@@ -113,8 +113,6 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                 raw_dt = raw_dt.strip()
 
                 dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
-                
-                # Ultra old date check (5 years)
                 five_years_ago = now - timedelta(days=5*365)
                 if dt_obj < five_years_ago or dt_obj > (now + timedelta(days=1)):
                     date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
@@ -122,9 +120,12 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                     date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
             except Exception:
                 pass
-        # ---------------------------
 
-        # CONTENT
+        # PEREX extraction
+        perex_el = soup.select_one('[data-dot="ogm-article-perex"]') or soup.select_one('.article-perex')
+        perex_text = _clean_text(perex_el.get_text()) if perex_el else ""
+
+        # CONTENT extraction
         container = soup.find("article") or soup.find("main")
         if not container:
             return None
@@ -134,7 +135,10 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
 
         blocks = container.find_all(["p", "h2", "h3", "li"])
         parts = [txt for b in blocks if (txt := _clean_text(b.get_text(" ", strip=True))) and len(txt) > 20]
-        full_content = "\n\n".join(parts)
+        body_text = "\n\n".join(parts)
+
+        # Merge Perex into full_content
+        full_content = f"{perex_text}\n\n{body_text}".strip() if perex_text else body_text
 
         # Fallback for JS-rendered content
         if len(full_content) < 200:
@@ -155,13 +159,13 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         if auth_el and auth_el.get("content"):
             author = _clean_text(auth_el["content"])
 
+        # Return only the 6 required keys
         return {
             "title": title,
             "url": url,
             "date": date_str,
             "author": author,
             "source": SCRAPER_CONFIG["name"],
-            "content_snippet": (full_content[:200] + "...") if len(full_content) > 200 else full_content,
             "full_content": full_content
         }
 

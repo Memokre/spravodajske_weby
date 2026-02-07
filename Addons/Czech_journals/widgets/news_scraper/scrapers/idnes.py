@@ -19,7 +19,7 @@ async def _handle_consent(page):
     Pomocná funkcia na kliknutie na súhlas s cookies.
     """
     try:
-        btn = page.locator('button:has-text("Souhlas\u00edm"), .didomi-continue-without-agreeing').first
+        btn = page.locator('button:has-text("Souhlasím"), .didomi-continue-without-agreeing').first
         if await btn.is_visible(timeout=3000):
             await btn.click()
             await asyncio.sleep(1) 
@@ -31,7 +31,7 @@ async def _handle_consent(page):
 # --- 3. HARVEST FUNCTION ---
 
 async def get_front_page_links(page) -> Set[str]:
-    """Získava všetky dostupné odkazy z hlavnej stránky."""
+    """Získava všetky dostupné odkazy z hlavnej stránky pomocou špecifických selektorov."""
     unique_urls = set()
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
@@ -42,6 +42,7 @@ async def get_front_page_links(page) -> Set[str]:
             await page.mouse.wheel(0, 2500)
             await asyncio.sleep(1.2)
             
+            # Using your specific selector logic for the front page
             links = await page.eval_on_selector_all(
                 "#articles-to-change .art a[href]",
                 "els => els.map(e => e.href)"
@@ -55,12 +56,13 @@ async def get_front_page_links(page) -> Set[str]:
 
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
     """
-    Robustný scraper článku s unifikovanou logikou dátumu.
+    Robustný scraper článku s unifikovanou logikou dátumu a zlúčeným obsahom.
     """
     try:
         context = page.context
         response = await context.request.get(url)
         content_bytes = await response.body()
+        # iDnes uses windows-1250 encoding for older articles
         soup = BeautifulSoup(content_bytes, 'html.parser', from_encoding="windows-1250")
 
         if not soup.find('h1') or "nastaveni-souhlasu" in response.url:
@@ -96,7 +98,6 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         now = datetime.now()
         date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
 
-        # iDnes typically uses meta tags for article times
         date_meta = soup.find("meta", property="article:published_time")
         raw_dt = None
         if date_meta and date_meta.get("content"):
@@ -104,15 +105,12 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
 
         if raw_dt:
             try:
-                # Standard string cleaning logic
                 raw_dt = raw_dt.strip().replace("T", " ").replace("Z", "")
                 if "+" in raw_dt: raw_dt = raw_dt.split("+")[0]
                 if "." in raw_dt: raw_dt = raw_dt.split(".")[0]
                 raw_dt = raw_dt.strip()
 
                 dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
-                
-                # Ultra old date check (5 years)
                 five_years_ago = now - timedelta(days=5*365)
                 if dt_obj < five_years_ago or dt_obj > (now + timedelta(days=1)):
                     date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
@@ -120,7 +118,6 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                     date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
             except Exception:
                 pass
-        # ---------------------------------
 
         # PEREX / OPENER
         opener_el = soup.select_one(".opener") or soup.select_one(".perex")
@@ -135,8 +132,8 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             paragraphs = body_container.find_all('p')
             body_text = "\n\n".join([p.get_text(strip=True) for p in paragraphs if p.get_text(strip=True)])
 
+        # Unified content logic (merging perex into full_content)
         full_content = f"{opener_text}\n\n{body_text}".strip()
-        content_snippet = opener_text if opener_text else full_content[:200]
 
         return {
             "title": title,
@@ -144,7 +141,6 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             "date": date_str,
             "author": author,
             "source": SCRAPER_CONFIG["name"],
-            "content_snippet": content_snippet,
             "full_content": full_content
         }
     except Exception as e:

@@ -28,102 +28,75 @@ async def _handle_cookies(page) -> None:
     for txt in texts:
         loc = page.locator(f"button:has-text('{txt}')")
         try:
-            if await loc.count() > 0 and await loc.first.is_visible():
-                await loc.first.click()
-                await asyncio.sleep(0.5)
-                return
-        except: continue
+            if await loc.is_visible(timeout=2000):
+                await loc.click()
+                await asyncio.sleep(1)
+                break
+        except:
+            continue
 
-# --- 3. HARVESTING ---
+# --- 3. HARVEST FUNCTION ---
 
 async def get_front_page_links(page) -> Set[str]:
-    """Harvests all article URLs from the first 5 rubrics."""
-    unique_urls: Set[str] = set()
+    unique_urls = set()
     try:
-        await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=30000)
+        await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
         await _handle_cookies(page)
         
-        menu_button = await page.query_selector(".hamburger")
-        if menu_button:
-            await menu_button.click()
-            await page.wait_for_selector(".js-ClickMenu", timeout=5000)
-            
-            rubric_links = await page.query_selector_all(".js-ClickMenu a")
-            rubric_hrefs = [urljoin(SCRAPER_CONFIG["base_url"], await link.get_attribute("href")) 
-                           for link in rubric_links if await link.get_attribute("href") not in BLACKLIST]
-            
-            for rub_url in rubric_hrefs[:5]:
-                await page.goto(rub_url, wait_until="domcontentloaded")
-                soup = BeautifulSoup(await page.content(), "lxml")
-                for a_tag in soup.select(".list-flow a"):
-                    href = a_tag.get("href")
-                    if href and "/a/" in href:
-                        unique_urls.add(urljoin(SCRAPER_CONFIG["base_url"], href).split("?")[0])
-    except Exception: pass
+        soup = BeautifulSoup(await page.content(), 'html.parser')
+        for a in soup.find_all('a', href=True):
+            href = a['href']
+            if href.startswith('/') and not any(b in href for b in BLACKLIST):
+                full_url = urljoin(SCRAPER_CONFIG["base_url"], href)
+                if "/a/" in full_url:
+                    unique_urls.add(full_url.split('#')[0].split('?')[0])
+    except Exception as e:
+        print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
     return unique_urls
 
-# --- 4. EXTRACTION ---
+# --- 4. EXTRACTION FUNCTION ---
 
 async def scrape_article(page, url: str) -> Optional[Dict]:
-    """Parses article content using preferred main.py selectors."""
     try:
-        await page.goto(url, wait_until="domcontentloaded", timeout=30000)
-        html = await page.content()
-        soup = BeautifulSoup(html, "lxml")
+        await page.goto(url, wait_until="domcontentloaded", timeout=45000)
+        soup = BeautifulSoup(await page.content(), 'html.parser')
 
-        # TITLE
-        title_el = soup.find('h1', class_='articleNewDetail__title')
-        title = title_el.get_text(strip=True) if title_el else "N/A"
+        title_el = soup.find('h1')
+        title = _normalize_whitespace(title_el.get_text()) if title_el else ""
+        if not title: return None
 
-        # --- DATE LOGIC (STANDARDIZED) ---
+        # DATE LOGIC
         now = datetime.now()
         date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
-
-        time_tag = soup.find('time', class_='articleNew-online__time')
-        raw_dt = None
-        if time_tag and time_tag.get('datetime'):
-            raw_dt = time_tag.get('datetime')
-        
-        if raw_dt:
+        time_el = soup.find('time', datetime=True)
+        if time_el:
             try:
-                # Standard cleaning logic
-                raw_dt = raw_dt.strip().replace("T", " ").replace("Z", "")
-                if "+" in raw_dt: raw_dt = raw_dt.split("+")[0]
-                if "." in raw_dt: raw_dt = raw_dt.split(".")[0]
-                raw_dt = raw_dt.strip()
-
+                raw_dt = time_el['datetime'].replace("T", " ").replace("Z", "").split("+")[0].strip()
                 dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
-                
-                # Check for "nonsensical" dates (older than 5 years or future dates)
                 five_years_ago = now - timedelta(days=5*365)
-                if dt_obj < five_years_ago or dt_obj > (now + timedelta(days=1)):
-                    date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
-                else:
+                if five_years_ago <= dt_obj <= (now + timedelta(days=1)):
                     date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
-            except Exception:
-                pass
-        # ---------------------------
+            except: pass
 
         # AUTHOR
         author_el = soup.find('a', class_='articleNew-opinion__author')
         author = author_el.get_text(strip=True) if author_el else "Redakce Echo24"
 
-        # CONTENT SNIPPET
+        # MERGE PEREX INTO FULL CONTENT
         perex_el = soup.find('p', class_='perex')
-        content_snippet = perex_el.get_text(strip=True).replace('\xa0', ' ') if perex_el else ""
+        perex_text = perex_el.get_text(strip=True).replace('\xa0', ' ') if perex_el else ""
 
-        # FULL CONTENT
         content_parts = soup.select('.articleNewDetail__content p:not([class]), .articleNewDetail__content h2')
-        full_content_list = []
+        body_list = []
         for part in content_parts:
             text = "".join(part.find_all(string=True, recursive=False)).strip()
             text = text.replace('\xa0', ' ')
-            if text:
-                full_content_list.append(text)
+            if text: body_list.append(text)
         
-        full_content = "\n\n".join(full_content_list)
-        if not full_content.strip():
-            return None
+        body_text = "\n\n".join(body_list)
+        full_content = f"{perex_text}\n\n{body_text}".strip() if perex_text else body_text
+        
+        if not full_content: return None
 
         return {
             "title": title,
@@ -131,9 +104,8 @@ async def scrape_article(page, url: str) -> Optional[Dict]:
             "date": date_str,
             "author": author,
             "source": SCRAPER_CONFIG["name"],
-            "content_snippet": content_snippet if content_snippet else full_content[:200] + "...",
             "full_content": full_content
         }
-
-    except Exception:
+    except Exception as e:
+        print(f"[{SCRAPER_CONFIG['name']}] Article Error {url}: {e}")
         return None

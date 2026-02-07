@@ -67,7 +67,6 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
 
                 dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
                 
-                # Check for "nonsensical" dates (older than 5 years or future dates)
                 five_years_ago = now - timedelta(days=5*365)
                 if dt_obj < five_years_ago or dt_obj > (now + timedelta(days=1)):
                     date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
@@ -77,7 +76,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                 pass
         # ---------------------------
 
-        # Standard Content Extraction
+        # Extract text and merge snippet
         title = _extract_text(soup.select_one(".box-article > h1"))
         info = _extract_text(soup.select_one(".info"))
         author_el = soup.select_one(".author > a")
@@ -87,9 +86,11 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             parts = info.split(" - ")
             author = author or parts[0].strip()
 
-        snippet = _extract_text(soup.select_one("p.big"))
+        snippet_text = _extract_text(soup.select_one("p.big"))
         content_block = soup.select_one("#articlebody")
-        full_content = _extract_text(content_block)
+        body_text = _extract_text(content_block)
+        
+        full_content = f"{snippet_text}\n\n{body_text}".strip() if snippet_text else body_text
         
         if not full_content:
             return None
@@ -100,7 +101,6 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             "date": date_str,
             "author": author or "České Noviny",
             "source": "České noviny",
-            "content_snippet": snippet or (full_content[:200] + "..."),
             "full_content": full_content
         }
 
