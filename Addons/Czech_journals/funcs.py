@@ -13,7 +13,6 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
     if not HAS_ORANGE or not rows:
         return None
 
-    # Meta variables - Snippet removed
     title_var = StringVariable("title")
     source_var = StringVariable("source")
     author_var = StringVariable("author")
@@ -36,7 +35,6 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
                 try: time_val = float(val)
                 except: pass
             
-        # Match order: title, source, author, text, url, date
         meta_values.append([
             str(row.get('title', 'Unknown')),
             str(row.get('source', 'Unknown')),
@@ -51,6 +49,9 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
     M = np.array(meta_values, dtype=object)
     
     try:
-        return Corpus.from_numpy(domain, X, None, metas=M)
+        # HIGHLIGHTING FIX: Instantiate the corpus first, set the text features, and then return it
+        corpus = Corpus.from_numpy(domain, X, None, metas=M)
+        corpus.set_text_features([text_var])
+        return corpus
     except Exception:
         return None
