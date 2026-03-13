@@ -87,5 +87,4 @@ playwright install chromium
 Install the official Orange3-Text add-on to enable Corpus and text analysis features:
 ```bash
 pip install Orange3-Text
-```
  ```
