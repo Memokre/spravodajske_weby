@@ -1,8 +1,8 @@
-﻿# Orange3 Czech News Scraper
+# Orange3 Czech News Scraper
 
 A powerful, stealth-oriented web scraping add-on for **Orange Data Mining**. 
 
-This add-on allows you to fetch financial news and articles from various sources (currently **Yahoo Finance**), store them in a local database, and export them directly into Orange workflows for text analysis. It is designed to work seamlessly with the **Orange3-Text** add-on.
+This add-on allows you to fetch news and articles from various Czech sources (including **Seznam Zprávy**, **iDNES**, **Novinky**, **České noviny**, and more), store them in a local database, and export them directly into Orange workflows for text analysis. It is designed to work seamlessly with the **Orange3-Text** add-on.
 
 ## 🚀 Features
 
@@ -87,4 +87,4 @@ playwright install chromium
 Install the official Orange3-Text add-on to enable Corpus and text analysis features:
 ```bash
 pip install Orange3-Text
- ```
+```
