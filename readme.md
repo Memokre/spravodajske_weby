@@ -77,9 +77,15 @@ py -3.12 -m venv venv
 pip install -e .
 ```
 
-# 3. Install the browser binaries for Playwright (Critical Step)
+### 3. Install Browser Binaries (Critical Step)
+Install the browsers required by Playwright to perform the scraping:
+```bash
 playwright install chromium
+```
 
-# 4. Install the Text Mining add-on (Required for Corpus features)
+### 4. Install Text Mining Add-on
+Install the official Orange3-Text add-on to enable Corpus and text analysis features:
+```bash
 pip install Orange3-Text
+```
  ```
