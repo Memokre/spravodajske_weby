@@ -43,7 +43,7 @@ powershell.exe -ExecutionPolicy Bypass -Command "& { cd 'C:\Your\Path\Orange_dat
 
 ## 📋 Prerequisites
 
-* **Python 3.8+**
+* **Python 3.12**
 * **Orange3 Data Mining**
 * **Google Chrome / Chromium** (managed automatically by Playwright)
 
@@ -52,9 +52,9 @@ powershell.exe -ExecutionPolicy Bypass -Command "& { cd 'C:\Your\Path\Orange_dat
 > **⚠️ CRITICAL REQUIREMENT: Python 3.12**
 > This add-on requires a stable **Python 3.12** environment to function correctly with Orange3 and Playwright. Newer versions (like 3.13) are known to cause compatibility issues with Orange widgets.
 >
-> **Install Python 3.10 on Windows via Winget:**
+> **Install Python 3.12 on Windows via Winget:**
 > ```powershell
-> winget install -e --id Python.Python.3.10
+> winget install -e --id Python.Python.3.12
 > ```
 > *After installing, restart your terminal before proceeding.*
 
@@ -66,15 +66,16 @@ powershell.exe -ExecutionPolicy Bypass -Command "& { cd 'C:\Your\Path\Orange_dat
     ```
 
 ### 2. Set Up Environment & Install
-It is highly recommended to use a virtual environment to enforce Python 3.10 usage.
+It is highly recommended to use a virtual environment to enforce Python 3.12 usage.
 
 ```bash
-# 1. Create and activate a Python 3.10 virtual environment
-py -3.10 -m venv venv
+# 1. Create and activate a Python 3.12 virtual environment
+py -3.12 -m venv venv
 .\venv\Scripts\activate
 
 # 2. Install the add-on and dependencies
 pip install -e .
+```
 
 # 3. Install the browser binaries for Playwright (Critical Step)
 playwright install chromium
