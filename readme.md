@@ -12,9 +12,34 @@ This add-on allows you to fetch financial news and articles from various sources
 * **Advanced Filtering:** Filter exported data by:
     * **Time:** Today, Yesterday, This Week, Last X Days, or Custom Date Ranges.
     * **Source:** Select specific news sources from your database.
-* **Text Mining Ready:** Outputs data as:
-    * **Data Table:** Standard Orange table with metadata.
-    * **Corpus:** Specialized object for `Orange3-Text` (connects directly to *Bag of Words*, *Word Cloud*, etc.).
+*   **Text Mining Ready:** Outputs data as:
+    *   **Data Table:** Standard Orange table with metadata.
+    *   **Corpus:** Specialized object for `Orange3-Text` (connects directly to *Bag of Words*, *Word Cloud*, etc.).
+*   **Standalone Automation:** Run the scraper from the command line or schedule it as a Windows task without opening Orange3.
+
+## 🤖 Standalone Automation
+
+You can populate your database with new articles automatically using the `run_automation.py` script. This is ideal for background scraping or daily updates.
+
+### Manual Run
+Ensure your environment is activated and run:
+```powershell
+# Basic run (10 articles per source)
+python run_automation.py
+
+# Scrape only new articles not already in the database
+python run_automation.py --new-only
+
+# Specific sources and custom limit
+python run_automation.py --sources "iDNES.cz" "Novinky.cz" --limit 50
+```
+
+### Scheduled Task (Windows)
+To run the scraper every night at 2:00 AM, use **Windows Task Scheduler** with the following argument:
+```powershell
+powershell.exe -ExecutionPolicy Bypass -Command "& { cd 'C:\Your\Path\Orange_datamining'; .\env\Scripts\activate; python run_automation.py --new-only }"
+```
+*See `automation_guide.md` for a detailed step-by-step setup guide.*
 
 ## 📋 Prerequisites
 

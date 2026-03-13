@@ -100,7 +100,16 @@ async def _run_round_robin(
                 await page.close()
                 await ctx.close()
 
-        total_progress_target = sum(max_articles for name in source_names)
+        # Calculate what's actually attainable across all sources
+        attainable_count = 0
+        for name in source_names:
+            in_db = len(results_by_source.get(name, []))
+            in_queue = len(queues.get(name, []))
+            # We can only get up to max_articles, but no more than what we found
+            attainable_count += min(max_articles, in_db + in_queue)
+        
+        # Use the smaller of the requested total or what's actually possible
+        total_progress_target = attainable_count if attainable_count > 0 else total_progress_target
         
         if total_items_to_process > 0:
             log(f"=== PHASE 2: SCRAPING {total_items_to_process} ARTICLES ===")
@@ -127,14 +136,13 @@ async def _run_round_robin(
                 try:
                     data = await module.scrape_article(page, url)
 
-                    # Only check full_content (snippet removed from check)
                     if data and bool(data.get("full_content", "").strip()):
                         database.save_article(data)
                         results_by_source[name].append(data)
                         all_results.append(data)
                         
-                        progress((len(all_results) / total_progress_target) * 100)
-                        if on_data_ready: on_data_ready(list(all_results))
+                        # Progress calculation based on the adjusted target
+                        progress(min(100.0, (len(all_results) / total_progress_target) * 100))
                         log(f"[{name}] Saved: {data.get('title', 'Unknown')[:30]}...")
                     else:
                         log(f"[{name}] Dropped/Failed: {url[:40]}...") 
@@ -145,8 +153,9 @@ async def _run_round_robin(
                     await ctx.close()
                 
                 await asyncio.sleep(random.uniform(1.0, 3.0)) 
-        else:
-            progress(100.0) 
+        
+        progress(100.0) 
+        if total_items_to_process == 0:
             log("No scraping needed.")
 
     except Exception as e:
