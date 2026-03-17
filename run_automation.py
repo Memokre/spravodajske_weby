@@ -12,6 +12,7 @@ if current_dir not in sys.path:
 try:
     from Addons.Czech_journals.widgets.news_scraper import orchestrator
     from Addons.Czech_journals.widgets.news_scraper.orchestrator import get_available_sources
+    from Addons.Czech_journals.widgets.news_scraper.event_bus import EventBus, ScraperEvents
 except ImportError as e:
     print(f"Error: Could not import scraper modules. Ensure you are in the project root. {e}")
     sys.exit(1)
@@ -32,7 +33,7 @@ def cli_progress(value):
 
 def main():
     parser = argparse.ArgumentParser(description="Standalone News Scraper for Orange3 Czech Journals")
-    parser.add_argument("--sources", nargs="+", help="Sources to scrape (e.g. 'iDNES.cz' 'Novinky.cz'). All if omitted.")
+    parser.add_argument("--sources", nargs="+", help="Sources to scrape (e.g. 'iDnes' 'Novinky.cz'). All if omitted.")
     parser.add_argument("--limit", type=int, default=10, help="Max articles per source (default: 10)")
     parser.add_argument("--new-only", action="store_true", help="Only scrape articles not already in database")
     
@@ -54,14 +55,18 @@ def main():
     print(f"Limit:   {args.limit} articles/source")
     print("="*40 + "\n")
 
+    # Pub/Sub Setup for CLI
+    bus = EventBus()
+    bus.subscribe(ScraperEvents.LOG, cli_logger)
+    bus.subscribe(ScraperEvents.PROGRESS, cli_progress)
+
     # Run the orchestrator
-    results = orchestrator.run_scraper(
+    results, statuses = orchestrator.run_scraper(
         source_names=valid_selected,
-        log_callback=cli_logger,
-        progress_callback=cli_progress,
         stop_check_callback=lambda: False,
         max_articles=args.limit,
-        only_new_articles=args.new_only
+        only_new_articles=args.new_only,
+        event_bus=bus
     )
 
     # Calculate summary
@@ -75,8 +80,8 @@ def main():
     print(f"="*40)
     for src in valid_selected:
         count = summary.get(src, 0)
-        status = "OK" if count >= args.limit else "NOT ENOUGH ARTICLES"
-        print(f"{src:20} : {count:3} articles ({status})")
+        status = statuses.get(src, "Unknown").upper()
+        print(f"{src:20} : {count:3} articles (Status: {status})")
     
     print(f"\nAutomation Scrape Finished at {datetime.now().strftime('%H:%M:%S')}")
 

@@ -1,5 +1,6 @@
 import asyncio
-from typing import Optional, Dict
+from typing import Optional, Dict, Set, Any
+from abc import ABC, abstractmethod
 from playwright.async_api import async_playwright, Playwright, Browser, BrowserContext, Page
 from playwright_stealth import Stealth 
 
@@ -8,6 +9,22 @@ BLOCKED_RESOURCE_TYPES = [
     "image", "media", "texttrack",
     "object", "beacon", "csp_report", "imageset"
 ]
+
+class AbstractScraper(ABC):
+    """
+    Unified interface for all site-specific scrapers.
+    Any new scraper MUST implement these methods to be compatible with the system.
+    """
+    
+    @abstractmethod
+    async def get_front_page_links(self, page: Page) -> Set[str]:
+        """Harvest article URLs from the main page."""
+        pass
+
+    @abstractmethod
+    async def scrape_article(self, page: Page, url: str) -> Optional[Dict[str, Any]]:
+        """Extract article metadata and content."""
+        pass
 
 class BrowserManager:
     """
@@ -31,7 +48,6 @@ class BrowserManager:
             "--disable-dev-shm-usage",
             "--disable-extensions",
             "--disable-gpu",
-            # We enable this globally. If a specific site breaks, we handle it in context settings.
             "--disable-blink-features=AutomationControlled" 
         ]
 
@@ -48,31 +64,21 @@ class BrowserManager:
             await self.playwright.stop()
 
     async def create_context_for_source(self, config: Dict) -> BrowserContext:
-        """
-        Creates a new BrowserContext configured specifically for a scraper's needs.
-        
-        Args:
-            config: Dict containing 'use_stealth', 'resource_blocking', etc.
-        """
+        """Creates a new BrowserContext configured specifically for a scraper's needs."""
         if not self.browser:
             raise Exception("Browser not started! Call start() first.")
 
-        # 1. Create Context with specific User Agent and Locale
         context = await self.browser.new_context(
             user_agent=config.get("user_agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"),
             locale=config.get("locale", "en-US"),
             viewport={"width": 1920, "height": 1080}
         )
 
-        # 2. Apply Stealth (If requested by the specific scraper)
         if config.get("use_stealth", True):
             stealth = Stealth()
             await stealth.apply_stealth_async(context)
-            
-            # Additional JS Patching
             await context.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
 
-        # 3. Apply Resource Blocking (If requested)
         if config.get("resource_blocking", True):
             await context.route("**/*", self._intercept_route)
 

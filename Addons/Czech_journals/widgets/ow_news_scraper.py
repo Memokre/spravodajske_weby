@@ -11,6 +11,7 @@ from Orange.data import Table
 from Addons.Czech_journals.widgets.news_scraper.scraper_tab import ScraperTab
 from Addons.Czech_journals.widgets.news_scraper.db_tab import DatabaseTab
 from Addons.Czech_journals.widgets.news_scraper.log_tab import LogTab
+from Addons.Czech_journals.widgets.news_scraper.event_bus import EventBus, ScraperEvents
 from Addons.Czech_journals.widgets.news_scraper import orchestrator
 from Addons.Czech_journals import funcs
 
@@ -46,6 +47,7 @@ class OWNewsScraper(OWWidget):
     sig_progress = pyqtSignal(float)
     sig_finished = pyqtSignal(object)
     sig_partial_data = pyqtSignal(object)
+    sig_status = pyqtSignal(str, str) # New signal: source_name, color
 
     class Outputs:
         data = Output("Data", Table)
@@ -59,13 +61,14 @@ class OWNewsScraper(OWWidget):
         self.sig_progress.connect(self.progressBarSet)
         self.sig_finished.connect(self.on_scraping_finished)
         self.sig_partial_data.connect(self.process_output)
+        self.sig_status.connect(self.on_status_updated)
 
         self.tabs_widget = gui.tabWidget(self.controlArea)
 
         # Tab 1: Scraper
         t1 = gui.createTabPage(self.tabs_widget, "Scraper")
         self.scraper_tab = ScraperTab(t1, self)
-        t1.layout().addWidget(self.scraper_tab) # FIX: Add widget to the page layout
+        t1.layout().addWidget(self.scraper_tab)
         
         # Tab 2: Database
         t2 = gui.createTabPage(self.tabs_widget, "Database")
@@ -79,6 +82,9 @@ class OWNewsScraper(OWWidget):
 
     def log(self, message):
         self.log_tab.log(message)
+
+    def on_status_updated(self, source_name, color):
+        self.scraper_tab.update_status(source_name, color)
 
     def clear_outputs(self):
         self.Outputs.data.send(None)
@@ -101,23 +107,29 @@ class OWNewsScraper(OWWidget):
 
     def _scraping_worker(self, sources, max_articles, only_new):
         try:
-            results = orchestrator.run_scraper(
+            # Implement Pub/Sub: Create a bus and subscribe our thread-safe signals to it
+            bus = EventBus()
+            bus.subscribe(ScraperEvents.LOG, self.sig_log.emit)
+            bus.subscribe(ScraperEvents.PROGRESS, self.sig_progress.emit)
+            bus.subscribe(ScraperEvents.DATA_READY, self.sig_partial_data.emit)
+            bus.subscribe(ScraperEvents.STATUS_CHANGE, self.sig_status.emit)
+
+            results, statuses = orchestrator.run_scraper(
                 source_names=sources,
-                log_callback=self.sig_log.emit,
-                progress_callback=self.sig_progress.emit,
                 stop_check_callback=lambda: self.should_stop,
                 max_articles=max_articles,
-                on_data_ready_callback=self.sig_partial_data.emit,
-                only_new_articles=only_new
+                only_new_articles=only_new,
+                event_bus=bus
             )
-            self.sig_finished.emit(results)
+            self.sig_finished.emit((results, statuses))
         except Exception as e:
             self.sig_log.emit(f"THREAD ERROR: {e}")
-            self.sig_finished.emit(None)
+            self.sig_finished.emit((None, None))
 
-    def on_scraping_finished(self, results):
+    def on_scraping_finished(self, finished_payload):
+        results, statuses = finished_payload if finished_payload else (None, None)
         self.progressBarFinished()
-        self.scraper_tab.on_finished()
+        self.scraper_tab.on_finished(statuses)
         if results is not None:
             self.log(f"Scraping finished. Collected {len(results)} articles.")
             self.process_output(results)
