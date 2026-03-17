@@ -34,12 +34,20 @@ python run_automation.py --new-only
 python run_automation.py --sources "iDNES.cz" "Novinky.cz" --limit 50
 ```
 
-### Scheduled Task (Windows)
-To run the scraper every night at 2:00 AM, use **Windows Task Scheduler** with the following argument:
+### Scheduled Task
+To run the scraper automatically every night (e.g., at 2:00 AM):
+
+**Windows (Task Scheduler):**
 ```powershell
-powershell.exe -ExecutionPolicy Bypass -Command "& { cd 'C:\Your\Path\Orange_datamining'; .\env\Scripts\activate; python run_automation.py --new-only }"
+powershell.exe -ExecutionPolicy Bypass -Command "& { cd 'C:\Path\To\Project'; .\venv\Scripts\activate; python run_automation.py --new-only }"
+```
+
+**macOS / Linux (Cron):**
+```bash
+00 02 * * * /path/to/project/venv/bin/python /path/to/project/run_automation.py --new-only
 ```
 *See `automation_guide.md` for a detailed step-by-step setup guide.*
+
 
 ## 📋 Prerequisites
 
@@ -51,39 +59,63 @@ powershell.exe -ExecutionPolicy Bypass -Command "& { cd 'C:\Your\Path\Orange_dat
 
 > **⚠️ CRITICAL REQUIREMENT: Python 3.12**
 > This add-on requires a stable **Python 3.12** environment to function correctly with Orange3 and Playwright. Newer versions (like 3.13) are known to cause compatibility issues with Orange widgets.
->
-> **Install Python 3.12 on Windows via Winget:**
-> ```powershell
-> winget install -e --id Python.Python.3.12
-> ```
-> *After installing, restart your terminal before proceeding.*
 
-### 1. Prepare the Files
+### 1. Install Python 3.12
+
+**Windows (via Winget):**
+```powershell
+winget install -e --id Python.Python.3.12
+```
+
+**macOS (via Homebrew):**
+```bash
+brew install python@3.12
+```
+
+**Linux (Ubuntu/Debian):**
+```bash
+sudo apt update
+sudo apt install python3.12 python3.12-venv python3.12-dev
+```
+*After installing, restart your terminal before proceeding.*
+
+### 2. Prepare the Files
 1.  Unzip the provided project archive to a folder on your computer.
-2.  Open your terminal (Command Prompt or PowerShell) as Administrator and navigate into that folder:
+2.  Open your terminal and navigate into that folder:
     ```bash
     cd path/to/unzipped/folder
     ```
 
-### 2. Set Up Environment & Install
+### 3. Set Up Environment & Install
 It is highly recommended to use a virtual environment to enforce Python 3.12 usage.
 
-```bash
-# 1. Create and activate a Python 3.12 virtual environment
+**Windows (PowerShell):**
+```powershell
+# 1. Create and activate environment
 py -3.12 -m venv venv
 .\venv\Scripts\activate
 
-# 2. Install the add-on and dependencies
+# 2. Install dependencies
 pip install -e .
 ```
 
-### 3. Install Browser Binaries (Critical Step)
+**macOS / Linux (Bash):**
+```bash
+# 1. Create and activate environment
+python3.12 -m venv venv
+source venv/bin/activate
+
+# 2. Install dependencies
+pip install -e .
+```
+
+### 4. Install Browser Binaries (Critical Step)
 Install the browsers required by Playwright to perform the scraping:
 ```bash
 playwright install chromium
 ```
 
-### 4. Install Text Mining Add-on
+### 5. Install Text Mining Add-on
 Install the official Orange3-Text add-on to enable Corpus and text analysis features:
 ```bash
 pip install Orange3-Text

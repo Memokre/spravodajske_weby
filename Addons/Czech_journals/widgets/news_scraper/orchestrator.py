@@ -13,12 +13,11 @@ SCRAPERS = {
     "Seznam Zprávy": seznamzpravy,
     "České noviny": ceskenoviny,
     "Novinky.cz": novinky,
-  #  "Tiscali": tiscali,
     "Echo24": echo24,
-    "iDNES.cz": idnes,
-    "Lidovky.cz": lidovky,
-    "Kurzy.cz": kurzy,
-    "Deník.cz": denik
+    "iDnes": idnes,
+    "Lidovky": lidovky,
+    "Kurzy": kurzy,
+    "Denik.cz": denik
 }
 
 def get_available_sources() -> List[str]:
