@@ -3,31 +3,66 @@ import os
 from datetime import datetime
 import calendar
 from typing import Dict, Any, List, Tuple
+from urllib.parse import urlparse
 
 # --- CONFIGURATION & PATH RESOLUTION ---
 # Resolves to project root (same level as setup.py)
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(CURRENT_DIR, "..", ".."))
 
-# Incremented to db1.1 to reflect the removal of content_snippet
-DB_NAME = "db1.1.sqlite"
+# Incremented to db1.2 to include 'domain' column for easier filtering
+DB_NAME = "db1.2.sqlite"
 DB_PATH = os.path.join(PROJECT_ROOT, DB_NAME)
+PREV_DB_PATH = os.path.join(PROJECT_ROOT, "db1.1.sqlite")
 OLD_DB_PATH = os.path.join(PROJECT_ROOT, "db1.0.sqlite")
+
+def get_root_domain(url: str) -> str:
+    """Extracts root domain (e.g., seznam.cz) from URL."""
+    try:
+        netloc = urlparse(url).netloc.lower()
+        parts = netloc.split('.')
+        if len(parts) >= 2:
+            # Handle cases like .co.uk if necessary, but for CZ news last two is usually fine
+            return ".".join(parts[-2:])
+        return netloc
+    except:
+        return "unknown"
 
 def get_connection(path=DB_PATH):
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     return conn
 
-def init_db():
-    """Initializes the new schema and runs migration if an old DB is found."""
+def fix_unknown_entries():
+    """One-time fix to re-parse domain/source from URL for all entries."""
+    print("Running database cleanup: Fixing unknown domains/sources...")
     conn = get_connection()
     c = conn.cursor()
-    # Removed content_snippet from the table definition
+    try:
+        c.execute("SELECT id, url FROM articles")
+        rows = c.fetchall()
+        updates = []
+        for r in rows:
+            root = get_root_domain(r['url'])
+            updates.append((root, root, r['id']))
+        
+        c.executemany("UPDATE articles SET domain = ?, source = ? WHERE id = ?", updates)
+        conn.commit()
+        print(f"Cleanup complete. Updated {len(updates)} entries.")
+    except Exception as e:
+        print(f"Cleanup error: {e}")
+    finally:
+        conn.close()
+
+def init_db():
+    """Initializes the new schema and runs migration if previous DBs are found."""
+    conn = get_connection()
+    c = conn.cursor()
     c.execute('''
         CREATE TABLE IF NOT EXISTS articles (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             url TEXT UNIQUE,
+            domain TEXT,
             title TEXT,
             date_published TEXT,
             author TEXT,
@@ -39,43 +74,94 @@ def init_db():
     conn.commit()
     conn.close()
     
-    # Run the transition if the old database exists
-    if os.path.exists(OLD_DB_PATH):
+    # Run migrations
+    if os.path.exists(PREV_DB_PATH):
+        migrate_to_1_2()
+    elif os.path.exists(OLD_DB_PATH):
         migrate_from_old_db()
+        
+    # Check for 'unknown' entries
+    conn = get_connection()
+    try:
+        check = conn.execute("SELECT COUNT(*) FROM articles WHERE domain IS NULL OR domain = 'unknown'").fetchone()[0]
+        if check > 0:
+            fix_unknown_entries()
+    except: pass
+    finally: conn.close()
 
-def migrate_from_old_db():
-    """Transitions data from db1.0 to db1.1 while dropping the snippet column."""
-    if not os.path.exists(OLD_DB_PATH):
-        return
-
-    print(f"Migrating articles from {OLD_DB_PATH} to {DB_PATH}...")
-    
-    old_conn = get_connection(OLD_DB_PATH)
+def migrate_to_1_2():
+    """Migrates from 1.1 to 1.2 adding the domain column."""
+    print(f"Migrating articles from {PREV_DB_PATH} to {DB_PATH} (Adding domain column)...")
+    old_conn = get_connection(PREV_DB_PATH)
     new_conn = get_connection(DB_PATH)
-    
     old_c = old_conn.cursor()
     new_c = new_conn.cursor()
     
     try:
-        # Select existing data (skipping content_snippet)
         old_c.execute("SELECT url, title, date_published, author, source, full_content, scraped_at FROM articles")
         rows = old_c.fetchall()
         
-        # Batch insert into the new database
+        to_insert = []
+        for r in rows:
+            data = dict(r)
+            root = get_root_domain(data['url'])
+            to_insert.append((
+                data['url'], root, data['title'], 
+                data['date_published'], data['author'], root, 
+                data['full_content'], data['scraped_at']
+            ))
+            
         new_c.executemany('''
-            INSERT OR IGNORE INTO articles (url, title, date_published, author, source, full_content, scraped_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        ''', rows)
+            INSERT OR IGNORE INTO articles (url, domain, title, date_published, author, source, full_content, scraped_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ''', to_insert)
         
         new_conn.commit()
-        print(f"Successfully migrated {len(rows)} articles.")
+        old_conn.close()
+        os.rename(PREV_DB_PATH, PREV_DB_PATH + ".migrated")
+        print(f"Successfully migrated {len(to_insert)} articles to v1.2.")
+    except Exception as e:
+        print(f"Migration error (1.1->1.2): {e}")
+    finally:
+        old_conn.close()
+        new_conn.close()
+
+def migrate_from_old_db():
+    """Transitions data from db1.0 to db1.2 (skipping 1.1)."""
+    if not os.path.exists(OLD_DB_PATH):
+        return
+
+    print(f"Migrating articles from {OLD_DB_PATH} to {DB_PATH}...")
+    old_conn = get_connection(OLD_DB_PATH)
+    new_conn = get_connection(DB_PATH)
+    old_c = old_conn.cursor()
+    new_c = new_conn.cursor()
+    
+    try:
+        old_c.execute("SELECT url, title, date_published, author, source, full_content, scraped_at FROM articles")
+        rows = old_c.fetchall()
         
-        # Optional: Rename old DB so this doesn't run every time
+        to_insert = []
+        for r in rows:
+            data = dict(r)
+            root = get_root_domain(data['url'])
+            to_insert.append((
+                data['url'], root, data['title'], 
+                data['date_published'], data['author'], root, 
+                data['full_content'], data['scraped_at']
+            ))
+            
+        new_c.executemany('''
+            INSERT OR IGNORE INTO articles (url, domain, title, date_published, author, source, full_content, scraped_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ''', to_insert)
+        
+        new_conn.commit()
         old_conn.close()
         os.rename(OLD_DB_PATH, OLD_DB_PATH + ".migrated")
-        
+        print(f"Successfully migrated {len(to_insert)} articles from v1.0.")
     except Exception as e:
-        print(f"Migration error: {e}")
+        print(f"Migration error (1.0->1.2): {e}")
     finally:
         old_conn.close()
         new_conn.close()
@@ -84,24 +170,35 @@ def migrate_from_old_db():
 
 def save_article(article_data: Dict[str, Any]) -> bool:
     init_db()
+    
+    title = (article_data.get('title') or "").strip()
+    body = (article_data.get('full_content') or article_data.get('body') or "").strip()
+    
+    # VALIDATION: Reject incomplete or junk data
+    if len(title) <= 20 or title.upper() == "N/A":
+        return False
+    if len(body) < 200:
+        return False
+        
     conn = get_connection()
     c = conn.cursor()
     try:
-        # Removed content_snippet from the INSERT statement
+        domain = get_root_domain(article_data['url'])
         c.execute('''
-            INSERT OR REPLACE INTO articles (url, title, date_published, author, source, full_content)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT OR REPLACE INTO articles (url, domain, title, date_published, author, source, full_content)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         ''', (
             article_data['url'],
-            article_data.get('title'),
-            article_data.get('date'),
+            domain,
+            title,
+            article_data.get('date') or article_data.get('date_published'),
             article_data.get('author'),
-            article_data.get('source'),
-            article_data.get('full_content')
+            domain,
+            body
         ))
         conn.commit()
         return True
-    except sqlite3.IntegrityError:
+    except Exception:
         return False
     finally:
         conn.close()
@@ -144,18 +241,32 @@ def classify_urls(urls: List[str]) -> Tuple[List[Dict[str, Any]], List[str]]:
 
 # --- DB TAB & UI SUPPORT FUNCTIONS ---
 
-def get_source_counts_filtered(start_date: datetime = None, end_date: datetime = None) -> Dict[str, int]:
+def get_unique_domains() -> List[str]:
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        c.execute("SELECT DISTINCT domain FROM articles WHERE domain IS NOT NULL")
+        return [row[0] for row in c.fetchall()]
+    except: return []
+    finally: conn.close()
+
+def get_domain_counts_filtered(start_date: datetime = None, end_date: datetime = None) -> Dict[str, int]:
     init_db()
     conn = get_connection()
     c = conn.cursor()
     where_sql, params = _build_query_parts(start_date, end_date)
     try:
-        c.execute(f"SELECT source, COUNT(*) FROM articles {where_sql} GROUP BY source", params)
+        c.execute(f"SELECT domain, COUNT(*) FROM articles {where_sql} GROUP BY domain", params)
         return {row[0]: row[1] for row in c.fetchall() if row[0]}
     except: return {}
     finally: conn.close()
 
-def _build_query_parts(start_date=None, end_date=None, sources=None):
+def get_source_counts_filtered(start_date: datetime = None, end_date: datetime = None) -> Dict[str, int]:
+    """Compatibility function for news_scraper. Returns counts by source (now domain)."""
+    return get_domain_counts_filtered(start_date, end_date)
+
+def _build_query_parts(start_date=None, end_date=None, sources=None, domain=None, domains=None):
     where_clauses = []
     params = []
     if start_date:
@@ -165,20 +276,29 @@ def _build_query_parts(start_date=None, end_date=None, sources=None):
         where_clauses.append("date_published <= ?")
         params.append(end_date.strftime("%Y-%m-%d") + "T23:59:59")
     if sources:
+        # Compatibility: treat sources as domains
         placeholders = ','.join(['?'] * len(sources))
-        where_clauses.append(f"source IN ({placeholders})")
+        where_clauses.append(f"domain IN ({placeholders})")
         params.extend(sources)
+    if domain:
+        where_clauses.append("domain = ?")
+        params.append(domain)
+    if domains:
+        placeholders = ','.join(['?'] * len(domains))
+        where_clauses.append(f"domain IN ({placeholders})")
+        params.extend(domains)
     where_sql = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
     return where_sql, params
 
-def fetch_articles_filtered(start_date=None, end_date=None, sources=None, limit=None, sort_newest=True):
+def fetch_articles_filtered(start_date=None, end_date=None, sources=None, limit=None, sort_newest=True, domain=None, domains=None):
     init_db()
     conn = get_connection()
     c = conn.cursor()
-    where_sql, params = _build_query_parts(start_date, end_date, sources)
+    where_sql, params = _build_query_parts(start_date, end_date, sources, domain=domain, domains=domains)
     order = "DESC" if sort_newest else "ASC"
+    
     if limit:
-        query = f"SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY source ORDER BY date_published {order}) as rn FROM articles {where_sql}) WHERE rn <= ?"
+        query = f"SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY domain ORDER BY date_published {order}) as rn FROM articles {where_sql}) WHERE rn <= ?"
         params.append(limit)
     else:
         query = f"SELECT * FROM articles {where_sql} ORDER BY date_published {order}"
@@ -187,3 +307,18 @@ def fetch_articles_filtered(start_date=None, end_date=None, sources=None, limit=
         return [dict(row) for row in c.fetchall()]
     except: return []
     finally: conn.close()
+
+def delete_articles_by_domain(domains: List[str], start_date: datetime = None, end_date: datetime = None):
+    """Deletes articles belonging to the specified domains (optionally within a timeframe)."""
+    if not domains: return
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    where_sql, params = _build_query_parts(start_date, end_date, domains=domains)
+    try:
+        c.execute(f"DELETE FROM articles {where_sql}", params)
+        conn.commit()
+    except Exception as e:
+        print(f"Delete error: {e}")
+    finally:
+        conn.close()

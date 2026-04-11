@@ -1,35 +1,52 @@
-# Build files
-build
-dist
-*.egg-info
+# Build and Packaging
+build/
+dist/
+*.egg-info/
 *.so
 *.pyd
 *.pyc
+*.pyo
 MANIFEST
 
-# Cython generated files
-__pycache__
+# Python Cache
+__pycache__/
+.pytest_cache/
+.mypy_cache/
 
-# Editor files
-.idea
-.idea/*
-*~
+# IDE and Editor Files
+.idea/
+.vscode/
 .project
 .pydevproject
-.settings/*
-.DS_Store
+.settings/
 .vs/
-
-# --- User Added ---
-
-# Documentation / Notes
-how_to.txt
+*.swp
+*~
+.DS_Store
 
 # Virtual Environments
 env/
 venv/
+.env/
+env*/
 
-# Local Database (Do not commit data)
+# Local Databases and Data
 *.sqlite
 *.db
 czech_journals.sqlite
+site_knowledge.json
+
+# Local Scraper Assets & Dumps
+*.html
+*.png
+*.jpg
+playground/
+website_rawdata/
+.tmp.driveupload/
+
+# User Scripts and Docs
+GEMINI.md
+to_do.md
+run_news_sync.bat
+how_to.txt
+notes/

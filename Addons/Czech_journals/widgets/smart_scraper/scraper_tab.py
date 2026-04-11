@@ -1,0 +1,212 @@
+from AnyQt.QtWidgets import (
+    QWidget, QListWidget, QCheckBox, QListWidgetItem, QSpinBox, 
+    QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QMessageBox
+)
+from AnyQt.QtGui import QIcon, QColor, QPixmap, QPainter
+from AnyQt.QtCore import Qt, QSize
+from Orange.widgets import gui
+
+class ScraperTab(QWidget):
+    def __init__(self, parent_tab, main_widget):
+        super().__init__(parent_tab) 
+        self.main = main_widget
+        self.orch = self.main.orch
+        self.is_scraping = False
+        self._updating = False
+        
+        self.main_layout = QVBoxLayout()
+        self.main_layout.setContentsMargins(0, 0, 0, 0)
+        self.setLayout(self.main_layout)
+
+        # Row 1: Source Selection (Profiles)
+        box_source = gui.widgetBox(self)
+        title_layout = QHBoxLayout()
+        title_label = QLabel("<b>Select Smart Profiles</b>")
+        title_layout.addWidget(title_label)
+        
+        # Legend Button
+        self.btn_legend = QPushButton("?")
+        self.btn_legend.setFixedSize(20, 20)
+        self.btn_legend.setToolTip("Show Status Legend")
+        self.btn_legend.setStyleSheet("""
+            QPushButton {
+                background-color: #2196F3;
+                color: white;
+                border-radius: 10px;
+                font-weight: bold;
+                border: none;
+            }
+            QPushButton:hover {
+                background-color: #1976D2;
+            }
+        """)
+        self.btn_legend.clicked.connect(self.show_legend)
+        title_layout.addStretch()
+        title_layout.addWidget(self.btn_legend)
+        box_source.layout().addLayout(title_layout)
+
+        self.chk_all = QCheckBox("SELECT ALL")
+        self.chk_all.setStyleSheet("font-weight: bold; margin-bottom: 5px;")
+        self.chk_all.stateChanged.connect(self.on_all_changed)
+        box_source.layout().addWidget(self.chk_all)
+
+        self.source_list = QListWidget()
+        self.source_list.itemChanged.connect(self.on_item_changed)
+        
+        self.refresh_sources()
+        box_source.layout().addWidget(self.source_list)
+        self.main_layout.addWidget(box_source)
+
+        # Row 2: Configuration
+        box_settings = gui.widgetBox(self, "Settings")
+        
+        gui.checkBox(box_settings, self.main, "match_urls_from_db", 
+                     label="Match Article URLs from DB",
+                     tooltip="If activated, already scraped articles found again will be returned from the database.")
+        
+        gui.separator(box_settings, height=10)
+        
+        limit_box = gui.hBox(box_settings)
+        gui.label(limit_box, self, "Article Limit (per source):")
+        self.spin_limit = QSpinBox()
+        self.spin_limit.setRange(1, 1000)
+        self.spin_limit.setValue(10)
+        limit_box.layout().addWidget(self.spin_limit)
+        self.main_layout.addWidget(box_settings)
+
+        # Row 3: Control
+        box_control = gui.widgetBox(self, "Control")
+        self.btn_toggle = gui.button(box_control, self, "START SCRAPING", callback=self.toggle_scraping)
+        self.update_button_style(scraping=False)
+        self.main_layout.addWidget(box_control)
+        
+        # Training shortcut
+        self.btn_add = QPushButton("Add New Site (Train)")
+        self.btn_add.setStyleSheet("padding: 5px;")
+        self.btn_add.clicked.connect(lambda: self.main.tabs_widget.setCurrentIndex(2))
+        self.main_layout.addWidget(self.btn_add)
+
+    def refresh_sources(self):
+        self.source_list.clear()
+        for domain, site_data in self.orch.knowledge.items():
+            name = site_data.get("friendly_name", domain)
+            item = QListWidgetItem(name)
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Unchecked)
+            item.setData(Qt.UserRole, domain)
+            item.setIcon(self.create_dot_icon("gray"))
+            self.source_list.addItem(item)
+
+    def create_dot_icon(self, color_name):
+        size = 12
+        pixmap = QPixmap(size, size)
+        pixmap.fill(Qt.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.Antialiasing)
+        color_map = {
+            "green": QColor("#4CAF50"),
+            "yellow": QColor("#FFEB3B"),
+            "red": QColor("#F44336"),
+            "gray": QColor("#9E9E9E"),
+            "blue": QColor("#2196F3")
+        }
+        color = color_map.get(color_name, QColor("gray"))
+        painter.setBrush(color)
+        painter.setPen(Qt.NoPen)
+        painter.drawEllipse(1, 1, size-2, size-2)
+        painter.end()
+        return QIcon(pixmap)
+
+    def show_legend(self):
+        msg = QMessageBox(self)
+        msg.setWindowTitle("Scraper Status Legend")
+        msg.setText("<b>Status Signaling Guide:</b>")
+        msg.setInformativeText(
+            "<ul style='margin-left: -20px;'>"
+            "<li><span style='color: #2196F3;'>●</span> <b>Blue:</b> Running...</li>"
+            "<li><span style='color: #4CAF50;'>●</span> <b>Green:</b> Success!</li>"
+            "<li><span style='color: #F44336;'>●</span> <b>Red:</b> Critical Failure!</li>"
+            "<li><span style='color: #FFEB3B;'>●</span> <b>Yellow:</b> Partial Success.</li>"
+            "<li><span style='color: #9E9E9E;'>●</span> <b>Gray:</b> Idle / Pending.</li>"
+            "</ul>"
+        )
+        msg.exec_()
+
+    def update_button_style(self, scraping=False):
+        color = "#f44336" if scraping else "#4CAF50"
+        text = "STOP SCRAPING" if scraping else "START SCRAPING"
+        self.btn_toggle.setText(text)
+        self.btn_toggle.setStyleSheet(f"background-color: {color}; color: white; font-weight: bold; padding: 10px; border-radius: 4px;")
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter):
+            if not self.is_scraping:
+                self.toggle_scraping()
+        else:
+            super().keyPressEvent(event)
+
+    def toggle_scraping(self):
+        self.btn_toggle.setEnabled(False)
+        if self.is_scraping:
+            self.stop_scraping()
+        else:
+            self.start_scraping()
+
+    def start_scraping(self):
+        selected_domains = self.get_selected_domains()
+        if not selected_domains:
+            QMessageBox.warning(self, "Error", "Please select at least one profile.")
+            self.btn_toggle.setEnabled(True)
+            return
+
+        for i in range(self.source_list.count()):
+            item = self.source_list.item(i)
+            if item.checkState() == Qt.Checked:
+                item.setIcon(self.create_dot_icon("gray"))
+
+        self.is_scraping = True
+        self.update_button_style(scraping=True)
+        self.btn_toggle.setEnabled(True)
+        self.main.should_stop = False
+        self.main.start_scraping(selected_domains, self.spin_limit.value())
+
+    def stop_scraping(self):
+        self.main.should_stop = True
+        self.main.log("Stopping requested...")
+        self.btn_toggle.setText("Stopping...")
+        self.btn_toggle.setEnabled(False)
+
+    def update_status(self, domain, color):
+        for i in range(self.source_list.count()):
+            item = self.source_list.item(i)
+            if item.data(Qt.UserRole) == domain:
+                item.setIcon(self.create_dot_icon(color))
+                break
+
+    def on_finished(self, statuses=None):
+        self.is_scraping = False
+        self.update_button_style(scraping=False)
+        self.btn_toggle.setEnabled(True)
+        if statuses:
+            for i in range(self.source_list.count()):
+                item = self.source_list.item(i)
+                domain = item.data(Qt.UserRole)
+                if domain in statuses:
+                    item.setIcon(self.create_dot_icon(statuses[domain]))
+
+    def on_all_changed(self, state):
+        if self._updating: return
+        self._updating = True
+        for i in range(self.source_list.count()):
+            self.source_list.item(i).setCheckState(state)
+        self._updating = False
+
+    def on_item_changed(self, item):
+        if self._updating: return
+        self._updating = True
+        all_checked = all(self.source_list.item(i).checkState() == Qt.Checked for i in range(self.source_list.count()))
+        self.chk_all.setChecked(all_checked)
+        self._updating = False
+
+    def get_selected_domains(self):
+        return [self.source_list.item(i).data(Qt.UserRole) for i in range(self.source_list.count()) if self.source_list.item(i).checkState() == Qt.Checked]
