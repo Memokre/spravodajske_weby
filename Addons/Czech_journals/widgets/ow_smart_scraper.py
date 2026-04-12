@@ -12,7 +12,14 @@ from AnyQt.QtWidgets import QMessageBox
 from Orange.widgets import gui
 from Orange.widgets.widget import OWWidget, Output
 from Orange.widgets.settings import Setting
-from Orange.data import Table, Domain, StringVariable
+from Orange.data import Table
+
+TRY_CORPUS = False
+try:
+    from orangecontrib.text.corpus import Corpus
+    TRY_CORPUS = True
+except ImportError:
+    pass
 
 from Addons.Czech_journals.widgets.smart_scraper.scraper_tab import ScraperTab
 from Addons.Czech_journals.widgets.smart_scraper.learning_tab import LearningTab
@@ -28,15 +35,6 @@ from Addons.Czech_journals.widgets.smart_scraper.orchestrator import (
     _run_smart_round_robin
 )
 from Addons.Czech_journals import funcs
-import trafilatura
-from urllib.parse import urlparse
-
-TRY_CORPUS = False
-try:
-    from orangecontrib.text.corpus import Corpus
-    TRY_CORPUS = True
-except ImportError:
-    pass
 
 if sys.platform == 'win32':
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
@@ -147,7 +145,7 @@ class TrainingWorker(BaseWorker):
 class ScrapeWorker(BaseWorker):
     sig_progress = pyqtSignal(float)
     sig_status = pyqtSignal(str, str)
-    sig_data_ready = pyqtSignal(list)
+    sig_partial_data = pyqtSignal(object)
 
     def __init__(self, domains, limit, match_urls_from_db=True, rules_override=None):
         super().__init__()
@@ -157,16 +155,14 @@ class ScrapeWorker(BaseWorker):
         self.rules_override = rules_override
         self.event_bus = EventBus()
         
-        # Connect EventBus to signals
         self.event_bus.subscribe(ScraperEvents.LOG, self.sig_log.emit)
         self.event_bus.subscribe(ScraperEvents.PROGRESS, self.sig_progress.emit)
         self.event_bus.subscribe(ScraperEvents.STATUS_CHANGE, self.sig_status.emit)
-        self.event_bus.subscribe(ScraperEvents.DATA_READY, self.sig_data_ready.emit)
+        self.event_bus.subscribe(ScraperEvents.DATA_READY, self.sig_partial_data.emit)
         self.event_bus.subscribe(ScraperEvents.FINISHED, self.sig_finished.emit)
 
     def run(self):
         if self.rules_override:
-            # Test mode still uses simplified logic for single article/list
             self.run_async(self._test_scrape())
         else:
             self.run_async(_run_smart_round_robin(
@@ -175,7 +171,6 @@ class ScrapeWorker(BaseWorker):
             ))
 
     async def _test_scrape(self):
-        # Simplified logic for 'Test Now' in Learning Tab
         from playwright.async_api import async_playwright
         from playwright_stealth import Stealth
         results = []
@@ -188,7 +183,7 @@ class ScrapeWorker(BaseWorker):
             await Stealth().apply_stealth_async(context)
             page = await context.new_page()
             
-            links = self.domains # In test mode, self.domains is a list of test URLs
+            links = self.domains
             for i, link in enumerate(links):
                 if self._is_stopped: break
                 try:
@@ -216,8 +211,6 @@ class ScrapeWorker(BaseWorker):
                         self.sig_log.emit(f"SUCCESS: {title[:40]}...")
                     else:
                         self.sig_log.emit(f"DISCARD: {fail_reason} | {link}")
-                        # Even if discarded during test, we might want to append it to show failure in UI
-                        # The UI handles failures if body < 100 or author="N/A"
                         results.append(raw_data)
                         
                 except Exception as ex: 
@@ -243,8 +236,6 @@ class OWSmartScraper(OWWidget):
 
     want_main_area = False
     resizing_enabled = True
-    width = 800
-    height = 550
     help = "widgets/smart_scraper"
 
     # --- PERSISTENT SETTINGS ---
@@ -267,6 +258,12 @@ class OWSmartScraper(OWWidget):
         super().__init__()
         self.should_stop = False
         self.orch = SmartOrchestrator()
+
+        self.sig_log.connect(self.log)
+        self.sig_progress.connect(self.progressBarSet)
+        self.sig_finished.connect(self.on_scraping_finished)
+        self.sig_partial_data.connect(self.process_output)
+        self.sig_status.connect(self.on_status_updated)
         
         self.tabs_widget = gui.tabWidget(self.controlArea)
         
@@ -301,6 +298,9 @@ class OWSmartScraper(OWWidget):
 
     def log(self, message):
         self.log_tab.log(message)
+
+    def on_status_updated(self, source_name, color):
+        self.scraper_tab.update_status(source_name, color)
         
     def refresh_all_tabs(self):
         self.scraper_tab.refresh_sources()
@@ -329,7 +329,8 @@ class OWSmartScraper(OWWidget):
         self._worker.moveToThread(self._worker_thread)
         self._worker_thread.started.connect(self._worker.run)
         self._worker.sig_log.connect(self.log)
-        self._worker.sig_finished.connect(self.on_discovery_finished)
+        self._worker_thread.started.connect(lambda: self.log("Discovery worker started..."))
+        self.sig_finished.connect(self.on_discovery_finished)
         self._worker_thread.start()
 
     def on_discovery_finished(self, grouped):
@@ -380,38 +381,38 @@ class OWSmartScraper(OWWidget):
         
         # Connect worker signals to widget methods
         self._worker.sig_log.connect(self.log)
-        self._worker.sig_status.connect(self.scraper_tab.update_status)
+        self._worker.sig_status.connect(self.on_status_updated)
         self._worker.sig_finished.connect(self.on_scraping_finished)
-        self._worker.sig_data_ready.connect(self.process_output_live)
+        self._worker.sig_partial_data.connect(self.process_output)
         
         self._worker_thread.start()
 
     def on_scraping_finished(self, result):
         self._worker_thread.quit()
         if self._is_test_mode:
-            # result is list of articles
             self.learning_tab.on_test_finished(result)
         else:
-            # result is a dict of statuses from orchestrator
             self.scraper_tab.on_finished(result)
             self.log("Scraping finished.")
             self.db_tab.refresh_ui()
-
-    def process_output_live(self, articles):
-        # We can send data to output as it arrives
-        if not articles: return
-        self.process_output(articles)
 
     def process_output(self, rows_or_df):
         if rows_or_df is None: return
         data_list = rows_or_df.to_dict('records') if hasattr(rows_or_df, "to_dict") else rows_or_df
         
-        # Standardization mapping (ensure same keys as News Scraper)
         for row in data_list:
             if 'date' in row and 'date_published' not in row:
                 row['date_published'] = row['date']
             if 'full_content' in row and 'body' not in row:
                 row['body'] = row['full_content']
+            
+            for key in list(row.keys()):
+                value = row[key]
+                if isinstance(value, (datetime.datetime, datetime.date)):
+                    if isinstance(value, datetime.datetime):
+                        row[key] = value.timestamp()
+                    else:
+                        row[key] = datetime.datetime.combine(value, datetime.time.min).timestamp()
 
         try:
             corpus = funcs.transform_to_corpus(data_list)
