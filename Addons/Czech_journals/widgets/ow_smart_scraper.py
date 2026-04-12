@@ -8,8 +8,9 @@ import json
 import pandas as pd
 from AnyQt.QtCore import pyqtSignal, Qt, QObject, QThread
 from AnyQt.QtWidgets import QMessageBox
-from Orange.widgets import gui, widget, settings
-from Orange.widgets.widget import Output
+from Orange.widgets import gui
+from Orange.widgets.widget import OWWidget, Output
+from Orange.widgets.settings import Setting
 from Orange.data import Table, Domain, StringVariable
 
 from Addons.Czech_journals.widgets.smart_scraper.scraper_tab import ScraperTab
@@ -231,7 +232,7 @@ class ScrapeWorker(BaseWorker):
             if browser: await browser.close()
             if p: await p.stop()
 
-class OWSmartScraper(widget.OWWidget):
+class OWSmartScraper(OWWidget):
     name = "Smart News Scraper"
     description = "Self-learning scraper framework."
     icon = "icons/news_scraper.svg"
@@ -247,9 +248,9 @@ class OWSmartScraper(widget.OWWidget):
         corpus = Output("Corpus", Corpus) if TRY_CORPUS else None
     
     # Settings
-    selected_source_index = settings.Setting(0)
-    show_debug = settings.Setting(True)
-    match_urls_from_db = settings.Setting(True)
+    selected_source_index = Setting(0)
+    show_debug = Setting(True)
+    match_urls_from_db = Setting(True)
     
     def __init__(self):
         super().__init__()
