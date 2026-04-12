@@ -9,6 +9,7 @@ import pandas as pd
 from AnyQt.QtCore import pyqtSignal, Qt, QObject, QThread
 from AnyQt.QtWidgets import QMessageBox
 from Orange.widgets import gui, widget, settings
+from Orange.widgets.widget import Output
 from Orange.data import Table, Domain, StringVariable
 
 from Addons.Czech_journals.widgets.smart_scraper.scraper_tab import ScraperTab
@@ -24,8 +25,16 @@ from Addons.Czech_journals.widgets.smart_scraper.orchestrator import (
     finalize_metadata, is_link_valid, check_connectivity, find_selector_in_html,
     _run_smart_round_robin
 )
+from Addons.Czech_journals import funcs
 import trafilatura
 from urllib.parse import urlparse
+
+TRY_CORPUS = False
+try:
+    from orangecontrib.text.corpus import Corpus
+    TRY_CORPUS = True
+except ImportError:
+    pass
 
 if sys.platform == 'win32':
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
@@ -233,7 +242,9 @@ class OWSmartScraper(widget.OWWidget):
     width = 800
     height = 550
     
-    outputs = [("Data", Table)]
+    class Outputs:
+        data = Output("Data", Table)
+        corpus = Output("Corpus", Corpus) if TRY_CORPUS else None
     
     # Settings
     selected_source_index = settings.Setting(0)
@@ -383,31 +394,23 @@ class OWSmartScraper(widget.OWWidget):
     def process_output(self, df):
         if df is None or df.empty:
             self.Outputs.data.send(None)
+            if TRY_CORPUS:
+                self.Outputs.corpus.send(None)
             return
             
         try:
-            # Standard columns for Czech Journals ecosystem
-            cols = {
-                "title": "Title",
-                "author": "Author",
-                "date_published": "Date",
-                "full_content": "Content",
-                "url": "URL",
-                "source": "Source"
-            }
-            
             # Ensure no NaNs before processing
             df = df.fillna("")
             
-            # Filter and rename
-            existing_cols = {k: v for k, v in cols.items() if k in df.columns}
-            df_out = df[list(existing_cols.keys())].rename(columns=existing_cols)
+            # funcs.transform_to_corpus expects a list of dicts
+            data_list = df.to_dict('records')
             
-            # In Orange, StringVariables should be in 'metas'
-            metas = [StringVariable(v) for v in existing_cols.values()]
-            domain = Domain([], metas=metas)
-            table = Table.from_pandas(domain, df_out)
-            self.Outputs.data.send(table)
+            corpus = funcs.transform_to_corpus(data_list)
+            if corpus:
+                if TRY_CORPUS and isinstance(corpus, Corpus):
+                    self.Outputs.corpus.send(corpus)
+                self.Outputs.data.send(corpus)
+                
         except Exception as e:
             self.log(f"Orange Output Error: {e}")
             traceback.print_exc()
