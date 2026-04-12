@@ -1,7 +1,8 @@
 import sys
 import os
-import asyncio
+import datetime
 import threading
+import asyncio
 import warnings
 import traceback
 import json
@@ -234,30 +235,38 @@ class ScrapeWorker(BaseWorker):
 
 class OWSmartScraper(OWWidget):
     name = "Smart News Scraper"
-    description = "Self-learning scraper framework."
+    description = "Self-learning scraper framework. Outputs Table and Corpus."
     icon = "icons/news_scraper.svg"
     priority = 11
     category = "Czech Journals"
+    keywords = ["scraper", "news", "smart", "czech"]
+
     want_main_area = False
     resizing_enabled = True
     width = 800
     height = 550
-    
-    class Outputs:
-        data = Output("Data", Table)
-        corpus = Output("Corpus", Corpus) if TRY_CORPUS else None
-    
-    # Settings
+    help = "widgets/smart_scraper"
+
+    # --- PERSISTENT SETTINGS ---
     selected_source_index = Setting(0)
     show_debug = Setting(True)
     match_urls_from_db = Setting(True)
     
+    # --- THREAD SIGNALS ---
+    sig_log = pyqtSignal(str)
+    sig_progress = pyqtSignal(float)
+    sig_finished = pyqtSignal(object)
+    sig_partial_data = pyqtSignal(object)
+    sig_status = pyqtSignal(str, str)
+
+    class Outputs:
+        data = Output("Data", Table)
+        corpus = Output("Corpus", Corpus) if TRY_CORPUS else None
+
     def __init__(self):
         super().__init__()
-        self.setFixedWidth(800)
-        self.setFixedHeight(550)
-        self.orch = SmartOrchestrator()
         self.should_stop = False
+        self.orch = SmartOrchestrator()
         
         self.tabs_widget = gui.tabWidget(self.controlArea)
         
@@ -290,8 +299,8 @@ class OWSmartScraper(OWWidget):
         self._worker = None
         self._is_test_mode = False
 
-    def log(self, msg):
-        self.log_tab.log(msg)
+    def log(self, message):
+        self.log_tab.log(message)
         
     def refresh_all_tabs(self):
         self.scraper_tab.refresh_sources()
@@ -337,6 +346,7 @@ class OWSmartScraper(OWWidget):
         self._worker.moveToThread(self._worker_thread)
         self._worker_thread.started.connect(self._worker.run)
         self._worker.sig_log.connect(self.log)
+        self._worker_thread.started.connect(lambda: self.log("Training worker started..."))
         self._worker.sig_finished.connect(self.on_training_finished)
         self._worker_thread.start()
 
@@ -390,28 +400,25 @@ class OWSmartScraper(OWWidget):
     def process_output_live(self, articles):
         # We can send data to output as it arrives
         if not articles: return
-        self.process_output(pd.DataFrame(articles))
+        self.process_output(articles)
 
-    def process_output(self, df):
-        if df is None or df.empty:
-            self.Outputs.data.send(None)
-            if TRY_CORPUS:
-                self.Outputs.corpus.send(None)
-            return
-            
+    def process_output(self, rows_or_df):
+        if rows_or_df is None: return
+        data_list = rows_or_df.to_dict('records') if hasattr(rows_or_df, "to_dict") else rows_or_df
+        
+        # Standardization mapping (ensure same keys as News Scraper)
+        for row in data_list:
+            if 'date' in row and 'date_published' not in row:
+                row['date_published'] = row['date']
+            if 'full_content' in row and 'body' not in row:
+                row['body'] = row['full_content']
+
         try:
-            # Ensure no NaNs before processing
-            df = df.fillna("")
-            
-            # funcs.transform_to_corpus expects a list of dicts
-            data_list = df.to_dict('records')
-            
             corpus = funcs.transform_to_corpus(data_list)
             if corpus:
                 if TRY_CORPUS and isinstance(corpus, Corpus):
                     self.Outputs.corpus.send(corpus)
                 self.Outputs.data.send(corpus)
-                
         except Exception as e:
             self.log(f"Orange Output Error: {e}")
             traceback.print_exc()
