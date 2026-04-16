@@ -277,7 +277,12 @@ class LearningTab(QWidget):
 
     def _add_tree_items(self, parent, data, current_path, patterns):
         for k, v in sorted(data["_children"].items()):
-            clean_k = k.strip("/"); new_path = "/" + clean_k + "/" if current_path == "/" else current_path.rstrip("/") + "/" + clean_k + "/"
+            clean_k = k.strip("/")
+            if k.startswith("//"):
+                new_path = k + "/"
+            else:
+                new_path = "/" + clean_k + "/" if current_path == "/" else current_path.rstrip("/") + "/" + clean_k + "/"
+            
             def get_total_count(node_data):
                 count = len(node_data["_articles"])
                 for child in node_data["_children"].values(): count += get_total_count(child)
@@ -329,16 +334,24 @@ class LearningTab(QWidget):
                 else: rules[f"{cat}_selector"] = checked_btns[0].property("selector")
         target_prefixes = self.pending_rules.get("allowed_path_prefixes", [])
         if not target_prefixes: self.main.log("FAIL: No targets selected."); QMessageBox.warning(self, "No Targets", "No article target folders selected."); return
-        hp_netloc = urlparse(self.step_discovery.url_input.text().strip()).netloc
+        
+        hp_url = self.step_discovery.url_input.text().strip()
+        if not hp_url.startswith("http"): hp_url = "https://" + hp_url
+        hp_netloc = urlparse(hp_url).netloc
+
         def path_matches_prefix(p, prefix):
             pre = prefix.rstrip("/"); return p == pre or p.startswith(pre + "/") if pre else True
+        
         self.test_map = {}; used_arts = set()
         for p in target_prefixes:
             branch_candidates = []
             for art in self.discovered_links:
                 if art in used_arts: continue
                 if is_link_valid(art, rules, hp_netloc):
-                    if path_matches_prefix(urlparse(art).path, p): branch_candidates.append(art)
+                    l_parsed = urlparse(art)
+                    # Standard Identity logic
+                    identity = f"//{l_parsed.netloc}{l_parsed.path or '/'}" if l_parsed.netloc != hp_netloc else (l_parsed.path or "/")
+                    if path_matches_prefix(identity, p): branch_candidates.append(art)
             if branch_candidates:
                 indices = [0, len(branch_candidates)//2, len(branch_candidates)-1]; unique_indices = sorted(list(set([max(0, min(i, len(branch_candidates)-1)) for i in indices])))
                 samples = []

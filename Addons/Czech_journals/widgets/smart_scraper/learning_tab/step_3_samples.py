@@ -60,68 +60,48 @@ class StepSamples(QWidget):
             self.parent.on_block_path_from_samples(triggered_path)
 
     def populate_tree(self, articles, allowed_prefixes):
-        """Builds a hierarchical tree of articles based on the path structure."""
         self.sample_tree.clear()
-        if not articles: return
         
-        root_data = {"_articles": [], "_children": {}}
+        # Use a more robust prefix matching (most specific first)
+        sorted_prefixes = sorted(allowed_prefixes, key=len, reverse=True)
         
-        for art in articles:
-            full_path = urlparse(art).path
-            
-            # Find the best allowed prefix (folder marked 🟢)
-            best_prefix = ""
-            for pref in allowed_prefixes:
-                # Prefix check must be careful with trailing slashes
-                # e.g. /a/ should match /a/123/slug
-                p_check = pref if pref.endswith("/") else pref + "/"
-                if full_path.startswith(p_check) and len(pref) > len(best_prefix):
-                    best_prefix = pref
-            
-            if best_prefix:
-                # FLATTENING LOGIC: Treat everything after 🟢 folder as a single slug
-                folder_path_str = best_prefix.strip("/")
-                folder_parts = folder_path_str.split("/") if folder_path_str else []
-                
-                # Slug is the REMAINDER of the path
-                slug = full_path[len(best_prefix):].strip("/")
-                if not slug: slug = "index"
-                
-                curr = root_data
-                for p in folder_parts:
-                    if p not in curr["_children"]:
-                        curr["_children"][p] = {"_articles": [], "_children": {}}
-                    curr = curr["_children"][p]
-                
-                curr["_articles"].append((art, slug))
-            else:
-                # Fallback: Traditional nested structure
-                path = full_path.strip("/")
-                parts = path.split("/") if path else []
-                curr = root_data
-                for i, p in enumerate(parts):
-                    if i == len(parts) - 1:
-                        curr["_articles"].append((art, p or "index"))
-                    else:
-                        if p not in curr["_children"]:
-                            curr["_children"][p] = {"_articles": [], "_children": {}}
-                        curr = curr["_children"][p]
-            
-        # Prune empty branches first
-        def prune(node):
-            child_keys = list(node["_children"].keys())
-            for k in child_keys:
-                prune(node["_children"][k])
-                if not node["_children"][k]["_articles"] and not node["_children"][k]["_children"]:
-                    del node["_children"][k]
-        
-        prune(root_data)
-        if not root_data["_articles"] and not root_data["_children"]: return
+        hp_url = self.parent.step_discovery.url_input.text().strip()
+        if not hp_url.startswith("http"): hp_url = "https://" + hp_url
+        hp_netloc = urlparse(hp_url).netloc
 
-        # Compress only folders that have one child AND no articles
-        compressed_root = self._compress_dict(root_data)
-        self._add_items(self.sample_tree.invisibleRootItem(), compressed_root, "/")
-        self.sample_tree.expandToDepth(0)
+        groups = {}
+        for a in articles:
+            l_parsed = urlparse(a)
+            # Use same identity logic as Discovery (//domain/path or /path)
+            identity = f"//{l_parsed.netloc}{l_parsed.path or '/'}" if l_parsed.netloc != hp_netloc else (l_parsed.path or "/")
+            
+            match = "/"
+            for p in sorted_prefixes:
+                if identity == p or identity.startswith(p.rstrip("/") + "/"):
+                    match = p
+                    break
+            if match not in groups: groups[match] = []
+            groups[match].append(a)
+
+        from AnyQt.QtGui import QColor
+        for folder, urls in groups.items():
+            folder_item = QTreeWidgetItem(self.sample_tree)
+            folder_item.setText(0, f"📁 {folder}")
+            folder_item.setForeground(0, Qt.gray)
+            folder_item.setData(0, Qt.UserRole, folder)
+            
+            for url in urls:
+                parsed = urlparse(url)
+                path_clean = parsed.path.rstrip('/')
+                slug = path_clean.split('/')[-1] if path_clean else "index"
+                
+                art_item = QTreeWidgetItem(folder_item)
+                art_item.setText(0, f"📄 {slug}")
+                art_item.setForeground(0, QColor("#EF6C00")) # Dark Orange
+                art_item.setData(0, Qt.UserRole, url)
+                art_item.setToolTip(0, url)
+        
+        self.sample_tree.expandAll()
 
     def _compress_dict(self, data):
         new_children = {}
