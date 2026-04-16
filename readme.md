@@ -19,34 +19,24 @@ This add-on allows you to fetch news and articles from various Czech sources (in
 
 ## 🤖 Standalone Automation
 
-You can populate your database with new articles automatically using the `run_automation.py` script. This is ideal for background scraping or daily updates.
+You can populate your database with new articles automatically using the scripts in the `Scheduled_scripts/` folder. This is ideal for background scraping or daily updates without opening the Orange3 GUI.
+
+### Quick Start (Windows)
+- **News Scraper:** Double-click `Scheduled_scripts/news_scraper_bg.bat` (scrapes 10 new articles per source).
+- **Smart Scraper:** Double-click `Scheduled_scripts/smart_scraper_bg.bat` (scrapes 10 articles for all learned domains).
 
 ### Manual Run
-Ensure your environment is activated and run:
+Ensure your environment is activated and run from the project root:
 ```powershell
-# Basic run (10 articles per source)
-python run_automation.py
+# Standard News Scraper
+python Scheduled_scripts/run_news_automation.py --new-only --limit 10
 
-# Scrape only new articles not already in the database
-python run_automation.py --new-only
-
-# Specific sources and custom limit
-python run_automation.py --sources "iDNES.cz" "Novinky.cz" --limit 50
+# Smart (Self-Learning) Scraper
+python Scheduled_scripts/run_smart_automation.py --limit 10
 ```
 
 ### Scheduled Task
-To run the scraper automatically every night (e.g., at 2:00 AM):
-
-**Windows (Task Scheduler):**
-```powershell
-powershell.exe -ExecutionPolicy Bypass -Command "& { cd 'C:\Path\To\Project'; .\venv\Scripts\activate; python run_automation.py --new-only }"
-```
-
-**macOS / Linux (Cron):**
-```bash
-00 02 * * * /path/to/project/venv/bin/python /path/to/project/run_automation.py --new-only
-```
-*See `automation_guide.md` for a detailed step-by-step setup guide.*
+To run the scraper automatically every night, see the detailed step-by-step setup guide in **`Scheduled_scripts/how_to_setup.md`**.
 
 
 ## 📋 Prerequisites

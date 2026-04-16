@@ -63,7 +63,6 @@ class SmartOrchestrator:
             self.knowledge[domain] = self.get_site_data(url)
             
         if override_path:
-            # Task 1: Nesting overrides
             if "overrides" not in self.knowledge[domain]:
                 self.knowledge[domain]["overrides"] = {}
             self.knowledge[domain]["overrides"][override_path] = data_update
@@ -81,10 +80,6 @@ async def _run_smart_round_robin(
     max_articles: int,
     match_urls_from_db: bool = True
 ):
-    """
-    Orchestrator for Smart Scraper using a round-robin approach across domains.
-    Implements Priority: Primary (Allowed) > Secondary (Discovered but unselected).
-    """
     results_by_source = {d: [] for d in domains}
     statuses = {d: "gray" for d in domains}
     all_results = []
@@ -121,16 +116,17 @@ async def _run_smart_round_robin(
             page = await context.new_page()
             
             try:
-                raw_links = await discover_article_links(page, f"https://{domain}", orch)
+                # pass bus for discovery logging
+                bus = EventBus()
+                bus.subscribe(ScraperEvents.LOG, lambda msg: emit(ScraperEvents.LOG, f"[{domain}] {msg}"))
+                
+                raw_links = await discover_article_links(page, f"https://{domain}", orch, event_bus=bus)
                 if not raw_links:
                     update_status(domain, "red")
                     continue
                 
-                emit(ScraperEvents.LOG, f"[{domain}] Found {len(raw_links)} raw links.")
-                
                 hp_netloc = urlparse(f"https://{domain}").netloc
                 
-                # Separate by priority
                 pri_links = []
                 sec_links = []
                 for link in raw_links:
@@ -138,37 +134,38 @@ async def _run_smart_round_robin(
                     if prio == 'primary': pri_links.append(link)
                     elif prio == 'secondary': sec_links.append(link)
                 
-                # Preference: Sort primary links by path depth (fewer slashes = closer to root)
                 pri_links.sort(key=lambda x: urlparse(x).path.count('/'))
-                
                 total_targets = len(pri_links) + len(sec_links)
                 emit(ScraperEvents.LOG, f"[{domain}] Found {total_targets} target links.")
 
-                if match_urls_from_db:
-                    # Check primary
-                    found_p, missing_p = database.classify_urls(pri_links)
-                    db_take = found_p[:max_articles]
-                    results_by_source[domain].extend(db_take)
-                    all_results.extend(db_take)
-                    
-                    if len(results_by_source[domain]) < max_articles:
-                        # Check secondary if needed
-                        found_s, missing_s = database.classify_urls(sec_links)
-                        db_s_take = found_s[:max_articles - len(results_by_source[domain])]
-                        results_by_source[domain].extend(db_s_take)
-                        all_results.extend(db_s_take)
-                        
-                        primary_queues[domain] = missing_p
-                        secondary_queues[domain] = missing_s
-                    else:
-                        primary_queues[domain] = []
-                        secondary_queues[domain] = []
-                        
-                    if db_take or db_s_take:
-                        emit(ScraperEvents.DATA_READY, list(all_results))
+                remaining_quota = max_articles - len(results_by_source[domain])
+
+                if not match_urls_from_db:
+                    primary_queues[domain] = database.filter_new_urls(pri_links)
+                    secondary_queues[domain] = database.filter_new_urls(sec_links)
+                    emit(ScraperEvents.LOG, f"[{domain}] DB Filter (Only New): {len(primary_queues[domain])} primary, {len(secondary_queues[domain])} secondary are NEW.")
                 else:
-                    primary_queues[domain] = pri_links
-                    secondary_queues[domain] = sec_links
+                    found_p, missing_p = database.classify_urls(pri_links)
+                    db_take_p = found_p[:remaining_quota]
+                    
+                    if db_take_p:
+                        results_by_source[domain].extend(db_take_p)
+                        all_results.extend(db_take_p)
+                        emit(ScraperEvents.DATA_READY, db_take_p)
+                        
+                    primary_queues[domain] = missing_p
+                    remaining_quota -= len(db_take_p)
+                    
+                    found_s, missing_s = database.classify_urls(sec_links)
+                    db_take_s = found_s[:remaining_quota]
+                    
+                    if db_take_s:
+                        results_by_source[domain].extend(db_take_s)
+                        all_results.extend(db_take_s)
+                        emit(ScraperEvents.DATA_READY, db_take_s)
+                        
+                    secondary_queues[domain] = missing_s
+                    emit(ScraperEvents.LOG, f"[{domain}] DB Match: Took {len(db_take_p) + len(db_take_s)} from DB. Queued {len(missing_p)} primary, {len(missing_s)} secondary.")
 
                 total_items_to_process += len(primary_queues[domain]) + len(secondary_queues[domain])
                 
@@ -187,7 +184,6 @@ async def _run_smart_round_robin(
         if total_items_to_process > 0:
             emit(ScraperEvents.LOG, f"=== PHASE 2: SCRAPING {total_items_to_process} LINKS ===")
             
-            # Helper to process a queue
             async def process_queue(queues_dict, label):
                 active_domains = [d for d in domains if queues_dict.get(d)]
                 if not active_domains: return
@@ -202,6 +198,7 @@ async def _run_smart_round_robin(
                         continue
                     
                     url = queues_dict[domain].pop(0)
+                    emit(ScraperEvents.LOG, f"[{domain}] Processing: {url}")
                     site_data = orch.get_site_data(url)
                     
                     context = await browser.new_context()
@@ -216,24 +213,24 @@ async def _run_smart_round_robin(
                         for op in sorted_paths:
                             if path.startswith(op):
                                 effective_rules.update(overrides[op])
+                                emit(ScraperEvents.LOG, f"[{domain}] Using path-specific overrides for {op}")
                                 break
                         
+                        emit(ScraperEvents.LOG, f"[{domain}] Loading article page...")
                         await page.goto(url, wait_until="domcontentloaded", timeout=30000)
                         
-                        # Handle Consent / Popups during live scrape
                         fp = site_data.get("consent_fingerprint")
                         if fp:
+                            emit(ScraperEvents.LOG, f"[{domain}] Applying learned consent...")
                             await apply_robust_consent(page, fp)
-                            await asyncio.sleep(1) # Brief pause for animations
-                        
-                        # Extra check to ensure article actually loaded
+                            await asyncio.sleep(1)
+                            
                         if not (await is_article_loaded(page)):
+                            emit(ScraperEvents.LOG, f"[{domain}] Article not loaded, attempting consent bypass...")
                             await solve_consent_with_verification(page, url)
                         
-                        # Extraction
+                        emit(ScraperEvents.LOG, f"[{domain}] Extracting metadata...")
                         title = await smart_get_text(page, effective_rules.get("title_selector"), event_bus=event_bus)
-                        
-                        # FALLBACK: If title is N/A, try to find ANY H1 on the page
                         if not title or title == "N/A":
                             title = await smart_get_text(page, "h1", event_bus=event_bus)
                             if title and title != "N/A":
@@ -241,6 +238,8 @@ async def _run_smart_round_robin(
                         
                         author = await smart_get_text(page, effective_rules.get("author_selector"), event_bus=event_bus)
                         date_str = await smart_get_text(page, effective_rules.get("date_selector"), event_bus=event_bus)
+                        
+                        emit(ScraperEvents.LOG, f"[{domain}] Extracting body text...")
                         body = trafilatura.extract(await page.content())
                         
                         raw_data = {
@@ -248,7 +247,6 @@ async def _run_smart_round_robin(
                             "full_content": body, "url": url, "source": domain
                         }
                         
-                        # High-signal Validation Checks
                         fail_reason = None
                         if not body: fail_reason = "Body extraction failed (Trafilatura returned empty)"
                         elif len(body) < 200: fail_reason = f"Body too short ({len(body)} chars)"
@@ -257,7 +255,6 @@ async def _run_smart_round_robin(
                         
                         if not fail_reason:
                             final_data = finalize_metadata(raw_data, effective_rules)
-                            # Ensure consistency
                             final_data['date_published'] = final_data.get('date')
                             final_data['date'] = final_data.get('date_published')
                             
@@ -275,19 +272,13 @@ async def _run_smart_round_robin(
                     finally:
                         await page.close()
                         await context.close()
-                    
                     await asyncio.sleep(random.uniform(0.5, 1.5))
 
-            # 1. Process Primary
             await process_queue(primary_queues, "Primary")
-            
-            # 2. Process Secondary (if still need more for any domain)
             if not stop_check():
                 needed_more = [d for d in domains if len(results_by_source[d]) < max_articles and secondary_queues.get(d)]
-                if needed_more:
-                    await process_queue(secondary_queues, "Secondary")
+                if needed_more: await process_queue(secondary_queues, "Secondary")
 
-        # Final Statuses
         for domain in domains:
             if statuses[domain] in ["red", "green", "yellow"]: continue
             count = len(results_by_source[domain])
@@ -297,7 +288,6 @@ async def _run_smart_round_robin(
 
         emit(ScraperEvents.PROGRESS, 100.0)
         emit(ScraperEvents.FINISHED, statuses)
-
     except Exception as e:
         emit(ScraperEvents.LOG, f"Orchestrator Critical Error: {e}")
     finally:
@@ -305,9 +295,21 @@ async def _run_smart_round_robin(
         if p: await p.stop()
         return all_results, statuses
 
+def run_smart_scraper(domains, stop_check_callback, max_articles=10, match_urls_from_db=True, event_bus: EventBus = None):
+    """
+    Synchronous entry point for the smart scraper orchestrator.
+    """
+    orch = SmartOrchestrator()
+    return asyncio.run(_run_smart_round_robin(
+        domains=domains,
+        orch=orch,
+        event_bus=event_bus,
+        stop_check=stop_check_callback,
+        max_articles=max_articles,
+        match_urls_from_db=match_urls_from_db
+    ))
 
 async def is_article_loaded(page: Page) -> bool:
-    blocked = ["Něco nám brání v načtení", "Something is preventing the page from loading", "připojení přes VPN či proxy"]
     html = await page.content()
     article_selectors = ["article", "main", ".article-body", "[data-dot='ogm-article-content']"]
     for sel in article_selectors:
@@ -361,17 +363,25 @@ async def discover_metadata_candidates(page: Page) -> Dict[str, List[Dict[str, s
         text = (await h1s.nth(i).inner_text()).strip()
         if len(text) > 5:
             candidates["title"].append({"text": text, "selector": f"h1 >> index:{i}"})
-    author_selectors = [".author", "[itemprop='author']", ".writer", ".signature", "a[href*='/autor/']", "[class*='authors']", "[class*='author-wrapper']"]
+    author_selectors = [".author", "[itemprop='author']", ".writer", ".signature", "a[href*='/autor/']", "[class*='authors']", "[class*='author-wrapper']", "a[rel='author']"]
     seen_authors = set()
     for sel in author_selectors:
-        locs = page.locator(sel)
-        for i in range(await locs.count()):
-            text = (await locs.nth(i).inner_text()).strip()
-            # Remove line breaks and extra spaces that might occur in wrappers
-            text = " ".join(text.split())
-            if 2 < len(text) < 150 and text not in seen_authors:
-                candidates["author"].append({"text": text, "selector": f"{sel} >> index:{i}"})
-                seen_authors.add(text)
+        locs = page.locator(sel); count = await locs.count()
+        if count == 0: continue
+        all_texts = []
+        for i in range(count):
+            text = (await locs.nth(i).inner_text()).strip(); text = " ".join(text.split())
+            if 2 < len(text) < 150:
+                all_texts.append(text)
+                if text not in seen_authors:
+                    snippet = await locs.nth(i).evaluate("el => el.outerHTML")
+                    candidates["author"].append({"text": text, "selector": f"{sel} >> index:{i}", "snippet": snippet})
+                    seen_authors.add(text)
+        if count > 1 and len(all_texts) > 1:
+            joined_text = ", ".join(all_texts)
+            if joined_text not in seen_authors:
+                candidates["author"].append({"text": joined_text, "selector": f"{sel} >> join: , ", "snippet": f"Multiple matches found for '{sel}'"})
+                seen_authors.add(joined_text)
     date_patterns = [".date", ".time", "time", "[itemprop*='date']", ".published", ".updated"]
     seen_dates = set()
     for sel in date_patterns:
@@ -381,126 +391,109 @@ async def discover_metadata_candidates(page: Page) -> Dict[str, List[Dict[str, s
             raw_val = await loc.evaluate('''(el) => {
                 const attrs = ["datetime", "content", "title", "data-e-ui-timeago-datetime-value", "data-value", "data-timestamp"];
                 for (const a of attrs) {
-                    let v = el.getAttribute(a);
-                    if (v) return v.trim();
+                    let v = el.getAttribute(a); if (v) return v.trim();
                 }
                 return el.innerText.trim();
             }''')
             if raw_val and raw_val not in seen_dates:
-                display_text = raw_val
-                formatted = validate_and_format_date(raw_val)
+                display_text = raw_val; formatted = validate_and_format_date(raw_val)
                 if formatted: display_text = f"{formatted} (from: {raw_val})"
-                candidates["date"].append({"text": display_text, "selector": f"{sel} >> index:{i}", "is_formatted": bool(formatted)})
+                snippet = await loc.evaluate("el => el.outerHTML")
+                candidates["date"].append({"text": display_text, "selector": f"{sel} >> index:{i}", "is_formatted": bool(formatted), "snippet": snippet})
                 seen_dates.add(raw_val)
     candidates["date"].sort(key=lambda x: x.get("is_formatted", False), reverse=True)
+    for cand in candidates["title"]:
+        idx = int(cand["selector"].split("index:")[1]); cand["snippet"] = await page.locator("h1").nth(idx).evaluate("el => el.outerHTML")
     return candidates
 
 async def smart_get_text(page: Page, selector: str, event_bus: Optional[EventBus] = None) -> str:
     if not selector: return "N/A"
-    
     def log(msg):
         if event_bus: event_bus.publish(ScraperEvents.LOG, msg)
-        
+    if " || " in selector:
+        parts = selector.split(" || "); results = []
+        for p in parts:
+            res = await _smart_get_text_single(page, p.strip(), log)
+            if res and res != "N/A": results.append(res)
+        return ", ".join(results) if results else "N/A"
+    return await _smart_get_text_single(page, selector, log)
+
+async def _smart_get_text_single(page: Page, selector: str, log_func: Callable) -> str:
     try:
         if " >> index:" in selector:
             base_sel, idx = selector.split(" >> index:"); locator = page.locator(base_sel).nth(int(idx))
+        elif " >> join: " in selector:
+            base_sel, separator = selector.split(" >> join: "); locators = page.locator(base_sel); count = await locators.count(); texts = []
+            for i in range(count):
+                val = await locators.nth(i).evaluate('''(el) => {
+                    const attrs = ["datetime", "content", "title", "data-e-ui-timeago-datetime-value", "data-value", "data-timestamp"];
+                    let curr = el;
+                    for (let j = 0; j < 3; j++) {
+                        if (!curr) break;
+                        for (const attr of attrs) { let v = curr.getAttribute(attr); if (v) return v.trim(); }
+                        if (curr.tagName === 'TIME' && curr.dateTime) return curr.dateTime.trim();
+                        curr = curr.parentElement;
+                    }
+                    return null;
+                }''')
+                if val: texts.append(val.strip())
+                else:
+                    t = await locators.nth(i).inner_text()
+                    if t: texts.append(t.strip())
+            return separator.join(texts) if texts else "N/A"
         else:
             locator = page.locator(selector).first
-            
-        # Try to get attribute (datetime, content, etc)
         val = await locator.evaluate('''(el) => {
             const attrs = ["datetime", "content", "title", "data-e-ui-timeago-datetime-value", "data-value", "data-timestamp"];
             let curr = el;
             for (let i = 0; i < 3; i++) {
                 if (!curr) break;
-                for (const attr of attrs) {
-                    let v = curr.getAttribute(attr);
-                    if (v) return v.trim();
-                }
+                for (const attr of attrs) { let v = curr.getAttribute(attr); if (v) return v.trim(); }
                 if (curr.tagName === 'TIME' && curr.dateTime) return curr.dateTime.trim();
                 curr = curr.parentElement;
             }
             return null;
         }''')
-        
-        if val:
-            # log(f"DEBUG: Selector '{selector}' found attribute: {val[:50]}")
-            return val.strip()
-            
+        if val: return val.strip()
         text = await locator.inner_text(timeout=3000)
-        if text:
-            # log(f"DEBUG: Selector '{selector}' found text: {text[:50]}")
-            return text.strip()
-            
-        log(f"DEBUG: Selector '{selector}' returned empty text/attr.")
-        return "N/A"
-    except Exception as e:
-        log(f"DEBUG: Selector '{selector}' FAILED: {str(e)[:100]}")
-        return "N/A"
+        return text.strip() if text else "N/A"
+    except Exception: return "N/A"
 
 def induce_path_pattern(urls: List[str]) -> str:
-    """
-    Uses os-urlpattern library to automatically synthesize a strict Regex 
-    representing the common structure of the provided article URLs.
-    """
-    if len(urls) < 3: return "" # Need some data to induce
+    if len(urls) < 3: return ""
+    slugs = [urlparse(u).path.rstrip('/').split('/')[-1] for u in urls]
     
+    # Tier 1: Numeric ID + Separator (856165-spotrebitelske...)
+    num_matches = [re.match(r'^(\d+)([-_.]).+', s) for s in slugs]
+    if all(num_matches):
+        sep = num_matches[0].group(2)
+        return rf"^\d{{{len(num_matches[0].group(1))}}}{re.escape(sep)}.*"
+    if len([m for m in num_matches if m]) / len(slugs) > 0.7:
+        # Most start with numbers
+        return r"^\d+[-_.].*"
+
+    # Tier 2: Date prefix (2026-04-14...)
+    date_matches = [re.match(r'^(\d{4}[-_]\d{2}[-_]\d{2})([-_.].+)?', s) for s in slugs]
+    if all(date_matches): return r"^\d{4}[-_]\d{2}[-_]\d{2}.*"
+
+    # Tier 3: General Token Synthesis
     try:
-        from urlpattern.pattern_maker import PatternMaker
-        from urlpattern.utils import get_url_meta
-        
+        from urlpattern.pattern_maker import PatternMaker; from urlpattern.utils import get_url_meta
         pm = PatternMaker()
-        for url in urls:
-            url_meta = get_url_meta(url)
-            pm.load(url_meta)
-            
-        # Select the most representative cluster
-        # Usually for articles in one folder, it will be just one major pattern
+        for url in urls: pm.load(get_url_meta(url))
         patterns = pm.make_patterns()
-        if not patterns: return ""
-        
-        # We take the most frequent pattern found
-        best_p = max(patterns, key=lambda x: x.count)
-        regex = best_p.regex
-        
-        # os-urlpattern generates full URL regex (with domain etc)
-        # We want to extract just the path portion relative to our rule
-        # For simplicity, we'll try to convert it to a relative path regex 
-        # or just return the full one if appropriate.
-        return regex
-    except Exception:
-        # Fallback to our existing statistical guesser if library fails
-        return guess_regex_from_slugs([urlparse(u).path.split('/')[-1] for u in urls])
+        if patterns: return max(patterns, key=lambda x: x.count).regex
+    except Exception: pass
+    
+    return guess_regex_from_slugs(slugs)
 
 def guess_regex_from_slugs(slugs: List[str]) -> str:
-    """Analyzes a few slugs and returns a likely Regex pattern."""
     if not slugs: return ""
-    
-    # 1. Check for pure numeric IDs
     if all(s.isdigit() for s in slugs):
-        lengths = [len(s) for s in slugs]
-        min_l, max_l = min(lengths), max(lengths)
-        if min_l == max_l: return rf"^\d{{{min_l}}}$"
-        return rf"^\d{{{min_l},{max_l}}}$"
-        
-    # 2. Check for numeric ID + text (e.g. 12345-title)
-    num_prefix_matches = [re.match(r'^(\d+)([-_]).+', s) for s in slugs]
-    if all(num_prefix_matches):
-        lengths = [len(m.group(1)) for m in num_prefix_matches]
-        sep = num_prefix_matches[0].group(2)
-        min_l, max_l = min(lengths), max(lengths)
-        if min_l == max_l: return rf"^\d{{{min_l}}}{re.escape(sep)}.*"
-        return rf"^\d{{{min_l},{max_l}}}{re.escape(sep)}.*"
-        
-    # 3. Check for Date patterns (YYYY-MM-DD)
-    date_matches = [re.match(r'^(\d{4}[-_]\d{2}[-_]\d{2})([-_.].+)?', s) for s in slugs]
-    if all(date_matches):
-        return r"^\d{4}[-_]\d{2}[-_]\d{2}.*"
-        
-    # 4. Fallback: just a string with at least one number and one dash
-    if all("-" in s or "_" in s for s in slugs) and all(any(c.isdigit() for c in s) for s in slugs):
+        lens = [len(s) for s in slugs]; min_l, max_l = min(lens), max(lens)
+        return rf"^\d{{{min_l},{max_l}}}$" if min_l != max_l else rf"^\d{{{min_l}}}$"
+    if all("-" in s or "_" in s for s in slugs) and all(any(c.isdigit() for c in s) for s in slugs): 
         return r".*[-_].*\d.*"
-        
     return ""
 
 def _classify_token(t: str) -> str:
@@ -510,149 +503,83 @@ def _classify_token(t: str) -> str:
     return "OTHER"
 
 def _synthesize_regex(token_groups: List[List[str]], separators: List[str]) -> str:
-    """Creates a regex from groups of tokens at the same position."""
     pattern_parts = ["^"]
     for i, group in enumerate(token_groups):
-        # 1. Check for invariance (static text)
         unique = set(group)
-        if len(unique) == 1:
-            pattern_parts.append(re.escape(list(unique)[0]))
+        if len(unique) == 1: pattern_parts.append(re.escape(list(unique)[0]))
         else:
-            # 2. Check types
             types = {_classify_token(t) for t in group}
             if types == {"DIGIT"}:
-                lens = [len(t) for t in group]
-                min_l, max_l = min(lens), max(lens)
+                lens = [len(t) for t in group]; min_l, max_l = min(lens), max(lens)
                 pattern_parts.append(rf"\d{{{min_l},{max_l}}}" if min_l != max_l else rf"\d{{{min_l}}}")
-            elif types == {"ALPHA"}:
-                pattern_parts.append(r"[a-zA-Z]+")
-            else:
-                pattern_parts.append(r"[a-zA-Z0-9]+")
-        
-        # Add separator if not last
-        if i < len(separators):
-            pattern_parts.append(re.escape(separators[i]))
-            
-    pattern_parts.append(".*$") # Allow for trailing chars
+            elif types == {"ALPHA"}: pattern_parts.append(r"[a-zA-Z]+")
+            else: pattern_parts.append(r"[a-zA-Z0-9]+")
+        if i < len(separators): pattern_parts.append(re.escape(separators[i]))
+    pattern_parts.append(".*$")
     return "".join(pattern_parts)
 
-def detect_slug_patterns(links: List[str]) -> Dict[str, str]:
-    """
-    Template Induction Algorithm:
-    Analyzes URL groups to find statistical structural patterns.
-    """
-    patterns = {}
-    path_clusters = {}
-    
-    # Group links by folder
+def detect_slug_patterns(links: List[str], base_url: str = "") -> Dict[str, str]:
+    patterns = {}; path_clusters = {}
+    base_netloc = urlparse(base_url).netloc if base_url else ""
     for l in links:
-        parsed = urlparse(l)
-        path = parsed.path.strip("/")
+        parsed = urlparse(l); netloc = parsed.netloc; path = parsed.path.strip("/")
         if not path: continue
-        parts = path.split('/')
-        slug = parts[-1]
-        prefix = "/" + "/".join(parts[:-1]) + "/" if len(parts) > 1 else "/"
+        parts = path.split('/'); slug = parts[-1]
+        domain_prefix = f"//{netloc}" if base_netloc and netloc != base_netloc else ""
+        prefix = domain_prefix + "/" + "/".join(parts[:-1]) + "/" if len(parts) > 1 else domain_prefix + "/"
         if prefix not in path_clusters: path_clusters[prefix] = []
         path_clusters[prefix].append(slug)
-
     for prefix, slugs in path_clusters.items():
-        if len(slugs) < 4: continue # Need sample size
-        
-        # Find the most common separator sequence
-        # e.g. 123-title-abc -> ['-', '-']
-        seps_by_slug = [re.findall(r'[-_.]', s) for s in slugs]
-        sep_sigs = [tuple(s) for s in seps_by_slug]
+        if len(slugs) < 4: continue
+        seps_by_slug = [re.findall(r'[-_.]', s) for s in slugs]; sep_sigs = [tuple(s) for s in seps_by_slug]
         from collections import Counter
         most_common_sep_sig, count = Counter(sep_sigs).most_common(1)[0]
-        
-        if count / len(slugs) < 0.6: continue # No structural consistency
-        
-        # Filter slugs that match this structural signature
+        if count / len(slugs) < 0.6: continue
         consistent_slugs = [s for s, sep in zip(slugs, seps_by_slug) if tuple(sep) == most_common_sep_sig]
-        
-        # Tokenize based on common separators
-        # e.g. "123-abc" with sep "-" -> ["123", "abc"]
-        token_matrix = []
-        sep_regex = "[" + re.escape("".join(set(most_common_sep_sig))) + "]" if most_common_sep_sig else None
-        
+        token_matrix = []; sep_regex = "[" + re.escape("".join(set(most_common_sep_sig))) + "]" if most_common_sep_sig else None
         for s in consistent_slugs:
-            tokens = re.split(sep_regex, s) if sep_regex else [s]
-            token_matrix.append(tokens)
-            
-        # Transpose to analyze groups by position
+            tokens = re.split(sep_regex, s) if sep_regex else [s]; token_matrix.append(tokens)
         try:
-            num_tokens = len(token_matrix[0])
-            groups = [[row[i] for row in token_matrix if i < len(row)] for i in range(num_tokens)]
-            
-            # Verify if this is likely an article pattern:
-            # Articles usually have a variable numeric ID or a date somewhere
+            num_tokens = len(token_matrix[0]); groups = [[row[i] for row in token_matrix if i < len(row)] for i in range(num_tokens)]
             has_variable_digit = False
             for g in groups:
-                if len(set(g)) > 1 and all(t.isdigit() for t in g):
-                    has_variable_digit = True; break
-            
+                if len(set(g)) > 1 and all(t.isdigit() for t in g): has_variable_digit = True; break
             if has_variable_digit or len(consistent_slugs) > 10:
                 patterns[prefix] = _synthesize_regex(groups, list(most_common_sep_sig))
         except Exception: continue
-
     return patterns
 
 def get_link_priority(link: str, site_data: Dict[str, Any], hp_netloc: str) -> str:
-    """
-    Returns priority of a link: 'blocked', 'traversal', or 'primary'.
-    Uses Longest-Match-Wins logic to ensure specific blocks override general targets.
-    """
     if not link: return 'blocked'
-    l_parsed = urlparse(link)
-    
+    l_parsed = urlparse(link); link_domain = l_parsed.netloc.lower()
     def get_root(d):
-        parts = d.lower().split('.')
-        if len(parts) >= 2: return ".".join(parts[-2:])
-        return d.lower()
-        
+        parts = d.lower().split('.'); return ".".join(parts[-2:]) if len(parts) >= 2 else d.lower()
     root_domain = get_root(hp_netloc)
-    link_domain = l_parsed.netloc.lower()
-    if not link_domain.endswith(root_domain): return 'blocked'
-    
-    path = l_parsed.path
-    if not path: path = "/"
-    
-    def path_matches_prefix(p, prefix):
-        pre = prefix.rstrip("/")
-        if not pre: return True
-        return p == pre or p.startswith(pre + "/")
-
-    targets = site_data.get("allowed_path_prefixes", [])
-    traversal = site_data.get("traversal_path_prefixes", [])
-    blocked = site_data.get("blocked_path_prefixes", [])
-    
-    if not targets and not blocked and not traversal:
-        return 'primary'
-        
+    target_root = get_root(link_domain)
+    if root_domain != target_root: return 'blocked'
+    path = l_parsed.path or "/"
+    full_identity = f"//{l_parsed.netloc}{path}" if l_parsed.netloc != hp_netloc else path
+    def matches_prefix(p, prefix):
+        pre = prefix.rstrip("/"); return p == pre or p.startswith(pre + "/") if pre else True
+    targets = site_data.get("allowed_path_prefixes", []); traversal = site_data.get("traversal_path_prefixes", []); blocked = site_data.get("blocked_path_prefixes", [])
+    if not targets and not blocked and not traversal: return 'primary'
     all_rules = []
     for t in targets: all_rules.append((t, 'primary'))
     for t in traversal: all_rules.append((t, 'traversal'))
     for b in blocked: all_rules.append((b, 'blocked'))
-    
-    matches = [r for r in all_rules if path_matches_prefix(path, r[0])]
+    matches = [r for r in all_rules if matches_prefix(full_identity, r[0])]
     if not matches: return 'blocked'
-    
     best_rule, best_prio = max(matches, key=lambda x: len(x[0]))
     if best_prio == 'blocked': return 'blocked'
-    
     if best_prio == 'primary':
         patterns = site_data.get("path_patterns", {})
         if best_rule in patterns:
-            rule_clean = best_rule.rstrip("/")
-            slug = path[len(rule_clean):].strip("/")
-            if not re.match(patterns[best_rule], slug):
-                return 'traversal'
+            rule_clean = best_rule.rstrip("/"); slug = [s for s in full_identity[len(rule_clean):].split('/') if s]
+            if not slug or not re.match(patterns[best_rule], slug[-1]): return 'traversal'
         return 'primary'
-        
     return 'traversal'
 
 def is_link_valid(link: str, site_data: Dict[str, Any], hp_netloc: str) -> bool:
-    """Legacy compatibility."""
     return get_link_priority(link, site_data, hp_netloc) == 'primary'
 
 def group_links_by_style(links: List[str]) -> Dict[str, List[str]]:
@@ -683,35 +610,51 @@ def validate_and_format_date(text: str) -> Optional[str]:
 def finalize_metadata(data: Dict[str, Any], site_data: Dict[str, Any]) -> Dict[str, Any]:
     for field in ["title", "author", "date"]:
         val = data.get(field, ""); split_char = site_data.get(f"{field}_split_char"); split_idx = site_data.get(f"{field}_split_index", 0)
-        if split_char: val = process_metadata_text(val, split_char, split_idx)
+        if split_char and val:
+            parts = val.split(split_char)
+            val = parts[split_idx].strip() if 0 <= split_idx < len(parts) else val
         if field == "date" and val:
             formatted = validate_and_format_date(val); val = formatted if formatted else val
         data[field] = val
-    if not data.get("author") or data["author"] == "N/A": data["author"] = site_data.get("friendly_name") or site_data.get("domain", "Unknown Source")
-    if not data.get("date") or data["date"] == "N/A": data["date"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if not data.get("author") or data["author"] == "N/A": 
+        data["author"] = site_data.get("friendly_name") or site_data.get("domain", "Unknown Source"); data["author_fallback"] = True
+    if not data.get("date") or data["date"] == "N/A": 
+        data["date"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S"); data["date_fallback"] = True
     return data
 
 def find_selector_in_html(html: str, search_text: str) -> List[Dict[str, str]]:
-    soup = BeautifulSoup(html, "html.parser"); candidates = []; seen = set(); search_text = search_text.strip()
+    soup = BeautifulSoup(html, "html.parser"); candidates = []; search_text = search_text.strip()
     if not search_text: return []
     matches = soup.find_all(string=re.compile(re.escape(search_text), re.I))
+    selector_groups = {}
     for m in matches:
         target = m.parent
         if not target: continue
-        sel = None
         if target.get("id"): sel = "#" + target.get("id")
         elif target.get("class"): sel = target.name + "." + ".".join(target.get("class"))
         else: sel = target.name
-        if sel and sel not in seen: candidates.append({"text": target.get_text(strip=True), "selector": sel}); seen.add(sel)
+        if sel not in selector_groups: selector_groups[sel] = []
+        selector_groups[sel].append(target)
     attr_selectors = []
     if search_text.startswith(".") or search_text.startswith("#"): attr_selectors.append(search_text)
-    else:
-        if re.match(r'^[a-zA-Z0-9_-]+$', search_text): attr_selectors.extend([f".{search_text}", f"#{search_text}"])
+    elif re.match(r'^[a-zA-Z0-9_-]+$', search_text): attr_selectors.extend([f".{search_text}", f"#{search_text}"])
     for attr_sel in attr_selectors:
         try:
-            for el in soup.select(attr_sel):
-                if attr_sel not in seen: candidates.append({"text": el.get_text(strip=True), "selector": attr_sel}); seen.add(attr_sel)
+            els = soup.select(attr_sel)
+            if els:
+                if attr_sel not in selector_groups: selector_groups[attr_sel] = []
+                for e in els:
+                    if e not in selector_groups[attr_sel]: selector_groups[attr_sel].append(e)
         except: continue
+    for sel, elements in selector_groups.items():
+        for i, el in enumerate(elements):
+            text = el.get_text(strip=True)
+            if not text: continue
+            candidates.append({"text": text, "selector": f"{sel} >> index:{i}", "snippet": str(el)[:500]})
+        if len(elements) > 1:
+            joined_text = ", ".join([el.get_text(strip=True) for el in elements if el.get_text(strip=True)])
+            if joined_text:
+                candidates.append({"text": joined_text, "selector": f"{sel} >> join: , ", "snippet": f"Combined {len(elements)} matches for '{sel}'", "is_manual": True})
     return candidates
 
 async def find_selector_by_text(page: Page, search_text: str) -> Optional[str]:
@@ -723,14 +666,24 @@ async def find_selector_by_text(page: Page, search_text: str) -> Optional[str]:
         return t.tagName.toLowerCase();
     }''', search_text)
 
-async def discover_article_links(page: Page, homepage_url: str, orch: SmartOrchestrator) -> List[str]:
-    hp_netloc = urlparse(homepage_url).netloc
-    await page.goto(homepage_url, wait_until="domcontentloaded")
+async def discover_article_links(page: Page, homepage_url: str, orch: SmartOrchestrator, event_bus: Optional[EventBus] = None) -> List[str]:
+    def log(msg):
+        if event_bus: event_bus.publish(ScraperEvents.LOG, msg)
+    hp_netloc = urlparse(homepage_url).netloc; log(f"Loading page to extract links: {homepage_url}")
+    try:
+        await page.goto(homepage_url, wait_until="domcontentloaded", timeout=45000)
+    except Exception as e:
+        log(f"Error loading homepage: {e}")
+        return []
+        
     links = await page.evaluate("() => Array.from(document.querySelectorAll('a')).map(a => a.href)")
+    log(f"Initial scan: Found {len(links)} raw anchor tags.")
+    
     valid_links = []; seen = set()
     for link in links:
         if not link or link in seen: continue
-        # Pass empty dict to skip Whitelist/Blacklist filtering during discovery
-        if is_link_valid(link, {}, hp_netloc): 
+        if is_link_valid(link, orch.get_site_data(homepage_url), hp_netloc): 
             valid_links.append(link); seen.add(link)
+            
+    log(f"Filtering complete: {len(valid_links)} valid articles identified for this domain.")
     return valid_links

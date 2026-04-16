@@ -8,7 +8,7 @@ import traceback
 import json
 import pandas as pd
 from AnyQt.QtCore import pyqtSignal, Qt, QObject, QThread
-from AnyQt.QtWidgets import QMessageBox
+from AnyQt.QtWidgets import QMessageBox, QSplitter, QVBoxLayout, QWidget, QPushButton, QHBoxLayout, QLabel
 from Orange.widgets import gui
 from Orange.widgets.widget import OWWidget, Output
 from Orange.widgets.settings import Setting
@@ -35,196 +35,12 @@ from Addons.Czech_journals.widgets.smart_scraper.orchestrator import (
     _run_smart_round_robin
 )
 from Addons.Czech_journals import funcs
+import trafilatura
 
 if sys.platform == 'win32':
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
 warnings.filterwarnings("ignore", category=ResourceWarning)
-
-class BaseWorker(QObject):
-    sig_log = pyqtSignal(str)
-    sig_finished = pyqtSignal(object)
-    
-    def __init__(self):
-        super().__init__()
-        self.orch = SmartOrchestrator()
-        self._loop = None
-        self._is_stopped = False
-        
-    def stop(self):
-        self._is_stopped = True
-        
-    def run_async(self, coro):
-        self._loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(self._loop)
-        try:
-            return self._loop.run_until_complete(coro)
-        finally:
-            pending = asyncio.all_tasks(loop=self._loop)
-            for t in pending: t.cancel()
-            if pending:
-                self._loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
-            self._loop.close()
-            self._loop = None
-
-class DiscoveryWorker(BaseWorker):
-    def __init__(self, url):
-        super().__init__()
-        self.url = url
-    def run(self):
-        self.run_async(self._discover())
-    async def _discover(self):
-        from playwright.async_api import async_playwright
-        from playwright_stealth import Stealth
-        p = None
-        browser = None
-        try:
-            self.sig_log.emit(f"Loading main page: {self.url}")
-            p = await async_playwright().start()
-            browser = await p.chromium.launch(headless=True)
-            context = await browser.new_context()
-            stealth = Stealth()
-            await stealth.apply_stealth_async(context)
-            page = await context.new_page()
-            links = await discover_article_links(page, self.url, self.orch)
-            self.sig_log.emit(f"Main page loaded. Found {len(links)} unfiltered URLs.")
-            grouped = group_links_by_style(links)
-            self.sig_finished.emit(grouped)
-        except Exception as e:
-            self.sig_log.emit(f"Discovery Error: {e}")
-            self.sig_finished.emit({})
-        finally:
-            if browser: await browser.close()
-            if p: await p.stop()
-
-class TrainingWorker(BaseWorker):
-    def __init__(self, url):
-        super().__init__()
-        self.url = url
-    def run(self):
-        self.run_async(self._train())
-    async def _train(self):
-        from playwright.async_api import async_playwright
-        from playwright_stealth import Stealth
-        p = None
-        browser = None
-        try:
-            self.sig_log.emit(f"Loading article for training: {self.url}")
-            p = await async_playwright().start()
-            browser = await p.chromium.launch(headless=True)
-            context = await browser.new_context()
-            stealth = Stealth()
-            await stealth.apply_stealth_async(context)
-            page = await context.new_page()
-            await page.goto(self.url, wait_until="domcontentloaded")
-            if self._is_stopped: return
-            
-            site_data = self.orch.get_site_data(self.url)
-            fp = site_data.get("consent_fingerprint")
-            if fp:
-                await apply_robust_consent(page, fp)
-                await asyncio.sleep(2)
-            
-            if not (await is_article_loaded(page)):
-                new_fp = await solve_consent_with_verification(page, self.url)
-                if new_fp:
-                    self.orch.update_site_data(self.url, {"consent_fingerprint": new_fp})
-            
-            if self._is_stopped: return
-            candidates = await discover_metadata_candidates(page)
-            html = await page.content()
-            self.sig_log.emit(f"Article loaded. Metadata candidates identified.")
-            self.sig_finished.emit({"candidates": candidates, "html": html})
-        except Exception as e:
-            self.sig_log.emit(f"Training Error: {e}")
-            self.sig_finished.emit({})
-        finally:
-            if browser: await browser.close()
-            if p: await p.stop()
-
-class ScrapeWorker(BaseWorker):
-    sig_progress = pyqtSignal(float)
-    sig_status = pyqtSignal(str, str)
-    sig_partial_data = pyqtSignal(object)
-
-    def __init__(self, domains, limit, match_urls_from_db=True, rules_override=None):
-        super().__init__()
-        self.domains = domains
-        self.limit = limit
-        self.match_urls_from_db = match_urls_from_db
-        self.rules_override = rules_override
-        self.event_bus = EventBus()
-        
-        self.event_bus.subscribe(ScraperEvents.LOG, self.sig_log.emit)
-        self.event_bus.subscribe(ScraperEvents.PROGRESS, self.sig_progress.emit)
-        self.event_bus.subscribe(ScraperEvents.STATUS_CHANGE, self.sig_status.emit)
-        self.event_bus.subscribe(ScraperEvents.DATA_READY, self.sig_partial_data.emit)
-        self.event_bus.subscribe(ScraperEvents.FINISHED, self.sig_finished.emit)
-
-    def run(self):
-        if self.rules_override:
-            self.run_async(self._test_scrape())
-        else:
-            self.run_async(_run_smart_round_robin(
-                self.domains, self.orch, self.event_bus, 
-                lambda: self._is_stopped, self.limit, self.match_urls_from_db
-            ))
-
-    async def _test_scrape(self):
-        from playwright.async_api import async_playwright
-        from playwright_stealth import Stealth
-        results = []
-        p = None
-        browser = None
-        try:
-            p = await async_playwright().start()
-            browser = await p.chromium.launch(headless=True)
-            context = await browser.new_context()
-            await Stealth().apply_stealth_async(context)
-            page = await context.new_page()
-            
-            links = self.domains
-            for i, link in enumerate(links):
-                if self._is_stopped: break
-                try:
-                    self.sig_log.emit(f"Testing: {link}")
-                    await page.goto(link, wait_until="domcontentloaded", timeout=30000)
-                    
-                    title = await smart_get_text(page, self.rules_override.get("title_selector"), event_bus=self.event_bus)
-                    author = await smart_get_text(page, self.rules_override.get("author_selector"), event_bus=self.event_bus)
-                    date_str = await smart_get_text(page, self.rules_override.get("date_selector"), event_bus=self.event_bus)
-                    body = trafilatura.extract(await page.content())
-                    
-                    raw_data = {
-                        "title": title, "author": author, "date": date_str,
-                        "full_content": body, "url": link
-                    }
-                    
-                    fail_reason = None
-                    if not body: fail_reason = "Body extraction failed (Trafilatura returned empty)"
-                    elif len(body) < 200: fail_reason = f"Body too short ({len(body)} chars)"
-                    elif not title or title == "N/A": fail_reason = f"Title missing (N/A) using selector: {self.rules_override.get('title_selector')}"
-                    elif len(title) <= 20: fail_reason = f"Title too short ({len(title)} chars): {title[:30]}..."
-                    
-                    if not fail_reason:
-                        results.append(finalize_metadata(raw_data, self.rules_override))
-                        self.sig_log.emit(f"SUCCESS: {title[:40]}...")
-                    else:
-                        self.sig_log.emit(f"DISCARD: {fail_reason} | {link}")
-                        results.append(raw_data)
-                        
-                except Exception as ex: 
-                    self.sig_log.emit(f"Test Error on {link}: {ex}")
-                self.sig_progress.emit((i+1)/len(links)*100)
-            
-            if not self._is_stopped:
-                self.sig_finished.emit(results)
-        except Exception as e:
-            self.sig_log.emit(f"Test Critical Error: {e}")
-            self.sig_finished.emit(results)
-        finally:
-            if browser: await browser.close()
-            if p: await p.stop()
 
 class OWSmartScraper(OWWidget):
     name = "Smart News Scraper"
@@ -242,6 +58,7 @@ class OWSmartScraper(OWWidget):
     selected_source_index = Setting(0)
     show_debug = Setting(True)
     match_urls_from_db = Setting(True)
+    log_sidebar_visible = Setting(True)
     
     # --- THREAD SIGNALS ---
     sig_log = pyqtSignal(str)
@@ -265,7 +82,30 @@ class OWSmartScraper(OWWidget):
         self.sig_partial_data.connect(self.process_output)
         self.sig_status.connect(self.on_status_updated)
         
-        self.tabs_widget = gui.tabWidget(self.controlArea)
+        # --- UI INITIALIZATION ---
+        # Note: self.controlArea already has a QVBoxLayout
+        self.controlArea.layout().setContentsMargins(5, 5, 5, 5)
+        
+        self.splitter = QSplitter(Qt.Horizontal)
+        self.controlArea.layout().addWidget(self.splitter)
+        
+        # LEFT SIDE: The Tab Widget (Main Work Area)
+        self.tabs_container = QWidget()
+        tabs_vbox = QVBoxLayout(self.tabs_container)
+        tabs_vbox.setContentsMargins(0, 0, 0, 0)
+        
+        # Utility bar for tabs area
+        tab_header = QHBoxLayout()
+        tab_header.addStretch()
+        self.btn_show_logs = QPushButton("Show Logs >")
+        self.btn_show_logs.setFixedSize(80, 22)
+        self.btn_show_logs.setStyleSheet("background: #f5f5f5; border: 1px solid #ddd; font-size: 8pt; color: #666; border-radius: 3px;")
+        self.btn_show_logs.clicked.connect(self.toggle_logs)
+        tab_header.addWidget(self.btn_show_logs)
+        tabs_vbox.addLayout(tab_header)
+        
+        self.tabs_widget = gui.tabWidget(self.tabs_container)
+        tabs_vbox.addWidget(self.tabs_widget)
         
         # Tab 1: Scraper
         t1 = gui.createTabPage(self.tabs_widget, "Scraper")
@@ -287,14 +127,46 @@ class OWSmartScraper(OWWidget):
         self.edit_tab = EditTab(t4, self)
         t4.layout().addWidget(self.edit_tab)
         
-        # Tab 5: Logs
-        t5 = gui.createTabPage(self.tabs_widget, "Logs")
+        self.splitter.addWidget(self.tabs_container)
+        
+        # RIGHT SIDE: Log Sidebar
+        self.log_container = QWidget()
+        log_vbox = QVBoxLayout(self.log_container)
+        log_vbox.setContentsMargins(5, 0, 0, 0)
+        
+        # Sidebar Header with Toggle
+        log_header = QHBoxLayout()
+        header_lbl = QLabel("<b>ACTIVITY LOG</b>")
+        header_lbl.setStyleSheet("color: #666; font-size: 9pt;")
+        log_header.addWidget(header_lbl)
+        log_header.addStretch()
+        
+        btn_close_logs = QPushButton("×")
+        btn_close_logs.setFixedSize(20, 20)
+        btn_close_logs.setToolTip("Hide Logs")
+        btn_close_logs.setStyleSheet("border: none; color: #999; font-weight: bold; font-size: 12pt;")
+        btn_close_logs.clicked.connect(self.toggle_logs)
+        log_header.addWidget(btn_close_logs)
+        log_vbox.addLayout(log_header)
+        
         self.log_tab = LogTab(self)
-        t5.layout().addWidget(self.log_tab)
+        log_vbox.addWidget(self.log_tab)
+        
+        self.splitter.addWidget(self.log_container)
+
+        # Set initial visibility and sizes
+        self.splitter.setSizes([800, 200])
+        self.log_container.setVisible(self.log_sidebar_visible)
+        self.btn_show_logs.setVisible(not self.log_sidebar_visible)
         
         self._worker_thread = None
         self._worker = None
         self._is_test_mode = False
+
+    def toggle_logs(self):
+        self.log_sidebar_visible = not self.log_sidebar_visible
+        self.log_container.setVisible(self.log_sidebar_visible)
+        self.btn_show_logs.setVisible(not self.log_sidebar_visible)
 
     def log(self, message):
         self.log_tab.log(message)
@@ -328,9 +200,10 @@ class OWSmartScraper(OWWidget):
         self._worker = DiscoveryWorker(url)
         self._worker.moveToThread(self._worker_thread)
         self._worker_thread.started.connect(self._worker.run)
+        
         self._worker.sig_log.connect(self.log)
-        self._worker_thread.started.connect(lambda: self.log("Discovery worker started..."))
-        self.sig_finished.connect(self.on_discovery_finished)
+        self._worker_thread.started.connect(lambda: self.log(f"Loading main page: {url}"))
+        self._worker.sig_finished.connect(self.on_discovery_finished)
         self._worker_thread.start()
 
     def on_discovery_finished(self, grouped):
@@ -427,6 +300,197 @@ class OWSmartScraper(OWWidget):
     def onDeleteWidget(self):
         self._cleanup_thread()
         super().onDeleteWidget()
+
+# --- WORKER CLASSES ---
+
+class BaseWorker(QObject):
+    sig_log = pyqtSignal(str)
+    sig_finished = pyqtSignal(object)
+    
+    def __init__(self):
+        super().__init__()
+        self.orch = SmartOrchestrator()
+        self._loop = None
+        self._is_stopped = False
+        
+    def stop(self):
+        self._is_stopped = True
+        
+    def run_async(self, coro):
+        self._loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(self._loop)
+        try:
+            return self._loop.run_until_complete(coro)
+        finally:
+            pending = asyncio.all_tasks(loop=self._loop)
+            for t in pending: t.cancel()
+            if pending:
+                self._loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+            self._loop.close()
+            self._loop = None
+
+class DiscoveryWorker(BaseWorker):
+    def __init__(self, url):
+        super().__init__()
+        self.url = url
+    def run(self):
+        self.run_async(self._discover())
+    async def _discover(self):
+        from playwright.async_api import async_playwright
+        from playwright_stealth import Stealth
+        p = None
+        browser = None
+        try:
+            self.sig_log.emit(f"<b>=== EXPLORING: {self.url} ===</b>")
+            p = await async_playwright().start()
+            browser = await p.chromium.launch(headless=True)
+            context = await browser.new_context()
+            stealth = Stealth()
+            await stealth.apply_stealth_async(context)
+            page = await context.new_page()
+            
+            # Create a temporary event bus for discovery logging
+            from Addons.Czech_journals.widgets.smart_scraper.event_bus import EventBus, ScraperEvents
+            bus = EventBus()
+            bus.subscribe(ScraperEvents.LOG, self.sig_log.emit)
+            
+            links = await discover_article_links(page, self.url, self.orch, event_bus=bus)
+            grouped = group_links_by_style(links)
+            self.sig_finished.emit(grouped)
+        except Exception as e:
+            self.sig_log.emit(f"Discovery Error: {e}")
+            self.sig_finished.emit({})
+        finally:
+            if browser: await browser.close()
+            if p: await p.stop()
+
+class TrainingWorker(BaseWorker):
+    def __init__(self, url):
+        super().__init__()
+        self.url = url
+    def run(self):
+        self.run_async(self._train())
+    async def _train(self):
+        from playwright.async_api import async_playwright
+        from playwright_stealth import Stealth
+        p = None
+        browser = None
+        try:
+            p = await async_playwright().start()
+            browser = await p.chromium.launch(headless=True)
+            context = await browser.new_context()
+            stealth = Stealth()
+            await stealth.apply_stealth_async(context)
+            page = await context.new_page()
+            await page.goto(self.url, wait_until="domcontentloaded")
+            if self._is_stopped: return
+            
+            site_data = self.orch.get_site_data(self.url)
+            fp = site_data.get("consent_fingerprint")
+            if fp:
+                await apply_robust_consent(page, fp)
+                await asyncio.sleep(2)
+            
+            if not (await is_article_loaded(page)):
+                new_fp = await solve_consent_with_verification(page, self.url)
+                if new_fp:
+                    self.orch.update_site_data(self.url, {"consent_fingerprint": new_fp})
+            
+            if self._is_stopped: return
+            candidates = await discover_metadata_candidates(page)
+            html = await page.content()
+            self.sig_finished.emit({"candidates": candidates, "html": html})
+        except Exception as e:
+            self.sig_log.emit(f"Training Error: {e}")
+            self.sig_finished.emit({})
+        finally:
+            if browser: await browser.close()
+            if p: await p.stop()
+
+class ScrapeWorker(BaseWorker):
+    sig_progress = pyqtSignal(float)
+    sig_status = pyqtSignal(str, str)
+    sig_partial_data = pyqtSignal(object)
+
+    def __init__(self, domains, limit, match_urls_from_db=True, rules_override=None):
+        super().__init__()
+        self.domains = domains
+        self.limit = limit
+        self.match_urls_from_db = match_urls_from_db
+        self.rules_override = rules_override
+        self.event_bus = EventBus()
+        
+        self.event_bus.subscribe(ScraperEvents.LOG, self.sig_log.emit)
+        self.event_bus.subscribe(ScraperEvents.PROGRESS, self.sig_progress.emit)
+        self.event_bus.subscribe(ScraperEvents.STATUS_CHANGE, self.sig_status.emit)
+        self.event_bus.subscribe(ScraperEvents.DATA_READY, self.sig_partial_data.emit)
+        self.event_bus.subscribe(ScraperEvents.FINISHED, self.sig_finished.emit)
+
+    def run(self):
+        self.sig_log.emit(f"Worker initiated for {len(self.domains)} domains. Limit: {self.limit} per source.")
+        if self.rules_override:
+            self.run_async(self._test_scrape())
+        else:
+            self.run_async(_run_smart_round_robin(
+                self.domains, self.orch, self.event_bus, 
+                lambda: self._is_stopped, self.limit, self.match_urls_from_db
+            ))
+
+    async def _test_scrape(self):
+        from playwright.async_api import async_playwright
+        from playwright_stealth import Stealth
+        results = []
+        p = None
+        browser = None
+        try:
+            p = await async_playwright().start()
+            browser = await p.chromium.launch(headless=True)
+            context = await browser.new_context()
+            await Stealth().apply_stealth_async(context)
+            page = await context.new_page()
+            
+            links = self.domains
+            for i, link in enumerate(links):
+                if self._is_stopped: break
+                try:
+                    self.sig_log.emit(f"Testing: {link}")
+                    await page.goto(link, wait_until="domcontentloaded", timeout=30000)
+                    
+                    title = await smart_get_text(page, self.rules_override.get("title_selector"), event_bus=self.event_bus)
+                    author = await smart_get_text(page, self.rules_override.get("author_selector"), event_bus=self.event_bus)
+                    date_str = await smart_get_text(page, self.rules_override.get("date_selector"), event_bus=self.event_bus)
+                    body = trafilatura.extract(await page.content())
+                    
+                    raw_data = {
+                        "title": title, "author": author, "date": date_str,
+                        "full_content": body, "url": link
+                    }
+                    
+                    fail_reason = None
+                    if not body: fail_reason = "Body extraction failed (Trafilatura returned empty)"
+                    elif len(body) < 200: fail_reason = f"Body too short ({len(body)} chars)"
+                    elif not title or title == "N/A": fail_reason = f"Title missing (N/A) using selector: {self.rules_override.get('title_selector')}"
+                    elif len(title) <= 20: fail_reason = f"Title too short ({len(title)} chars): {title[:30]}..."
+                    
+                    if not fail_reason:
+                        results.append(finalize_metadata(raw_data, self.rules_override))
+                        self.sig_log.emit(f"SUCCESS: {title[:40]}...")
+                    else:
+                        self.sig_log.emit(f"DISCARD: {fail_reason} | {link}")
+                        results.append(raw_data)
+                        
+                except Exception as ex: 
+                    self.sig_log.emit(f"Test Error on {link}: {ex}")
+                self.sig_progress.emit((i+1)/len(links)*100)
+            
+            if not self._is_stopped:
+                self.sig_finished.emit(results)
+        except Exception as e:
+            self.sig_log.emit(f"Test Critical Error: {e}")
+            self.sig_finished.emit(results)
+        finally:
+            if browser: await browser.close()
+            if p: await p.stop()
 
 if __name__ == "__main__":
     from Orange.widgets.utils.widgetpreview import WidgetPreview

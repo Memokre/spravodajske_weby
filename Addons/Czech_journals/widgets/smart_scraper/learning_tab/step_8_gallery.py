@@ -10,7 +10,7 @@ class StepGallery(QWidget):
         self.parent = parent
         self.main_layout = QVBoxLayout(self)
         self.main_layout.addWidget(QLabel("<h2>STEP 8: Final Review</h2>"))
-        self.main_layout.addWidget(QLabel("Review the results. Use <b>Block</b> to blacklist junk paths or <b>Customize</b> for specific layouts."))
+        self.main_layout.addWidget(QLabel("Review the results below. Separate cards are shown for each tested article."))
         
         # Name input for the source
         self.name_input = QLineEdit()
@@ -38,6 +38,7 @@ class StepGallery(QWidget):
         self.main_layout.addLayout(btn_row)
 
     def populate(self, test_map, articles):
+        """Displays every tested article as a separate card, grouped by category."""
         # Clear previous
         for i in reversed(range(self.vbox.count())):
             it = self.vbox.itemAt(i)
@@ -55,61 +56,72 @@ class StepGallery(QWidget):
         source_name = self.name_input.text() or "Unknown Source"
         
         for category, urls in test_map.items():
-            card = QFrame()
-            card.setFrameShape(QFrame.StyledPanel)
+            # Section Header for the Category/Prefix
+            cat_header = QLabel(f"<h3>Folder: {category}</h3>")
+            cat_header.setStyleSheet("color: #1976D2; margin-top: 10px; border-bottom: 1px solid #ddd;")
+            self.vbox.addWidget(cat_header)
             
-            # Find the best result for this category
-            # If multiple articles were tested, we look for any success
-            res = None
             for url in urls:
-                candidate = results_by_url.get(clean_url(url))
-                if candidate:
-                    res = candidate
-                    # If we found one WITH an author, we stop looking
-                    if res.get('author') and res.get('author') != "N/A":
-                        break
-            
-            status = "✓ SUCCESS"
-            color = "#4CAF50" # Green
-            
-            if not res or len(res.get('body', res.get('full_content', ''))) < 100:
-                status = "✗ FAILED (Content Missing)"
-                color = "#f44336" # Red
-            elif not res.get('author') or res.get('author') == "N/A":
-                status = "⚠ AUTHOR MISSING (Using Fallback)"
-                color = "#FF9800" # Orange
-                res['author'] = source_name
-            
-            # Apply Date Fallback if missing
-            if not res.get('date') or res.get('date') == "N/A":
-                res['date'] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            
-            card.setStyleSheet(f"background-color: white; margin-bottom: 10px; border: 2px solid {color}; border-radius: 5px;")
-            cvbox = QVBoxLayout(card)
-            header = QLabel(f"<b>{status} | Category: {category}</b>")
-            header.setStyleSheet(f"color: white; background-color: {color}; padding: 5px;")
-            cvbox.addWidget(header)
-            
-            if res:
-                content = res.get('body', res.get('full_content', ''))
-                cvbox.addWidget(QLabel(f"<b>Title:</b> {res.get('title')}<br><b>Author:</b> {res.get('author')}<br><b>Date:</b> {res.get('date')}"))
-                body = QTextEdit()
-                body.setPlainText(content[:500] + "...")
-                body.setReadOnly(True); body.setMinimumHeight(100); body.setMaximumHeight(150); body.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
-                body.setStyleSheet("QTextEdit { border: 1px solid #eee; background-color: #fafafa; } QScrollBar:vertical { width: 8px; background: #f0f0f0; } QScrollBar::handle:vertical { background: #ccc; border-radius: 4px; }")
-                cvbox.addWidget(body)
-            else:
-                cvbox.addWidget(QLabel(f"No successful data found for category: {category}"))
-            
-            # Action button for this category
-            btn_row_card = QHBoxLayout()
-            
-            btn_block = QPushButton("Block this Path")
-            btn_block.setStyleSheet("color: #f44336;")
-            btn_block.clicked.connect(lambda chk, c=category: self.parent.on_block_path_from_gallery(c))
-            btn_row_card.addWidget(btn_block)
-            
-            cvbox.addLayout(btn_row_card)
-            self.vbox.addWidget(card)
+                res = results_by_url.get(clean_url(url))
+                
+                card = QFrame()
+                card.setFrameShape(QFrame.StyledPanel)
+                cvbox = QVBoxLayout(card)
+                
+                status = "✓ SUCCESS"
+                color = "#4CAF50" # Green
+                
+                body_content = ""
+                if res:
+                    body_content = res.get('body', res.get('full_content', '')) or ""
+
+                if not res or len(body_content) < 100:
+                    status = "✗ FAILED (Content Missing)"
+                    color = "#f44336" # Red
+                elif res.get('author_fallback') or res.get('date_fallback'):
+                    status = "⚠ FALLBACK USED"
+                    color = "#FF9800" # Orange
+                
+                card.setStyleSheet(f"background-color: white; margin-bottom: 8px; border: 1px solid {color}; border-left: 5px solid {color}; border-radius: 4px;")
+                
+                header = QLabel(f"<b>{status}</b> | {url}")
+                header.setStyleSheet(f"color: {color}; font-size: 9pt;")
+                cvbox.addWidget(header)
+                
+                if res:
+                    # Metadata summary
+                    meta_layout = QHBoxLayout()
+                    
+                    title_box = QVBoxLayout()
+                    title_box.addWidget(QLabel("<b>Title:</b>"))
+                    title_box.addWidget(QLabel(res.get('title', 'N/A')))
+                    meta_layout.addLayout(title_box, 2)
+                    
+                    auth_box = QVBoxLayout()
+                    auth_box.addWidget(QLabel("<b>Author:</b>"))
+                    auth_lbl = QLabel(res.get('author', 'N/A'))
+                    if res.get('author_fallback'): auth_lbl.setStyleSheet("color: #E65100; font-weight: bold;")
+                    auth_box.addWidget(auth_lbl)
+                    meta_layout.addLayout(auth_box, 1)
+                    
+                    date_box = QVBoxLayout()
+                    date_box.addWidget(QLabel("<b>Date:</b>"))
+                    date_lbl = QLabel(res.get('date', 'N/A'))
+                    if res.get('date_fallback'): date_lbl.setStyleSheet("color: #E65100; font-weight: bold;")
+                    date_box.addWidget(date_lbl)
+                    meta_layout.addLayout(date_box, 1)
+                    
+                    cvbox.addLayout(meta_layout)
+                    
+                    # Content snippet
+                    body = QTextEdit()
+                    body.setPlainText(body_content[:400] + "...")
+                    body.setReadOnly(True); body.setMaximumHeight(100)
+                    body.setStyleSheet("QTextEdit { border: 1px solid #eee; background-color: #fafafa; font-size: 9pt; }")
+                    cvbox.addWidget(body)
+                else:
+                    cvbox.addWidget(QLabel("No data returned for this article."))
+                
+                self.vbox.addWidget(card)
             
         self.vbox.addStretch()

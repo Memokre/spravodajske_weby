@@ -4,10 +4,11 @@ import argparse
 import asyncio
 from datetime import datetime
 
-# Ensure the script can find the Addons package
+# Ensure the script can find the Addons package by adding the parent directory
 current_dir = os.path.dirname(os.path.abspath(__file__))
-if current_dir not in sys.path:
-    sys.path.append(current_dir)
+parent_dir = os.path.dirname(current_dir)
+if parent_dir not in sys.path:
+    sys.path.append(parent_dir)
 
 try:
     from Addons.Czech_journals.widgets.news_scraper import orchestrator
@@ -49,7 +50,7 @@ def main():
         return
 
     print(f"\n" + "="*40)
-    print(f"ORANGE3 CZECH JOURNALS - AUTOMATION")
+    print(f"ORANGE3 CZECH JOURNALS - NEWS SCRAPER AUTOMATION")
     print(f"Started: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"Sources: {', '.join(valid_selected)}")
     print(f"Limit:   {args.limit} articles/source")

@@ -67,17 +67,45 @@ class StepSamples(QWidget):
         root_data = {"_articles": [], "_children": {}}
         
         for art in articles:
-            path = urlparse(art).path.strip("/")
-            parts = path.split("/") if path else []
+            full_path = urlparse(art).path
             
-            curr = root_data
-            for i, p in enumerate(parts):
-                if i == len(parts) - 1:
-                    curr["_articles"].append(art)
-                else:
+            # Find the best allowed prefix (folder marked 🟢)
+            best_prefix = ""
+            for pref in allowed_prefixes:
+                # Prefix check must be careful with trailing slashes
+                # e.g. /a/ should match /a/123/slug
+                p_check = pref if pref.endswith("/") else pref + "/"
+                if full_path.startswith(p_check) and len(pref) > len(best_prefix):
+                    best_prefix = pref
+            
+            if best_prefix:
+                # FLATTENING LOGIC: Treat everything after 🟢 folder as a single slug
+                folder_path_str = best_prefix.strip("/")
+                folder_parts = folder_path_str.split("/") if folder_path_str else []
+                
+                # Slug is the REMAINDER of the path
+                slug = full_path[len(best_prefix):].strip("/")
+                if not slug: slug = "index"
+                
+                curr = root_data
+                for p in folder_parts:
                     if p not in curr["_children"]:
                         curr["_children"][p] = {"_articles": [], "_children": {}}
                     curr = curr["_children"][p]
+                
+                curr["_articles"].append((art, slug))
+            else:
+                # Fallback: Traditional nested structure
+                path = full_path.strip("/")
+                parts = path.split("/") if path else []
+                curr = root_data
+                for i, p in enumerate(parts):
+                    if i == len(parts) - 1:
+                        curr["_articles"].append((art, p or "index"))
+                    else:
+                        if p not in curr["_children"]:
+                            curr["_children"][p] = {"_articles": [], "_children": {}}
+                        curr = curr["_children"][p]
             
         # Prune empty branches first
         def prune(node):
@@ -90,6 +118,7 @@ class StepSamples(QWidget):
         prune(root_data)
         if not root_data["_articles"] and not root_data["_children"]: return
 
+        # Compress only folders that have one child AND no articles
         compressed_root = self._compress_dict(root_data)
         self._add_items(self.sample_tree.invisibleRootItem(), compressed_root, "/")
         self.sample_tree.expandToDepth(0)
@@ -111,7 +140,6 @@ class StepSamples(QWidget):
         # 1. Add Folders (Children)
         for name, sub_data in sorted(data["_children"].items()):
             clean_name = name.strip("/")
-            # Robust join to avoid double slashes
             if current_path == "/":
                 folder_path = f"/{clean_name}/"
             else:
@@ -121,16 +149,14 @@ class StepSamples(QWidget):
             folder_item.setText(0, f"📁 /{clean_name}")
             folder_item.setForeground(0, Qt.gray)
             folder_item.setData(0, Qt.UserRole, folder_path)
-            # Allow folders to be selectable for context menu
             folder_item.setFlags(folder_item.flags() | Qt.ItemIsSelectable)
             self._add_items(folder_item, sub_data, folder_path)
             
         # 2. Add Articles (Orange terminal samples)
-        for url in data["_articles"]:
-            parsed = urlparse(url)
-            slug = parsed.path.split('/')[-1] or "index"
+        # Articles in data["_articles"] are now (url, display_name) tuples
+        for url, display_name in data["_articles"]:
             art_item = QTreeWidgetItem(parent_item)
-            art_item.setText(0, f"📄 {slug}")
+            art_item.setText(0, f"📄 {display_name}")
             art_item.setForeground(0, QColor("#EF6C00")) # Dark Orange
             art_item.setToolTip(0, url)
             art_item.setData(0, Qt.UserRole, url)

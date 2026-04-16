@@ -43,8 +43,10 @@ class LogTab(QWidget):
             return
             
         timestamp = datetime.now().strftime("%H:%M:%S")
-        self.debug_text.append(f"[{timestamp}] {message}")
+        self.debug_text.append(f"<b>[{timestamp}]</b> {message}")
         
-        # Auto-scroll
+        # Auto-scroll and force refresh
+        self.debug_text.ensureCursorVisible()
         scrollbar = self.debug_text.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())
+        self.debug_text.viewport().update()

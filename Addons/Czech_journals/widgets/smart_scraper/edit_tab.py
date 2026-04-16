@@ -233,9 +233,12 @@ class EditTab(QWidget):
         item = self.source_list.currentItem()
         if item:
             domain = item.data(Qt.UserRole)
-            self.main.learning_tab.url_input.setText(domain)
+            # Correctly target the nested url_input in Step 1
+            self.main.learning_tab.step_discovery.url_input.setText(domain)
+            # Switch to Learning Tab
             self.main.tabs_widget.setCurrentIndex(2)
-            self.main.learning_tab.on_start_discovery(f"https://{domain}")
+            # Trigger the discovery logic
+            self.main.learning_tab.step_discovery.on_start()
 
     def on_view_rules(self):
         item = self.source_list.currentItem()
