@@ -2,15 +2,16 @@ from AnyQt.QtWidgets import (
     QWidget, QListWidget, QCheckBox, QListWidgetItem, QSpinBox, 
     QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QMessageBox
 )
-from AnyQt.QtGui import QIcon, QColor, QPixmap, QPainter
+from AnyQt.QtGui import QIcon, QColor, QPixmap, QPainter, QFont
 from AnyQt.QtCore import Qt, QSize
 from Orange.widgets import gui
-from Addons.Czech_journals.widgets.news_scraper import orchestrator
+from Addons.Czech_journals.widgets.news_scraper import orchestrator as news_orchestrator
 
 class ScraperTab(QWidget):
     def __init__(self, parent_tab, main_widget):
         super().__init__(parent_tab) 
         self.main = main_widget
+        self.orch = self.main.orch  # SmartOrchestrator
         self.is_scraping = False
         self._updating = False
         
@@ -24,7 +25,7 @@ class ScraperTab(QWidget):
         title_label = QLabel("<b>Select Sources</b>")
         title_layout.addWidget(title_label)
         
-        # Legend Button (Question Mark)
+        # Legend Button
         self.btn_legend = QPushButton("?")
         self.btn_legend.setFixedSize(20, 20)
         self.btn_legend.setToolTip("Show Status Legend")
@@ -53,22 +54,16 @@ class ScraperTab(QWidget):
         self.source_list = QListWidget()
         self.source_list.itemChanged.connect(self.on_item_changed)
         
-        sources = orchestrator.get_available_sources()
-        for src in sources:
-            item = QListWidgetItem(src)
-            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-            item.setCheckState(Qt.Unchecked)
-            # Initial state: Gray dot
-            item.setIcon(self.create_dot_icon("gray"))
-            self.source_list.addItem(item)
+        self.refresh_sources()
         box_source.layout().addWidget(self.source_list)
         self.main_layout.addWidget(box_source)
 
         # Row 2: Configuration
         box_settings = gui.widgetBox(self, "Settings")
+        
         gui.checkBox(box_settings, self.main, "match_urls_from_db", 
                      label="Match Article URLs from DB",
-                     tooltip="if activated, already scraped articles found again on the webpage will be returned from the database")
+                     tooltip="If activated, already scraped articles found again will be returned from the database.")
         
         gui.separator(box_settings, height=10)
         
@@ -76,7 +71,7 @@ class ScraperTab(QWidget):
         gui.label(limit_box, self, "Article Limit (per source):")
         self.spin_limit = QSpinBox()
         self.spin_limit.setRange(1, 1000)
-        self.spin_limit.setValue(20)
+        self.spin_limit.setValue(10)
         limit_box.layout().addWidget(self.spin_limit)
         self.main_layout.addWidget(box_settings)
 
@@ -85,16 +80,43 @@ class ScraperTab(QWidget):
         self.btn_toggle = gui.button(box_control, self, "START SCRAPING", callback=self.toggle_scraping)
         self.update_button_style(scraping=False)
         self.main_layout.addWidget(box_control)
+        
+        # Training shortcut
+        self.btn_add = QPushButton("Add New Site (Train)")
+        self.btn_add.setStyleSheet("padding: 5px;")
+        self.btn_add.clicked.connect(lambda: self.main.tabs_widget.setCurrentIndex(2))
+        self.main_layout.addWidget(self.btn_add)
+
+    def refresh_sources(self):
+        self.source_list.clear()
+        
+        # 1. Hardcoded sources (Locked)
+        hardcoded_sources = news_orchestrator.get_available_sources()
+        for src in hardcoded_sources:
+            item = QListWidgetItem(f"🔒 {src}")
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Unchecked)
+            # data holds a tuple: (type, identifier). type is 'hardcoded' or 'smart'
+            item.setData(Qt.UserRole, ("hardcoded", src))
+            item.setIcon(self.create_dot_icon("gray"))
+            self.source_list.addItem(item)
+            
+        # 2. Smart sources
+        for domain, site_data in self.orch.knowledge.items():
+            name = site_data.get("friendly_name", domain)
+            item = QListWidgetItem(name)
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Unchecked)
+            item.setData(Qt.UserRole, ("smart", domain))
+            item.setIcon(self.create_dot_icon("gray"))
+            self.source_list.addItem(item)
 
     def create_dot_icon(self, color_name):
-        """Creates a circular dot icon of a given color."""
         size = 12
         pixmap = QPixmap(size, size)
         pixmap.fill(Qt.transparent)
-        
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.Antialiasing)
-        
         color_map = {
             "green": QColor("#4CAF50"),
             "yellow": QColor("#FFEB3B"),
@@ -102,27 +124,26 @@ class ScraperTab(QWidget):
             "gray": QColor("#9E9E9E"),
             "blue": QColor("#2196F3")
         }
-        
         color = color_map.get(color_name, QColor("gray"))
         painter.setBrush(color)
         painter.setPen(Qt.NoPen)
         painter.drawEllipse(1, 1, size-2, size-2)
         painter.end()
-        
         return QIcon(pixmap)
 
     def show_legend(self):
         msg = QMessageBox(self)
         msg.setWindowTitle("Scraper Status Legend")
-        msg.setIcon(QMessageBox.NoIcon) # Removed Information icon to avoid system sound
+        msg.setIcon(QMessageBox.NoIcon)
         msg.setText("<b>Status Signaling Guide:</b>")
         msg.setInformativeText(
             "<ul style='margin-left: -20px;'>"
-            "<li><span style='color: #2196F3;'>●</span> <b>Blue:</b> Running... (Actively scraping)</li>"
-            "<li><span style='color: #4CAF50;'>●</span> <b>Green:</b> Success! (Limit met or all new articles found)</li>"
-            "<li><span style='color: #F44336;'>●</span> <b>Red:</b> Critical Failure! (Front page unreachable or 0 articles found)</li>"
-            "<li><span style='color: #FFEB3B;'>●</span> <b>Yellow:</b> Partial Success. (Scraper finished but returned fewer articles than requested)</li>"
+            "<li><span style='color: #2196F3;'>●</span> <b>Blue:</b> Running...</li>"
+            "<li><span style='color: #4CAF50;'>●</span> <b>Green:</b> Success!</li>"
+            "<li><span style='color: #F44336;'>●</span> <b>Red:</b> Critical Failure!</li>"
+            "<li><span style='color: #FFEB3B;'>●</span> <b>Yellow:</b> Partial Success.</li>"
             "<li><span style='color: #9E9E9E;'>●</span> <b>Gray:</b> Idle / Pending.</li>"
+            "<li><b>🔒 Lock Icon:</b> Hardcoded source. Cannot be edited via Learning tab.</li>"
             "</ul>"
         )
         msg.exec_()
@@ -133,23 +154,27 @@ class ScraperTab(QWidget):
         self.btn_toggle.setText(text)
         self.btn_toggle.setStyleSheet(f"background-color: {color}; color: white; font-weight: bold; padding: 10px; border-radius: 4px;")
 
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter):
+            if not self.is_scraping:
+                self.toggle_scraping()
+        else:
+            super().keyPressEvent(event)
+
     def toggle_scraping(self):
-        # Disable the button immediately to prevent double-taps
         self.btn_toggle.setEnabled(False)
-        
         if self.is_scraping:
             self.stop_scraping()
         else:
             self.start_scraping()
 
     def start_scraping(self):
-        selected_sources = self.get_selected_sources()
-        if not selected_sources:
-            self.main.log("Error: No sources selected.")
-            self.btn_toggle.setEnabled(True) # Re-enable if validation fails
+        selected = self.get_selected_sources()
+        if not selected:
+            QMessageBox.warning(self, "Error", "Please select at least one source.")
+            self.btn_toggle.setEnabled(True)
             return
 
-        # Reset all selected sources to gray before starting (orchestrator will set them to blue)
         for i in range(self.source_list.count()):
             item = self.source_list.item(i)
             if item.checkState() == Qt.Checked:
@@ -157,9 +182,9 @@ class ScraperTab(QWidget):
 
         self.is_scraping = True
         self.update_button_style(scraping=True)
-        self.btn_toggle.setEnabled(True) # Re-enable so user can click "STOP"
+        self.btn_toggle.setEnabled(True)
         self.main.should_stop = False
-        self.main.start_scraping(selected_sources, self.spin_limit.value())
+        self.main.start_scraping(selected, self.spin_limit.value())
 
     def stop_scraping(self):
         self.main.should_stop = True
@@ -167,11 +192,12 @@ class ScraperTab(QWidget):
         self.btn_toggle.setText("Stopping...")
         self.btn_toggle.setEnabled(False)
 
-    def update_status(self, source_name, color):
-        """Live update of a source status dot."""
+    def update_status(self, source_id, color):
         for i in range(self.source_list.count()):
             item = self.source_list.item(i)
-            if item.text() == source_name:
+            # source_id matches the identifier in UserRole data tuple (type, identifier)
+            # Sometimes we just have the name. Let's match by the identifier
+            if item.data(Qt.UserRole)[1] == source_id:
                 item.setIcon(self.create_dot_icon(color))
                 break
 
@@ -179,13 +205,12 @@ class ScraperTab(QWidget):
         self.is_scraping = False
         self.update_button_style(scraping=False)
         self.btn_toggle.setEnabled(True)
-        
         if statuses:
             for i in range(self.source_list.count()):
                 item = self.source_list.item(i)
-                name = item.text()
-                if name in statuses:
-                    item.setIcon(self.create_dot_icon(statuses[name]))
+                domain = item.data(Qt.UserRole)[1]
+                if domain in statuses:
+                    item.setIcon(self.create_dot_icon(statuses[domain]))
 
     def on_all_changed(self, state):
         if self._updating: return
@@ -202,4 +227,7 @@ class ScraperTab(QWidget):
         self._updating = False
 
     def get_selected_sources(self):
-        return [self.source_list.item(i).text() for i in range(self.source_list.count()) if self.source_list.item(i).checkState() == Qt.Checked]
+        # Returns a list of tuples (type, identifier)
+        return [self.source_list.item(i).data(Qt.UserRole) 
+                for i in range(self.source_list.count()) 
+                if self.source_list.item(i).checkState() == Qt.Checked]

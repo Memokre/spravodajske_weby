@@ -2,7 +2,7 @@ from AnyQt.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit
 from AnyQt.QtCore import Qt, QTimer
 from Orange.widgets import gui
 import json
-from Addons.Czech_journals.widgets.smart_scraper.orchestrator import validate_and_format_date, process_metadata_text, find_selector_in_html
+from Addons.Czech_journals.widgets.news_scraper.smart_orchestrator import validate_and_format_date, process_metadata_text, find_selector_in_html
 
 class RefineFieldDialog(QDialog):
     def __init__(self, category, initial_text, parent=None):

@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 import re
 from datetime import datetime, timedelta
 from typing import Set, Dict, Any, Optional
@@ -61,8 +61,26 @@ async def get_front_page_links(page) -> Set[str]:
 
         links = await page.evaluate(r"""() => {
             return Array.from(document.querySelectorAll('a[href]'))
-                .map(a => a.href)
-                .filter(u => u.startsWith('https://www.denik.cz/') && /\.html($|\\?)/.test(u))
+                .map(a => {
+                    try {
+                        let url = new URL(a.href);
+                        url.search = '';
+                        url.hash = '';
+                        return url.href;
+                    } catch(e) { return a.href; }
+                })
+                .filter(u => u.startsWith('https://www.denik.cz/'))
+                .filter(u => {
+                    try {
+                        let path = new URL(u).pathname;
+                        let parts = path.split('/').filter(p => p.length > 0);
+                        if (parts.length < 2) return false;
+                        let lastPart = parts[parts.length - 1];
+                        if (lastPart.endsWith('.html')) return true;
+                        if ((lastPart.match(/-/g) || []).length >= 2) return true;
+                        return false;
+                    } catch(e) { return false; }
+                })
         }""")
         
         for url in links:
@@ -81,22 +99,26 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         data = await page.evaluate(r"""() => {
             const getText = (el) => el ? el.textContent.trim() : '';
             const h1 = document.querySelector('h1');
-            const badgeBlock = document.querySelector('div.badge__group.badge__group--dots');
             
-            let author = '';
-            if (badgeBlock) {
-                const a = badgeBlock.querySelector('a[href^="/autor/"]');
-                author = a ? getText(a) : getText(badgeBlock.querySelector('span.badge.badge--dots.font-bold'));
-            }
+            const metaAuthor = document.querySelector('meta[name="author"]');
+            let author = metaAuthor ? metaAuthor.content.trim() : '';
             if (!author) {
-                const meta = document.querySelector('meta[name="author"]');
-                author = meta ? meta.content.trim() : '';
+                const a = document.querySelector('a[href^="/autor/"]');
+                author = a ? getText(a) : '';
             }
-
+            
+            const badgeBlock = document.querySelector('div.badge__group.badge__group--dots');
             const time = document.querySelector('time');
-            const body = document.querySelector('div.article-content.article-body');
-            const paras = body ? Array.from(body.querySelectorAll('p')).map(p => p.textContent.trim()) : [];
-            const perex = getText(document.querySelector('p.ac-perex, p[class*="ac-perex"]'));
+            
+            const perexEl = document.querySelector('p.text-xl') || document.querySelector('p.ac-perex, p[class*="ac-perex"]');
+            const perex = getText(perexEl);
+            
+            const body = document.querySelector('.article-body-blocks') || document.querySelector('.article-content');
+            let paras = body ? Array.from(body.querySelectorAll('p')).map(p => p.textContent.trim()) : [];
+            
+            if (paras.length === 0) {
+                 paras = Array.from(document.querySelectorAll('p')).map(p => p.textContent.trim()).filter(t => t.length > 50);
+            }
             
             return {
                 title: getText(h1),
@@ -104,7 +126,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                 timeAttr: time ? time.getAttribute('datetime') : '',
                 badgeText: badgeBlock ? badgeBlock.textContent.replace(/\s+/g, ' ').trim() : '',
                 perex: perex,
-                fullContent: paras.filter(x => x).join('\n\n')
+                fullContent: paras.filter(x => x && x !== perex).join('\n\n')
             }
         }""")
 

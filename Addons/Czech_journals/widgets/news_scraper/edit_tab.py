@@ -5,7 +5,7 @@ from AnyQt.QtWidgets import (
 )
 from AnyQt.QtCore import Qt
 import json
-from Addons.Czech_journals.widgets.smart_scraper.learning_tab.override_dialog import OverrideDialog
+from Addons.Czech_journals.widgets.news_scraper.learning_tab.override_dialog import OverrideDialog
 
 class ConflictDialog(QDialog):
     def __init__(self, domain, parent=None):

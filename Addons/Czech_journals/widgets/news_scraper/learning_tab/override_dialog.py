@@ -5,8 +5,8 @@ from AnyQt.QtWidgets import (
 )
 from AnyQt.QtCore import Qt, QPoint
 from urllib.parse import urlparse
-from Addons.Czech_journals.widgets.smart_scraper.orchestrator import find_selector_in_html, validate_and_format_date, process_metadata_text
-from Addons.Czech_journals.widgets.smart_scraper.learning_tab.dialogs import RefineFieldDialog
+from Addons.Czech_journals.widgets.news_scraper.smart_orchestrator import find_selector_in_html, validate_and_format_date, process_metadata_text
+from Addons.Czech_journals.widgets.news_scraper.learning_tab.dialogs import RefineFieldDialog
 from Orange.widgets import gui
 
 class OverrideDialog(QDialog):
@@ -202,7 +202,7 @@ class OverrideDialog(QDialog):
         main.start_discovery(f"https://{self.domain}")
 
     def _refresh_tree(self):
-        from Addons.Czech_journals.widgets.smart_scraper.orchestrator import detect_slug_patterns
+        from Addons.Czech_journals.widgets.news_scraper.smart_orchestrator import detect_slug_patterns
         self.tree.clear()
         
         patterns = detect_slug_patterns(self.discovered_links)

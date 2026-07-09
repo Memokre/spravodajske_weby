@@ -10,17 +10,17 @@ from datetime import datetime
 from urllib.parse import urlparse
 
 # Import modular steps
-from Addons.Czech_journals.widgets.smart_scraper.learning_tab.step_1_discovery import StepDiscovery
-from Addons.Czech_journals.widgets.smart_scraper.learning_tab.step_2_tree import StepTree
-from Addons.Czech_journals.widgets.smart_scraper.learning_tab.step_3_samples import StepSamples
-from Addons.Czech_journals.widgets.smart_scraper.learning_tab.step_4_metadata import StepMetadata
-from Addons.Czech_journals.widgets.smart_scraper.learning_tab.step_7_finalize import StepFinalize
-from Addons.Czech_journals.widgets.smart_scraper.learning_tab.step_8_gallery import StepGallery
+from Addons.Czech_journals.widgets.news_scraper.learning_tab.step_1_discovery import StepDiscovery
+from Addons.Czech_journals.widgets.news_scraper.learning_tab.step_2_tree import StepTree
+from Addons.Czech_journals.widgets.news_scraper.learning_tab.step_3_samples import StepSamples
+from Addons.Czech_journals.widgets.news_scraper.learning_tab.step_4_metadata import StepMetadata
+from Addons.Czech_journals.widgets.news_scraper.learning_tab.step_7_finalize import StepFinalize
+from Addons.Czech_journals.widgets.news_scraper.learning_tab.step_8_gallery import StepGallery
 
 # Import dialogs
-from Addons.Czech_journals.widgets.smart_scraper.learning_tab.dialogs import RefineFieldDialog, VerificationGallery
+from Addons.Czech_journals.widgets.news_scraper.learning_tab.dialogs import RefineFieldDialog, VerificationGallery
 
-from Addons.Czech_journals.widgets.smart_scraper.orchestrator import (
+from Addons.Czech_journals.widgets.news_scraper.smart_orchestrator import (
     is_link_valid, find_selector_in_html, get_link_priority, detect_slug_patterns
 )
 
