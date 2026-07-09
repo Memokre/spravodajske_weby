@@ -8,7 +8,10 @@ from datetime import datetime
 from typing import Dict, Any, Optional, List, Callable
 from urllib.parse import urlparse
 from playwright.async_api import async_playwright, Page, Browser
-from playwright_stealth import Stealth
+try:
+    from playwright_stealth import Stealth
+except ImportError:
+    Stealth = None
 import trafilatura
 from bs4 import BeautifulSoup
 import dateparser
@@ -96,7 +99,7 @@ async def _run_smart_round_robin(
     try:
         p = await async_playwright().start()
         browser = await p.chromium.launch(headless=True)
-        stealth = Stealth()
+        stealth = Stealth() if Stealth else None
         
         primary_queues = {}
         secondary_queues = {}
@@ -112,7 +115,8 @@ async def _run_smart_round_robin(
             emit(ScraperEvents.LOG, f"[{domain}] Discovering links...")
             
             context = await browser.new_context()
-            await stealth.apply_stealth_async(context)
+            if stealth:
+                await stealth.apply_stealth_async(context)
             page = await context.new_page()
             
             try:
@@ -202,7 +206,8 @@ async def _run_smart_round_robin(
                     site_data = orch.get_site_data(url)
                     
                     context = await browser.new_context()
-                    await stealth.apply_stealth_async(context)
+                    if stealth:
+                        await stealth.apply_stealth_async(context)
                     page = await context.new_page()
                     
                     try:

@@ -1,0 +1,75 @@
+import asyncio
+from datetime import datetime
+from typing import Set, Dict, Any, Optional
+from bs4 import BeautifulSoup
+
+SCRAPER_CONFIG = {
+    "name": "Parlamentní Listy",
+    "base_url": "https://www.parlamentnilisty.cz",
+    "use_stealth": True,
+    "resource_blocking": True,
+    "locale": "cs-CZ"
+}
+
+async def get_front_page_links(page) -> Set[str]:
+    unique_urls = set()
+    try:
+        await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
+        
+        try:
+            consent_btn = page.locator("button#c-p-bn, button.didomi-continue-without-agreeing")
+            if await consent_btn.is_visible(timeout=2000):
+                await consent_btn.click()
+        except: pass
+
+        links = await page.eval_on_selector_all("a", "els => els.map(e => e.href)")
+        article_links = [l for l in links if "parlamentnilisty.cz" in l and ("-" in l or "clanek" in l)]
+        unique_urls.update(article_links)
+    except Exception as e:
+        print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
+    return unique_urls
+
+async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
+    try:
+        await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        html = await page.content()
+        soup = BeautifulSoup(html, 'html.parser')
+
+        title_el = soup.select_one('h1[itemprop="headline"], h1.article-title, h1')
+        title = title_el.get_text(strip=True) if title_el else soup.title.text if soup.title else ""
+        if not title: return None
+
+        author_el = soup.select_one('.author, [rel="author"], span[itemprop="author"], .article-author, .author-name')
+        author = author_el.get_text(strip=True) if author_el else "Parlamentní Listy"
+
+        now = datetime.now()
+        date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
+        
+        date_el = soup.select_one('meta[property="article:published_time"]')
+        raw_dt = None
+        if date_el and date_el.get('content'):
+            raw_dt = date_el['content'].strip()
+        
+        if raw_dt:
+            try:
+                raw_dt = raw_dt.replace("T", " ").replace("Z", "").split("+")[0].split(".")[0].strip()
+                dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
+                date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
+            except: pass
+
+        body_el = soup.select_one("article, main, .article-content, .article-body, #article-content, .section-content")
+        full_content = body_el.get_text(separator="\n", strip=True) if body_el else ""
+
+        if not full_content: return None
+
+        return {
+            "title": title,
+            "url": url,
+            "date": date_str,
+            "author": author,
+            "source": SCRAPER_CONFIG["name"],
+            "full_content": full_content
+        }
+    except Exception as e:
+        print(f"[{SCRAPER_CONFIG['name']}] Article Error {url}: {e}")
+        return None

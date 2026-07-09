@@ -1,22 +1,62 @@
 import asyncio
-import re
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Set, Dict, Any, Optional
+import urllib.request
+from bs4 import BeautifulSoup
+import re
 
 # --- 1. CONFIGURATION ---
 SCRAPER_CONFIG = {
     "name": "Kurzy",
-    "base_url": "https://zpravy.kurzy.cz",
+    "base_url": "https://www.kurzy.cz/zpravy/",
     "use_stealth": False,
     "resource_blocking": False,
     "locale": "cs-CZ"
 }
 
-# --- 2. HELPER FUNCTIONS ---
+# --- 2. HARVEST FUNCTION ---
+async def get_front_page_links(page) -> Set[str]:
+    unique_urls = set()
+    try:
+        # Kurzy blocks Playwright headless aggressively, but standard urllib works perfectly.
+        req = urllib.request.Request(
+            SCRAPER_CONFIG["base_url"],
+            headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
+        )
+        
+        loop = asyncio.get_event_loop()
+        response = await loop.run_in_executor(None, urllib.request.urlopen, req)
+        html = response.read().decode('windows-1250', errors='replace')
+        
+        soup = BeautifulSoup(html, 'html.parser')
+        
+        for a_tag in soup.find_all('a', href=True):
+            url = a_tag['href']
+            
+            # Make sure it's an absolute URL
+            if url.startswith('/'):
+                url = "https://www.kurzy.cz" + url
+            elif url.startswith('http') and "zpravy.kurzy.cz" not in url:
+                continue # External link
+            elif not url.startswith('http'):
+                url = "https://zpravy.kurzy.cz/" + url
+                
+            # Articles are located on zpravy.kurzy.cz and start with the ID number
+            # e.g. https://zpravy.kurzy.cz/861309-valna-hromada-cez-zive-vse-dulezite-pro-investory/
+            if "zpravy.kurzy.cz/" in url:
+                parts = url.split("zpravy.kurzy.cz/")
+                if len(parts) == 2 and parts[1] and parts[1][0].isdigit():
+                    unique_urls.add(url.split('?')[0])
+                    
+    except Exception as e:
+        print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
+        
+    return unique_urls
 
+# --- 3. HELPER FUNCTIONS ---
 async def _handle_consent(page):
     try:
-        selectors = ['button:has-text("Consent")', 'button:has-text("Souhlas\\u00edm")', '#didomi-notice-agree-button']
+        selectors = ['button:has-text("Consent")', 'button:has-text("Souhlasím")', '#didomi-notice-agree-button']
         for selector in selectors:
             btn = page.locator(selector).first
             if await btn.is_visible(timeout=5000):
@@ -26,45 +66,44 @@ async def _handle_consent(page):
     except: pass
     return False
 
-# --- 3. HARVEST FUNCTION ---
-
-async def get_front_page_links(page) -> Set[str]:
-    unique_urls = set()
-    try:
-        await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
-        await _handle_consent(page)
-        links = await page.evaluate("""() => Array.from(document.querySelectorAll('h4 a[href]')).map(a => a.href)""")
-        for url in links:
-            if "zpravy.kurzy.cz" in url and url.endswith(".html"):
-                unique_urls.add(url.split('?')[0])
-    except Exception as e:
-        print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
-    return unique_urls
-
 # --- 4. EXTRACTION FUNCTION ---
-
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
     try:
-        await page.goto(url, wait_until="domcontentloaded", timeout=45000)
+        # Kurzy blocks Playwright heavily. Use urllib for article fetching as well.
+        req = urllib.request.Request(
+            url,
+            headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
+        )
+        loop = asyncio.get_event_loop()
+        response = await loop.run_in_executor(None, urllib.request.urlopen, req)
+        html = response.read().decode('windows-1250', errors='replace')
         
-        title_el = page.locator("h1")
-        title = await title_el.inner_text() if await title_el.count() > 0 else ""
+        soup = BeautifulSoup(html, 'html.parser')
+        
+        # TITLE
+        title_el = soup.select_one("h1")
+        title = title_el.get_text(strip=True) if title_el else soup.title.text if soup.title else ""
         if not title: return None
 
         # DATE
         now = datetime.now()
         date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
+        date_el = soup.select_one(".zprtime, time")
+        if date_el:
+            extracted_date = date_el.get_text(strip=True)
+            if extracted_date:
+                date_str = extracted_date
 
         # AUTHOR
-        author_el = page.locator("#zprautor b")
-        author = await author_el.inner_text() if await author_el.count() > 0 else "Kurzy.cz"
+        author_el = soup.select_one("#zprautor b, .zprautor, [rel='author']")
+        author = author_el.get_text(strip=True) if author_el else "Kurzy.cz"
 
-        # CONTENT: Perex is naturally the first paragraph here
+        # CONTENT
         content_parts = []
-        paragraphs = await page.locator("p.MsoNormal").all()
-        for p in paragraphs:
-            text = (await p.inner_text()).strip()
-            if text: content_parts.append(text)
+        for p in soup.find_all("p"):
+            text = p.get_text(strip=True)
+            if text and len(text) > 20:
+                content_parts.append(text)
 
         full_content = "\n\n".join(content_parts)
         if not full_content: return None

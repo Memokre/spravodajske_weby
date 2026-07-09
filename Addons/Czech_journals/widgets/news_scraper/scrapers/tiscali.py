@@ -61,10 +61,10 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         html = await page.content()
         soup = BeautifulSoup(html, 'html.parser')
 
-        title_el = soup.select_one('.object-title.h1')
+        title_el = soup.select_one('.object-title.h1, h1[itemprop="name headline"], h1.article-title, h1')
         title = title_el.get_text(strip=True) if title_el else ""
 
-        author_el = soup.select_one('a[data-ga-action="autor"]')
+        author_el = soup.select_one('a[data-ga-action="autor"], .author, [rel="author"], span[itemprop="author"]')
         author = author_el.get_text(strip=True) if author_el else "Redakce"
 
         # --- DATE LOGIC (STANDARDIZED) ---
@@ -105,7 +105,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
 
         perex_el = soup.select_one(".perex")
         
-        body_el = soup.select_one("#article-content")
+        body_el = soup.select_one("#article-content, .article-content, .article-body, article")
         full_content = body_el.get_text(separator="\n", strip=True) if body_el else ""
 
         return {

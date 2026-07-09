@@ -2,7 +2,7 @@
 
 A powerful, stealth-oriented web scraping add-on for **Orange Data Mining**. 
 
-This add-on allows you to fetch news and articles from various Czech sources (including **Seznam Zprávy**, **iDNES**, **Novinky**, **České noviny**, and more), store them in a local database, and export them directly into Orange workflows for text analysis. It is designed to work seamlessly with the **Orange3-Text** add-on.
+This add-on allows you to fetch news and articles from various Czech sources (including **Seznam Zprávy**, **iDNES**, **Novinky**, **České noviny**, **ČT24**, **iRozhlas**, **E15**, and more), store them in a local database, and export them directly into Orange workflows for text analysis. It is designed to work seamlessly with the **Orange3-Text** add-on.
 
 ## 🚀 Features
 
@@ -21,18 +21,15 @@ This add-on allows you to fetch news and articles from various Czech sources (in
 
 You can populate your database with new articles automatically using the scripts in the `Scheduled_scripts/` folder. This is ideal for background scraping or daily updates without opening the Orange3 GUI.
 
-### Quick Start (Windows)
-- **News Scraper:** Double-click `Scheduled_scripts/news_scraper_bg.bat` (scrapes 10 new articles per source).
-- **Smart Scraper:** Double-click `Scheduled_scripts/smart_scraper_bg.bat` (scrapes 10 articles for all learned domains).
+### Quick Start
+- **Windows:** Double-click `Scheduled_scripts/run_automation.bat`
+- **Linux/Mac:** Run `Scheduled_scripts/run_automation.sh`
 
 ### Manual Run
 Ensure your environment is activated and run from the project root:
 ```powershell
-# Standard News Scraper
-python Scheduled_scripts/run_news_automation.py --new-only --limit 10
-
-# Smart (Self-Learning) Scraper
-python Scheduled_scripts/run_smart_automation.py --limit 10
+# Run the unified scraper (pulls from both hardcoded scrapers and smart learned sites)
+python Scheduled_scripts/run_automation.py --new-only --limit 20
 ```
 
 ### Scheduled Task

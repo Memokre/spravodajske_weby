@@ -2,7 +2,10 @@ import asyncio
 from typing import Optional, Dict, Set, Any
 from abc import ABC, abstractmethod
 from playwright.async_api import async_playwright, Playwright, Browser, BrowserContext, Page
-from playwright_stealth import Stealth 
+try:
+    from playwright_stealth import Stealth 
+except ImportError:
+    Stealth = None
 
 # Resource types to block to save bandwidth
 BLOCKED_RESOURCE_TYPES = [
@@ -74,7 +77,7 @@ class BrowserManager:
             viewport={"width": 1920, "height": 1080}
         )
 
-        if config.get("use_stealth", True):
+        if config.get("use_stealth", True) and Stealth:
             stealth = Stealth()
             await stealth.apply_stealth_async(context)
             await context.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")

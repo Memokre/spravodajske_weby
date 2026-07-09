@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 from typing import Set, Dict, Any, Optional
 from datetime import datetime, timedelta
 
@@ -39,17 +39,30 @@ async def get_front_page_links(page) -> Set[str]:
 
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
     try:
-        await page.goto(url, wait_until="networkidle", timeout=60000)
-        await _handle_consent(page)
-        await page.wait_for_selector('h1.arttit', timeout=10000)
+        context = page.context
+        response = await context.request.get(url)
+        content_bytes = await response.body()
+        
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(content_bytes, 'html.parser', from_encoding="windows-1250")
+        
+        if not soup.find('h1') or "nastaveni-souhlasu" in response.url:
+            await page.goto(url, wait_until="domcontentloaded")
+            await _handle_consent(page)
+            
+            response = await context.request.get(url)
+            content_bytes = await response.body()
+            soup = BeautifulSoup(content_bytes, 'html.parser', from_encoding="windows-1250")
 
-        title = (await page.locator('h1.arttit, h1[itemprop="name headline"]').first.inner_text()).strip()
+        title_el = soup.select_one('h1.arttit, h1[itemprop="name headline"]')
+        title = title_el.get_text(strip=True) if title_el else ""
+        if not title: return None
 
         now = datetime.now()
         date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
-        date_el = page.locator('span[itemprop="datePublished"]')
-        if await date_el.count() > 0:
-            raw_dt = await date_el.get_attribute("content")
+        date_el = soup.select_one('span[itemprop="datePublished"]')
+        if date_el and date_el.get("content"):
+            raw_dt = date_el.get("content")
             if raw_dt:
                 try:
                     raw_dt = raw_dt.strip().replace("T", " ").replace("Z", "").split("+")[0].split(".")[0].strip()
@@ -58,15 +71,14 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                         date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
                 except: pass
 
-        author_els = await page.locator('.authors span[itemprop="name"]').all()
-        author = ", ".join([await el.inner_text() for el in author_els]) if author_els else "Lidovky.cz"
+        author_els = soup.select('.authors span[itemprop="name"]')
+        author = ", ".join([el.get_text(strip=True) for el in author_els]) if author_els else "Lidovky.cz"
 
-        # Merge perex (opener) into full content
-        opener_el = page.locator('div.opener[itemprop="description"]')
-        opener_text = (await opener_el.inner_text()).strip() if await opener_el.count() > 0 else ""
+        opener_el = soup.select_one('div.opener[itemprop="description"]')
+        opener_text = opener_el.get_text(strip=True) if opener_el else ""
 
-        p_elements = await page.locator('div#art-text p').all()
-        body_text = "\n\n".join([await p.inner_text() for p in p_elements if (await p.inner_text()).strip()])
+        p_elements = soup.select('div#art-text p')
+        body_text = "\n\n".join([p.get_text(strip=True) for p in p_elements if p.get_text(strip=True)])
         
         full_content = f"{opener_text}\n\n{body_text}".strip() if opener_text else body_text
 

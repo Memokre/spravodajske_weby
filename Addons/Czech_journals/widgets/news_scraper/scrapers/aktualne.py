@@ -1,0 +1,109 @@
+import asyncio
+from typing import Set, Dict, Any, Optional
+from datetime import datetime
+from playwright.async_api import Page
+from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import AbstractScraper
+
+# --- 1. CONFIGURATION ---
+SCRAPER_CONFIG = {
+    "name": "Aktuálně",
+    "base_url": "https://www.aktualne.cz/",
+    "use_stealth": True,
+    "resource_blocking": True,
+    "locale": "cs-CZ"
+}
+
+# --- 2. HELPER FUNCTIONS ---
+async def _handle_consent(page: Page):
+    """
+    Pomocná funkcia na kliknutie na súhlas s cookies.
+    """
+    try:
+        btn = page.locator('button:has-text("Souhlasím"), #didomi-notice-agree-button').first
+        if await btn.is_visible(timeout=3000):
+            await btn.click()
+            await asyncio.sleep(1) 
+            return True
+    except:
+        pass
+    return False
+
+# --- 3. IMPLEMENTATION ---
+class AktualneScraper(AbstractScraper):
+    async def get_front_page_links(self, page: Page) -> Set[str]:
+        unique_urls = set()
+        try:
+            await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=45000)
+            await _handle_consent(page)
+            
+            links = await page.eval_on_selector_all(
+                "a[href]",
+                "els => els.map(e => e.getAttribute('href'))"
+            )
+            
+            for url in links:
+                if not url: continue
+                
+                # Normalize URL
+                if url.startswith('//'):
+                    url = "https:" + url
+                elif url.startswith('/'):
+                    url = "https://www.aktualne.cz" + url
+                    
+                # Filter valid articles (contain /r~)
+                if "aktualne.cz" in url and "/r~" in url:
+                    unique_urls.add(url.split('?')[0])
+                    
+        except Exception as e:
+            print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
+            
+        return unique_urls
+
+    async def scrape_article(self, page: Page, url: str) -> Optional[Dict[str, Any]]:
+        try:
+            await page.goto(url, wait_until="domcontentloaded", timeout=45000)
+            await _handle_consent(page)
+            
+            # TITLE
+            title_el = page.locator("h1")
+            title = await title_el.inner_text() if await title_el.count() > 0 else ""
+            if not title: return None
+
+            # DATE
+            now = datetime.now()
+            date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
+            date_el = page.locator(".article__date, time, .date").first
+            if await date_el.count() > 0:
+                date_str = await date_el.inner_text()
+
+            # AUTHOR
+            author_el = page.locator(".article__author, [rel='author'], .author").first
+            author = await author_el.inner_text() if await author_el.count() > 0 else "Aktualne.cz"
+
+            # CONTENT
+            content_parts = []
+            paragraphs = await page.locator(".article__content p, article p").all()
+            for p in paragraphs:
+                text = (await p.inner_text()).strip()
+                if text and len(text) > 20: 
+                    content_parts.append(text)
+
+            full_content = "\n\n".join(content_parts)
+            if not full_content: return None
+
+            return {
+                "title": title,
+                "url": url,
+                "date": date_str,
+                "author": author,
+                "source": SCRAPER_CONFIG["name"],
+                "full_content": full_content
+            }
+        except Exception as e:
+            print(f"[{SCRAPER_CONFIG['name']}] Article Error {url}: {e}")
+            return None
+
+# --- Legacy Functional Interface (for backward compatibility) ---
+_scraper = AktualneScraper()
+get_front_page_links = _scraper.get_front_page_links
+scrape_article = _scraper.scrape_article
