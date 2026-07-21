@@ -7,6 +7,7 @@ class ScraperEvents:
     DATA_READY = "data_ready"
     STATUS_CHANGE = "status_change"
     FINISHED = "finished"
+    ARTICLE_FAILED = "article_failed"
 
 class EventBus:
     """

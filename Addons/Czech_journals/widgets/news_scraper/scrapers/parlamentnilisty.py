@@ -20,10 +20,11 @@ async def get_front_page_links(page) -> Set[str]:
             consent_btn = page.locator("button#c-p-bn, button.didomi-continue-without-agreeing")
             if await consent_btn.is_visible(timeout=2000):
                 await consent_btn.click()
-        except: pass
+        except:
+            pass
 
         links = await page.eval_on_selector_all("a", "els => els.map(e => e.href)")
-        article_links = [l for l in links if "parlamentnilisty.cz" in l and ("-" in l or "clanek" in l)]
+        article_links = [l for l in links if "parlamentnilisty.cz" in l and ("-" in l or "clanek" in l) and "/galerie/" not in l and "kodex" not in l]
         unique_urls.update(article_links)
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
@@ -37,7 +38,8 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
 
         title_el = soup.select_one('h1[itemprop="headline"], h1.article-title, h1')
         title = title_el.get_text(strip=True) if title_el else soup.title.text if soup.title else ""
-        if not title: return None
+        if not title:
+            return None
 
         author_el = soup.select_one('.author, [rel="author"], span[itemprop="author"], .article-author, .author-name')
         author = author_el.get_text(strip=True) if author_el else "Parlamentní Listy"
@@ -55,12 +57,14 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                 raw_dt = raw_dt.replace("T", " ").replace("Z", "").split("+")[0].split(".")[0].strip()
                 dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
                 date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
-            except: pass
+            except:
+                pass
 
         body_el = soup.select_one("article, main, .article-content, .article-body, #article-content, .section-content")
         full_content = body_el.get_text(separator="\n", strip=True) if body_el else ""
 
-        if not full_content: return None
+        if not full_content:
+            return None
 
         return {
             "title": title,

@@ -11,6 +11,8 @@ try:
     TRY_CORPUS = True
 except ImportError:
     pass
+    
+from AnyQt.QtWidgets import QMessageBox
 
 class CleanerWorker(QThread):
     progress = pyqtSignal(float)
@@ -67,13 +69,20 @@ class OWCorpusCleaner(OWWidget):
     def __init__(self):
         super().__init__()
         
-        try: self.case_transform = int(self.case_transform)
-        except: self.case_transform = 0
+        try: 
+            self.case_transform = int(self.case_transform)
+        except: 
+            self.case_transform = 0
         
-        try: self.min_length = int(self.min_length)
-        except: self.min_length = 3
-        try: self.max_length = int(self.max_length)
-        except: self.max_length = 20
+        try: 
+            self.min_length = int(self.min_length)
+        except: 
+            self.min_length = 3
+            
+        try: 
+            self.max_length = int(self.max_length)
+        except: 
+            self.max_length = 20
             
         if self.case_transform > 1:
             self.case_transform = 0
@@ -131,3 +140,6 @@ class OWCorpusCleaner(OWWidget):
     def on_cleaning_error(self, message):
         self.progressBarFinished()
         print(f"Cleaning Error: {message}")
+        if self.main_tab:
+            self.main_tab.mark_dirty()
+        QMessageBox.critical(self, "Cleaning Error", f"An error occurred during text cleaning:\n\n{message}")

@@ -36,13 +36,28 @@ class AktualneScraper(AbstractScraper):
             await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=45000)
             await _handle_consent(page)
             
+            last_height = await page.evaluate("document.body.scrollHeight")
+            same_counter = 0
+            while True:
+                await page.mouse.wheel(0, 2000)
+                await asyncio.sleep(1.0)
+                new_height = await page.evaluate("document.body.scrollHeight")
+                if new_height == last_height:
+                    same_counter += 1
+                    if same_counter >= 3:
+                        break
+                else:
+                    same_counter = 0
+                last_height = new_height
+                
             links = await page.eval_on_selector_all(
                 "a[href]",
                 "els => els.map(e => e.getAttribute('href'))"
             )
             
             for url in links:
-                if not url: continue
+                if not url:
+                    continue
                 
                 # Normalize URL
                 if url.startswith('//'):
@@ -65,9 +80,10 @@ class AktualneScraper(AbstractScraper):
             await _handle_consent(page)
             
             # TITLE
-            title_el = page.locator("h1")
+            title_el = page.locator("h1").first
             title = await title_el.inner_text() if await title_el.count() > 0 else ""
-            if not title: return None
+            if not title:
+                return None
 
             # DATE
             now = datetime.now()
@@ -89,7 +105,8 @@ class AktualneScraper(AbstractScraper):
                     content_parts.append(text)
 
             full_content = "\n\n".join(content_parts)
-            if not full_content: return None
+            if not full_content:
+                return None
 
             return {
                 "title": title,

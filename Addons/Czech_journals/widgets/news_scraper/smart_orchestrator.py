@@ -4,6 +4,7 @@ import os
 import chardet
 import re
 import random
+import time
 from datetime import datetime
 from typing import Dict, Any, Optional, List, Callable
 from urllib.parse import urlparse
@@ -81,7 +82,8 @@ async def _run_smart_round_robin(
     event_bus: Optional[EventBus],
     stop_check: Callable[[], bool],
     max_articles: int,
-    match_urls_from_db: bool = True
+    match_urls_from_db: bool = True,
+    max_workers: int = 4
 ):
     results_by_source = {d: [] for d in domains}
     statuses = {d: "gray" for d in domains}
@@ -186,98 +188,133 @@ async def _run_smart_round_robin(
                 await context.close()
 
         if total_items_to_process > 0:
-            emit(ScraperEvents.LOG, f"=== PHASE 2: SCRAPING {total_items_to_process} LINKS ===")
+            emit(ScraperEvents.LOG, f"=== PHASE 2: SCRAPING {total_items_to_process} LINKS (Max Workers: {max_workers}) ===")
             
+            cooldowns = {d: 0.0 for d in domains}
+
             async def process_queue(queues_dict, label):
-                active_domains = [d for d in domains if queues_dict.get(d)]
-                if not active_domains: return
+                active_tasks = set()
                 
-                dom_cycle = cycle(active_domains)
-                while any(len(queues_dict.get(d, [])) > 0 for d in active_domains):
-                    if stop_check(): break
-                    domain = next(dom_cycle)
-                    
-                    if not queues_dict.get(domain) or len(results_by_source[domain]) >= max_articles:
-                        queues_dict[domain] = []
-                        continue
-                    
-                    url = queues_dict[domain].pop(0)
-                    emit(ScraperEvents.LOG, f"[{domain}] Processing: {url}")
-                    site_data = orch.get_site_data(url)
-                    
-                    context = await browser.new_context()
-                    if stealth:
-                        await stealth.apply_stealth_async(context)
-                    page = await context.new_page()
-                    
+                async def worker_task(domain, url, site_data):
                     try:
-                        effective_rules = site_data.copy()
-                        path = urlparse(url).path
-                        overrides = site_data.get("overrides", {})
-                        sorted_paths = sorted(overrides.keys(), key=len, reverse=True)
-                        for op in sorted_paths:
-                            if path.startswith(op):
-                                effective_rules.update(overrides[op])
-                                emit(ScraperEvents.LOG, f"[{domain}] Using path-specific overrides for {op}")
-                                break
+                        context = await browser.new_context()
+                        if stealth:
+                            await stealth.apply_stealth_async(context)
+                        page = await context.new_page()
                         
-                        emit(ScraperEvents.LOG, f"[{domain}] Loading article page...")
-                        await page.goto(url, wait_until="domcontentloaded", timeout=30000)
-                        
-                        fp = site_data.get("consent_fingerprint")
-                        if fp:
-                            emit(ScraperEvents.LOG, f"[{domain}] Applying learned consent...")
-                            await apply_robust_consent(page, fp)
-                            await asyncio.sleep(1)
+                        try:
+                            effective_rules = site_data.copy()
+                            path = urlparse(url).path
+                            overrides = site_data.get("overrides", {})
+                            sorted_paths = sorted(overrides.keys(), key=len, reverse=True)
+                            for op in sorted_paths:
+                                if path.startswith(op):
+                                    effective_rules.update(overrides[op])
+                                    emit(ScraperEvents.LOG, f"[{domain}] Using path-specific overrides for {op}")
+                                    break
                             
-                        if not (await is_article_loaded(page)):
-                            emit(ScraperEvents.LOG, f"[{domain}] Article not loaded, attempting consent bypass...")
-                            await solve_consent_with_verification(page, url)
-                        
-                        emit(ScraperEvents.LOG, f"[{domain}] Extracting metadata...")
-                        title = await smart_get_text(page, effective_rules.get("title_selector"), event_bus=event_bus)
-                        if not title or title == "N/A":
-                            title = await smart_get_text(page, "h1", event_bus=event_bus)
-                            if title and title != "N/A":
-                                emit(ScraperEvents.LOG, f"[{domain}] Info: Used H1 fallback for title.")
-                        
-                        author = await smart_get_text(page, effective_rules.get("author_selector"), event_bus=event_bus)
-                        date_str = await smart_get_text(page, effective_rules.get("date_selector"), event_bus=event_bus)
-                        
-                        emit(ScraperEvents.LOG, f"[{domain}] Extracting body text...")
-                        body = trafilatura.extract(await page.content())
-                        
-                        raw_data = {
-                            "title": title, "author": author, "date": date_str,
-                            "full_content": body, "url": url, "source": domain
-                        }
-                        
-                        fail_reason = None
-                        if not body: fail_reason = "Body extraction failed (Trafilatura returned empty)"
-                        elif len(body) < 200: fail_reason = f"Body too short ({len(body)} chars)"
-                        elif not title or title == "N/A": fail_reason = f"Title missing (N/A) using selector: {effective_rules.get('title_selector')}"
-                        elif len(title) <= 20: fail_reason = f"Title too short ({len(title)} chars): {title[:30]}..."
-                        
-                        if not fail_reason:
-                            final_data = finalize_metadata(raw_data, effective_rules)
-                            final_data['date_published'] = final_data.get('date')
-                            final_data['date'] = final_data.get('date_published')
+                            emit(ScraperEvents.LOG, f"[{domain}] Loading article page...")
+                            await page.goto(url, wait_until="domcontentloaded", timeout=30000)
                             
-                            if database.save_article(final_data):
-                                results_by_source[domain].append(final_data)
-                                all_results.append(final_data)
-                                emit(ScraperEvents.LOG, f"[{domain}] SUCCESS: {final_data.get('title')[:40]}...")
-                                emit(ScraperEvents.PROGRESS, min(99.0, (len(all_results) / (len(all_results) + total_items_to_process)) * 100))
+                            fp = site_data.get("consent_fingerprint")
+                            if fp:
+                                emit(ScraperEvents.LOG, f"[{domain}] Applying learned consent...")
+                                await apply_robust_consent(page, fp)
+                                await asyncio.sleep(1)
+                                
+                            if not (await is_article_loaded(page)):
+                                emit(ScraperEvents.LOG, f"[{domain}] Article not loaded, attempting consent bypass...")
+                                await solve_consent_with_verification(page, url)
+                            
+                            emit(ScraperEvents.LOG, f"[{domain}] Extracting metadata...")
+                            title = await smart_get_text(page, effective_rules.get("title_selector"), event_bus=event_bus)
+                            if not title or title == "N/A":
+                                title = await smart_get_text(page, "h1", event_bus=event_bus)
+                                if title and title != "N/A":
+                                    emit(ScraperEvents.LOG, f"[{domain}] Info: Used H1 fallback for title.")
+                            
+                            author = await smart_get_text(page, effective_rules.get("author_selector"), event_bus=event_bus)
+                            date_str = await smart_get_text(page, effective_rules.get("date_selector"), event_bus=event_bus)
+                            
+                            emit(ScraperEvents.LOG, f"[{domain}] Extracting body text...")
+                            body = trafilatura.extract(await page.content())
+                            
+                            raw_data = {
+                                "title": title, "author": author, "date": date_str,
+                                "full_content": body, "url": url, "source": domain
+                            }
+                            
+                            fail_reason = None
+                            if not body: fail_reason = "Body extraction failed (Trafilatura returned empty)"
+                            elif len(body) < 200: fail_reason = f"Body too short ({len(body)} chars)"
+                            elif not title or title == "N/A": fail_reason = f"Title missing (N/A) using selector: {effective_rules.get('title_selector')}"
+                            elif len(title) <= 20: fail_reason = f"Title too short ({len(title)} chars): {title[:30]}..."
+                            
+                            if not fail_reason:
+                                final_data = finalize_metadata(raw_data, effective_rules)
+                                final_data['date_published'] = final_data.get('date')
+                                final_data['date'] = final_data.get('date_published')
+                                
+                                if database.save_article(final_data):
+                                    results_by_source[domain].append(final_data)
+                                    all_results.append(final_data)
+                                    emit(ScraperEvents.LOG, f"[{domain}] SUCCESS: {final_data.get('title')[:40]}...")
+                                    emit(ScraperEvents.PROGRESS, min(99.0, (len(all_results) / (len(all_results) + total_items_to_process)) * 100))
+                                else:
+                                    emit(ScraperEvents.LOG, f"[{domain}] DB REJECT: Validation failed on save")
+                                    emit(ScraperEvents.ARTICLE_FAILED, domain, url)
                             else:
-                                emit(ScraperEvents.LOG, f"[{domain}] DB REJECT: Validation failed on save")
-                        else:
-                            emit(ScraperEvents.LOG, f"[{domain}] DISCARD: {fail_reason} | {url}")
-                    except Exception as e:
-                        emit(ScraperEvents.LOG, f"[{domain}] Scrape Error for {url}: {e}")
+                                emit(ScraperEvents.LOG, f"[{domain}] DISCARD: {fail_reason} | {url}")
+                                emit(ScraperEvents.ARTICLE_FAILED, domain, url)
+                        except Exception as e:
+                            emit(ScraperEvents.LOG, f"[{domain}] Scrape Error for {url}: {e}")
+                            emit(ScraperEvents.ARTICLE_FAILED, domain, url)
+                        finally:
+                            await page.close()
+                            await context.close()
                     finally:
-                        await page.close()
-                        await context.close()
-                    await asyncio.sleep(random.uniform(0.5, 1.5))
+                        cooldowns[domain] = time.time() + random.uniform(1.0, 3.0)
+
+                while any(len(queues_dict.get(d, [])) > 0 for d in domains) or active_tasks:
+                    if stop_check():
+                        break
+
+                    if active_tasks:
+                        done, _ = await asyncio.wait(active_tasks, return_when=asyncio.FIRST_COMPLETED, timeout=0.1)
+                        for task in done:
+                            active_tasks.remove(task)
+
+                    while len(active_tasks) < max_workers:
+                        if stop_check(): break
+                        now = time.time()
+                        
+                        ready_domains = []
+                        for domain in domains:
+                            is_active = any(getattr(t, 'domain_name', None) == domain for t in active_tasks)
+                            if not is_active and queues_dict.get(domain) and len(results_by_source[domain]) < max_articles:
+                                if now >= cooldowns[domain]:
+                                    ready_domains.append(domain)
+                                    
+                        if not ready_domains:
+                            break
+                            
+                        if not match_urls_from_db: 
+                            ready_domains.sort(key=lambda d: len(queues_dict[d]), reverse=True)
+                        else:
+                            ready_domains.sort(key=lambda d: max_articles - len(results_by_source[d]), reverse=True)
+                            
+                        best_domain = ready_domains[0]
+                        url = queues_dict[best_domain].pop(0)
+                        
+                        emit(ScraperEvents.LOG, f"[{best_domain}] Processing: {url}")
+                        site_data = orch.get_site_data(url)
+                        
+                        task = asyncio.create_task(worker_task(best_domain, url, site_data))
+                        task.domain_name = best_domain
+                        active_tasks.add(task)
+
+                    if not active_tasks:
+                        await asyncio.sleep(0.2)
 
             await process_queue(primary_queues, "Primary")
             if not stop_check():
@@ -300,7 +337,7 @@ async def _run_smart_round_robin(
         if p: await p.stop()
         return all_results, statuses
 
-def run_smart_scraper(domains, stop_check_callback, max_articles=10, match_urls_from_db=True, event_bus: EventBus = None):
+def run_smart_scraper(domains, stop_check_callback, max_articles=10, match_urls_from_db=True, event_bus: EventBus = None, max_workers=4):
     """
     Synchronous entry point for the smart scraper orchestrator.
     """
@@ -311,7 +348,8 @@ def run_smart_scraper(domains, stop_check_callback, max_articles=10, match_urls_
         event_bus=event_bus,
         stop_check=stop_check_callback,
         max_articles=max_articles,
-        match_urls_from_db=match_urls_from_db
+        match_urls_from_db=match_urls_from_db,
+        max_workers=max_workers
     ))
 
 async def is_article_loaded(page: Page) -> bool:

@@ -47,10 +47,10 @@ class IDnesScraper(AbstractScraper):
                 
                 # Using your specific selector logic for the front page
                 links = await page.eval_on_selector_all(
-                    "#articles-to-change .art a[href]",
+                    "a[href]",
                     "els => els.map(e => e.href)"
                 )
-                unique_urls.update([l for l in links if "idnes.cz/zpravy" in l or "idnes.cz/ekonomika" in l])
+                unique_urls.update([l for l in links if ("idnes.cz/zpravy" in l or "idnes.cz/ekonomika" in l) and ".A" in l])
         except Exception as e:
             print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
         return unique_urls
@@ -107,8 +107,10 @@ class IDnesScraper(AbstractScraper):
             if raw_dt:
                 try:
                     raw_dt = raw_dt.strip().replace("T", " ").replace("Z", "")
-                    if "+" in raw_dt: raw_dt = raw_dt.split("+")[0]
-                    if "." in raw_dt: raw_dt = raw_dt.split(".")[0]
+                    if "+" in raw_dt:
+                        raw_dt = raw_dt.split("+")[0]
+                    if "." in raw_dt:
+                        raw_dt = raw_dt.split(".")[0]
                     raw_dt = raw_dt.strip()
 
                     dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")

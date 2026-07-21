@@ -1,7 +1,7 @@
 import asyncio
 import random
 from typing import Callable, List, Dict, Any, Optional
-from itertools import cycle 
+import time
 
 from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import BrowserManager
 from Addons.Czech_journals import database
@@ -37,7 +37,8 @@ async def _run_round_robin(
     event_bus: Optional[EventBus],
     stop_check: Callable[[], bool],
     max_articles: int,
-    only_new_articles: bool
+    only_new_articles: bool,
+    max_workers: int = 4
 ):
     """
     Internal orchestrator logic using a round-robin approach to scrape articles.
@@ -137,46 +138,74 @@ async def _run_round_robin(
         total_progress_target = attainable_count if attainable_count > 0 else 1
         
         if total_items_to_process > 0:
-            emit(ScraperEvents.LOG, f"=== PHASE 2: SCRAPING {total_items_to_process} ARTICLES ===")
+            emit(ScraperEvents.LOG, f"=== PHASE 2: SCRAPING {total_items_to_process} ARTICLES (Max Workers: {max_workers}) ===")
             
-            scraping_sources = list(source_names)
-            source_cycle = cycle(scraping_sources)
-            
-            while any(len(queues.get(s, [])) > 0 for s in scraping_sources):
-                if stop_check(): break
-                name = next(source_cycle)
+            cooldowns = {name: 0.0 for name in source_names}
+            active_tasks = set()
 
-                if not queues.get(name) or len(results_by_source[name]) >= max_articles:
-                    queues[name] = [] 
-                    continue 
-
-                module = SCRAPERS[name]
-                config = getattr(module, "SCRAPER_CONFIG", {})
-                manager = managers[name]
-                url = queues[name].pop(0)
-                
-                ctx = await manager.create_context_for_source(config) 
-                page = await ctx.new_page()
-                
+            async def worker_task(name, url, manager, config, module):
                 try:
-                    data = await module.scrape_article(page, url)
-
-                    if data and bool(data.get("full_content", "").strip()):
-                        database.save_article(data)
-                        results_by_source[name].append(data)
-                        all_results.append(data)
-                        
-                        emit(ScraperEvents.PROGRESS, min(100.0, (len(all_results) / total_progress_target) * 100))
-                        emit(ScraperEvents.LOG, f"[{name}] Saved: {data.get('title', 'Unknown')[:30]}...")
-                    else:
-                        emit(ScraperEvents.LOG, f"[{name}] Dropped/Failed: {url[:40]}...") 
-                except Exception as e:
-                    emit(ScraperEvents.LOG, f"[{name}] Scrape Error: {e}")
+                    ctx = await manager.create_context_for_source(config) 
+                    page = await ctx.new_page()
+                    try:
+                        data = await module.scrape_article(page, url)
+                        if data and bool(data.get("full_content", "").strip()):
+                            database.save_article(data)
+                            results_by_source[name].append(data)
+                            all_results.append(data)
+                            emit(ScraperEvents.PROGRESS, min(100.0, (len(all_results) / total_progress_target) * 100))
+                            emit(ScraperEvents.LOG, f"[{name}] Saved: {data.get('title', 'Unknown')[:30]}...")
+                        else:
+                            emit(ScraperEvents.LOG, f"[{name}] Dropped/Failed: {url[:40]}...") 
+                            emit(ScraperEvents.ARTICLE_FAILED, name, url)
+                    except Exception as e:
+                        emit(ScraperEvents.LOG, f"[{name}] Scrape Error: {e}")
+                        emit(ScraperEvents.ARTICLE_FAILED, name, url)
+                    finally:
+                        await page.close()
+                        await ctx.close()
                 finally:
-                    await page.close()
-                    await ctx.close()
-                
-                await asyncio.sleep(random.uniform(1.0, 3.0)) 
+                    cooldowns[name] = time.time() + random.uniform(1.0, 3.0)
+
+            while any(len(queues.get(s, [])) > 0 for s in source_names) or active_tasks:
+                if stop_check():
+                    break
+
+                if active_tasks:
+                    done, _ = await asyncio.wait(active_tasks, return_when=asyncio.FIRST_COMPLETED, timeout=0.1)
+                    for task in done:
+                        active_tasks.remove(task)
+
+                while len(active_tasks) < max_workers:
+                    if stop_check(): break
+                    now = time.time()
+                    
+                    ready_domains = []
+                    for name in source_names:
+                        is_active = any(getattr(t, 'domain_name', None) == name for t in active_tasks)
+                        if not is_active and queues.get(name) and len(results_by_source[name]) < max_articles:
+                            if now >= cooldowns[name]:
+                                ready_domains.append(name)
+                                
+                    if not ready_domains:
+                        break 
+                        
+                    if only_new_articles:
+                        ready_domains.sort(key=lambda d: len(queues[d]), reverse=True)
+                    else:
+                        ready_domains.sort(key=lambda d: max_articles - len(results_by_source[d]), reverse=True)
+                        
+                    best_name = ready_domains[0]
+                    url = queues[best_name].pop(0)
+                    
+                    module = SCRAPERS[best_name]
+                    config = getattr(module, "SCRAPER_CONFIG", {})
+                    task = asyncio.create_task(worker_task(best_name, url, managers[best_name], config, module))
+                    task.domain_name = best_name
+                    active_tasks.add(task)
+
+                if not active_tasks:
+                    await asyncio.sleep(0.2)
         
         for name in source_names:
             if statuses[name] in ["red", "green", "yellow"]: continue
@@ -199,7 +228,7 @@ async def _run_round_robin(
             await manager.stop()
         return all_results, statuses
 
-def run_scraper(source_names, stop_check_callback, max_articles=10, only_new_articles=False, event_bus: EventBus = None):
+def run_scraper(source_names, stop_check_callback, max_articles=10, only_new_articles=False, event_bus: EventBus = None, max_workers=4):
     """
     Main entry point for running the scraper.
     Uses the provided event_bus to publish events (Pub/Sub pattern).
@@ -209,5 +238,6 @@ def run_scraper(source_names, stop_check_callback, max_articles=10, only_new_art
         event_bus=event_bus,
         stop_check=stop_check_callback,
         max_articles=max_articles,
-        only_new_articles=only_new_articles
+        only_new_articles=only_new_articles,
+        max_workers=max_workers
     ))

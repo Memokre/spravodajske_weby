@@ -37,6 +37,7 @@ def main():
     parser = argparse.ArgumentParser(description="Standalone News Scraper Automation for Orange3 Czech Journals")
     parser.add_argument("--sources", nargs="+", help="Sources to scrape (e.g. 'iDnes' 'seznamzpravy.cz'). All if omitted.")
     parser.add_argument("--limit", type=int, default=20, help="Max articles per source (default: 20)")
+    parser.add_argument("--workers", type=int, default=4, help="Max concurrent workers/browsers (default: 4)")
     parser.add_argument("--db-match", action="store_true", help="Match against database (if set, pulls existing from DB instead of only new)")
     
     args = parser.parse_args()
@@ -65,6 +66,7 @@ def main():
     print(f"Started: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"Sources: {', '.join(valid_selected)}")
     print(f"Limit:   {args.limit} articles/source")
+    print(f"Workers: {args.workers} concurrent browsers")
     print(f"DB Match:{args.db_match} (If False, scrapes {args.limit} NEW articles)")
     print("="*40 + "\n")
 
@@ -83,7 +85,8 @@ def main():
             stop_check_callback=lambda: False,
             max_articles=args.limit,
             only_new_articles=not args.db_match,
-            event_bus=news_bus
+            event_bus=news_bus,
+            max_workers=args.workers
         )
         if stats: all_statuses.update(stats)
         if res:
@@ -103,7 +106,8 @@ def main():
             stop_check_callback=lambda: False,
             max_articles=args.limit,
             match_urls_from_db=args.db_match,
-            event_bus=smart_bus
+            event_bus=smart_bus,
+            max_workers=args.workers
         )
         if stats: all_statuses.update(stats)
         if res:

@@ -43,12 +43,14 @@ async def get_front_page_links(page) -> Set[str]:
             new_height = await page.evaluate("document.body.scrollHeight")
             if new_height == last_height:
                 same_counter += 1
-                if same_counter >= 5: break
-            else: same_counter = 0
+                if same_counter >= 5:
+                    break
+            else:
+                same_counter = 0
             last_height = new_height
 
-        links = await page.eval_on_selector_all("h3.media-title a", "els => els.map(e => e.href)")
-        unique_urls.update(links)
+        links = await page.eval_on_selector_all("a[href]", "els => els.map(e => e.href)")
+        unique_urls.update([l for l in links if 'zpravy.tiscali.cz' in l])
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
     return unique_urls
@@ -87,8 +89,10 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         if raw_dt:
             try:
                 raw_dt = raw_dt.replace("T", " ").replace("Z", "")
-                if "+" in raw_dt: raw_dt = raw_dt.split("+")[0]
-                if "." in raw_dt: raw_dt = raw_dt.split(".")[0]
+                if "+" in raw_dt:
+                    raw_dt = raw_dt.split("+")[0]
+                if "." in raw_dt:
+                    raw_dt = raw_dt.split(".")[0]
                 raw_dt = raw_dt.strip()
 
                 dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")

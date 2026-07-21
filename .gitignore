@@ -50,3 +50,8 @@ to_do.md
 run_news_sync.bat
 how_to.txt
 notes/
+
+# Debug Automation
+Scheduled_scripts/run_automation_debug.py
+Scheduled_scripts/run_debug_automation.bat
+Scheduled_scripts/failed_urls.txt

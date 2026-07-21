@@ -157,8 +157,10 @@ class MainTab(QWidget):
         def run_background_download():
             try:
                 import stanza
-                stanza.download('cs')
-            except Exception: pass
+                res_dir = os.path.expanduser('~/stanza_resources')
+                stanza.download('cs', dir=res_dir)
+            except Exception as e: 
+                print(f"Stanza download error: {e}")
             finally:
                 self.download_btn.setEnabled(True)
                 self.download_btn.setText("Redownload Models")
@@ -168,23 +170,30 @@ class MainTab(QWidget):
         try:
             import stanza
             from Addons.Czech_journals import funcs
-        except ImportError:
-            return corpus
+        except ImportError as e:
+            raise Exception(f"Failed to import required modules (stanza or funcs). {e}")
 
         lang = 'cs'
         res_dir = os.path.expanduser('~/stanza_resources')
         if not os.path.exists(os.path.join(res_dir, lang)):
-            try: stanza.download(lang)
-            except: pass
+            try: 
+                stanza.download(lang, dir=res_dir)
+            except Exception as e: 
+                raise Exception(f"Failed to download Stanza models automatically. Error: {e}")
 
         pos_keys = ["keep_nouns", "keep_verbs", "keep_adj", "keep_propn", "keep_adv"]
         has_pos_filter = any(settings.get(k, False) for k in pos_keys)
         procs = 'tokenize,lemma,pos' if has_pos_filter else 'tokenize,lemma'
         
         try:
-            nlp = stanza.Pipeline(lang=lang, processors=procs, use_gpu=False, verbose=False, download_method=None)
+            nlp = stanza.Pipeline(lang=lang, dir=res_dir, processors=procs, use_gpu=False, verbose=False, download_method=None)
         except TypeError:
-            nlp = stanza.Pipeline(lang=lang, processors=procs, use_gpu=False, verbose=False)
+            try:
+                nlp = stanza.Pipeline(lang=lang, dir=res_dir, processors=procs, use_gpu=False, verbose=False)
+            except Exception as e:
+                raise Exception(f"Failed to load Stanza Pipeline: {e}\nTry deleting '{res_dir}' and redownloading.")
+        except Exception as e:
+            raise Exception(f"Failed to load Stanza Pipeline: {e}\nTry deleting '{res_dir}' and redownloading.")
 
         allowed = []
         if settings.get("keep_nouns"): allowed.append('NOUN')
@@ -194,10 +203,13 @@ class MainTab(QWidget):
         if settings.get("keep_adv"): allowed.append('ADV')
 
         def clean_text(text):
-            if not text or not isinstance(text, str): return ""
+            if not text or not isinstance(text, str): 
+                return ""
             if "\\" in text:
-                try: text = text.encode('utf-8').decode('unicode-escape')
-                except: pass
+                try: 
+                    text = text.encode('utf-8').decode('unicode-escape')
+                except: 
+                    pass
             text = unicodedata.normalize('NFKC', text)
             
             doc = nlp(text)
@@ -213,11 +225,14 @@ class MainTab(QWidget):
                     token = re.sub(r'[^\w\s]', '', token).strip()
                     
                     c_transform = int(settings.get("case_transform", 0))
-                    if c_transform == 0: token = token.lower()
-                    elif c_transform == 1: token = token.upper()
+                    if c_transform == 0: 
+                        token = token.lower()
+                    elif c_transform == 1: 
+                        token = token.upper()
 
                     t_len = len(token)
-                    if t_len == 0: continue 
+                    if t_len == 0: 
+                        continue
 
                     if settings.get("min_len_active", False):
                         if t_len < int(settings.get("min_length", 0)):
@@ -240,7 +255,8 @@ class MainTab(QWidget):
             original_text = str(row_dict.get('full_content', ""))
             row_dict['full_content'] = clean_text(original_text)
             for k, v in row_dict.items():
-                if isinstance(v, np.float64): row_dict[k] = float(v)
+                if isinstance(v, np.float64): 
+                    row_dict[k] = float(v)
             new_data_list.append(row_dict)
             progress_cb((i + 1) / total * 100)
 

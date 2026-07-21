@@ -8,7 +8,7 @@ import re
 # --- 1. CONFIGURATION ---
 SCRAPER_CONFIG = {
     "name": "Kurzy",
-    "base_url": "https://www.kurzy.cz/zpravy/",
+    "base_url": "https://www.kurzy.cz",
     "use_stealth": False,
     "resource_blocking": False,
     "locale": "cs-CZ"

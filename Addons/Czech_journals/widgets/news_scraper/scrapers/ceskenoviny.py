@@ -27,6 +27,18 @@ async def get_front_page_links(page) -> Set[str]:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
         await page.wait_for_selector("a[href*='/zpravy/']", timeout=10000)
         
+        last_height = await page.evaluate("document.body.scrollHeight")
+        same_counter = 0
+        while True:
+            await page.mouse.wheel(0, 2000)
+            await asyncio.sleep(1.0)
+            new_height = await page.evaluate("document.body.scrollHeight")
+            if new_height == last_height:
+                same_counter += 1
+                if same_counter >= 3: break
+            else: same_counter = 0
+            last_height = new_height
+        
         soup = BeautifulSoup(await page.content(), 'html.parser')
         for a in soup.find_all("a", href=True):
             href = a["href"]
