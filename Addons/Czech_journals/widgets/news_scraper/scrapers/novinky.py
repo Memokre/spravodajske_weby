@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 import re
 from datetime import datetime, timedelta
 from typing import Set, Dict, Any, Optional
@@ -31,7 +31,7 @@ async def get_front_page_links(page) -> Set[str]:
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
         await _handle_consent(page)
-                for _ in range(3):
+        for _ in range(3):
             await page.evaluate("window.scrollBy(0, document.body.scrollHeight)")
             await asyncio.sleep(1.0)
         

@@ -20,8 +20,8 @@ async def get_front_page_links(page) -> Set[str]:
         for _ in range(3):
             await page.evaluate("window.scrollBy(0, document.body.scrollHeight)")
             await asyncio.sleep(1.0)
-try:
-            consent_btn = page.locator("button#c-p-bn, button.didomi-continue-without-agreeing")
+        try:
+            consent_btn = page.locator("button#c-p-bn")
             if await consent_btn.is_visible(timeout=2000):
                 await consent_btn.click()
         except: pass

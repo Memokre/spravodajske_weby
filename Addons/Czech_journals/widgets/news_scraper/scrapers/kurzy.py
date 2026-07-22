@@ -63,6 +63,11 @@ async def _handle_consent(page):
                 await btn.click()
                 await asyncio.sleep(2)
                 return True
+        try:
+            consent_btn = page.locator("button#c-p-bn")
+            if await consent_btn.is_visible(timeout=2000):
+                await consent_btn.click()
+        except: pass
     except: pass
     return False
 

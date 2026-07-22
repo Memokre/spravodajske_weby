@@ -22,16 +22,16 @@ async def _handle_consent(page):
 
 async def get_front_page_links(page) -> Set[str]:
     unique_urls = set()
-try:
+    try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
         await _handle_consent(page)
-                for _ in range(3):
+        for _ in range(3):
             await page.evaluate("window.scrollBy(0, document.body.scrollHeight)")
             await asyncio.sleep(1.0)
-            links = await page.eval_on_selector_all("a[href*='lidovky.cz/']", "els => els.map(e => e.href)")
-            for link in links:
-                if ".A" in link and "lidovky.cz/" in link and "tv.idnes" not in link and "blog.idnes" not in link:
-                    unique_urls.add(link)
+        links = await page.eval_on_selector_all("a[href*='lidovky.cz/']", "els => els.map(e => e.href)")
+        for link in links:
+            if ".A" in link and "lidovky.cz/" in link and "tv.idnes" not in link and "blog.idnes" not in link:
+                unique_urls.add(link)
     except Exception: pass
     return unique_urls
 

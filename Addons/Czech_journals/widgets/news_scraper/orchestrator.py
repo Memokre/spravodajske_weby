@@ -36,6 +36,26 @@ def get_available_sources() -> List[str]:
     """Returns a sorted list of all registered news source names."""
     return sorted(list(SCRAPERS.keys()))
 
+def is_valid_article(data: Optional[Dict[str, Any]]) -> tuple[bool, str]:
+    """
+    Validates if the scraped data represents a legitimate news article.
+    Acts as a bouncer before saving to the database.
+    """
+    if not data:
+        return False, "No data returned"
+        
+    title = data.get("title", "").strip()
+    if not title or len(title) < 5 or "404" in title or "Not Found" in title:
+        return False, "Missing or invalid title"
+        
+    content = data.get("full_content", "").strip()
+    if len(content) < 150:
+        return False, f"Content too short ({len(content)} chars)"
+        
+    # We do NOT enforce strict Date/Author checks since some sites omit them or they are hard to parse.
+    
+    return True, "Valid"
+
 async def _run_round_robin(
     source_names: List[str],
     event_bus: Optional[EventBus],
@@ -153,14 +173,15 @@ async def _run_round_robin(
                     page = await ctx.new_page()
                     try:
                         data = await module.scrape_article(page, url)
-                        if data and bool(data.get("full_content", "").strip()):
+                        is_valid, reason = is_valid_article(data)
+                        if is_valid:
                             database.save_article(data)
                             results_by_source[name].append(data)
                             all_results.append(data)
                             emit(ScraperEvents.PROGRESS, min(100.0, (len(all_results) / total_progress_target) * 100))
                             emit(ScraperEvents.LOG, f"[{name}] Saved: {data.get('title', 'Unknown')[:30]}...")
                         else:
-                            emit(ScraperEvents.LOG, f"[{name}] Dropped/Failed: {url[:40]}...") 
+                            emit(ScraperEvents.LOG, f"[{name}] Dropped (Invalid: {reason}): {url[:40]}...") 
                             emit(ScraperEvents.ARTICLE_FAILED, name, url)
                     except Exception as e:
                         emit(ScraperEvents.LOG, f"[{name}] Scrape Error: {e}")
