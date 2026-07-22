@@ -16,7 +16,11 @@ async def get_front_page_links(page) -> Set[str]:
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
         
-        # Click cookie consent if it exists (CT24 usually uses standard CPID button)
+        
+        for _ in range(3):
+            await page.evaluate("window.scrollBy(0, document.body.scrollHeight)")
+            await asyncio.sleep(1.0)
+# Click cookie consent if it exists (CT24 usually uses standard CPID button)
         try:
             consent_btn = page.locator("button#c-p-bn")
             if await consent_btn.is_visible(timeout=2000):

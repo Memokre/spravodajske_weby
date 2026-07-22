@@ -40,17 +40,16 @@ class IDnesScraper(AbstractScraper):
             await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
             await _handle_consent(page)
 
-            for _ in range(5):
-                await page.keyboard.press("PageDown")
-                await page.mouse.wheel(0, 2500)
-                await asyncio.sleep(1.2)
+                    for _ in range(3):
+            await page.evaluate("window.scrollBy(0, document.body.scrollHeight)")
+            await asyncio.sleep(1.0)
                 
                 # Using your specific selector logic for the front page
                 links = await page.eval_on_selector_all(
                     "a[href]",
                     "els => els.map(e => e.href)"
                 )
-                unique_urls.update([l for l in links if ("idnes.cz/zpravy" in l or "idnes.cz/ekonomika" in l) and ".A" in l])
+                unique_urls.update([l for l in links if "idnes.cz" in l and ".A" in l and "/s/" not in l and "tv.idnes" not in l and "blog.idnes" not in l and "reality.idnes" not in l])
         except Exception as e:
             print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
         return unique_urls

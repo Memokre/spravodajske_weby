@@ -8,7 +8,7 @@ from Addons.Czech_journals import database
 from Addons.Czech_journals.widgets.news_scraper.event_bus import EventBus, ScraperEvents
 from Addons.Czech_journals.widgets.news_scraper.scrapers import (
     novinky, echo24, idnes, lidovky, kurzy, denik, seznamzpravy, ceskenoviny, aktualne, tiscali, ct24,
-    irozhlas, e15, parlamentnilisty
+    irozhlas, e15, parlamentnilisty, hn, euro, penize, forum24
 )
 
 SCRAPERS = {
@@ -25,7 +25,11 @@ SCRAPERS = {
     "ČT24": ct24,
     "iRozhlas.cz": irozhlas,
     "E15.cz": e15,
-    "Parlamentní Listy": parlamentnilisty
+    "Parlamentní Listy": parlamentnilisty,
+    "Hospodářské noviny": hn,
+    "Euro.cz": euro,
+    "Peníze.cz": penize,
+    "Forum24": forum24
 }
 
 def get_available_sources() -> List[str]:

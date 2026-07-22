@@ -31,9 +31,9 @@ async def get_front_page_links(page) -> Set[str]:
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
         await _handle_consent(page)
-        for _ in range(5):
-            await page.keyboard.press("PageDown")
-            await asyncio.sleep(0.8)
+                for _ in range(3):
+            await page.evaluate("window.scrollBy(0, document.body.scrollHeight)")
+            await asyncio.sleep(1.0)
         
         soup = BeautifulSoup(await page.content(), 'html.parser')
         for link in soup.select('a[href]'):
