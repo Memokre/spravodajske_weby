@@ -21,11 +21,8 @@ except ImportError:
 
 from Addons.Czech_journals.widgets.news_scraper.scraper_tab import ScraperTab
 from Addons.Czech_journals.widgets.news_scraper.db_tab import DatabaseTab
-from Addons.Czech_journals.widgets.news_scraper.learning_tab import LearningTab
 from Addons.Czech_journals.widgets.news_scraper.log_tab import LogTab
-from Addons.Czech_journals.widgets.news_scraper.edit_tab import EditTab
 
-from Addons.Czech_journals.widgets.news_scraper.smart_orchestrator import SmartOrchestrator, _run_smart_round_robin
 from Addons.Czech_journals.widgets.news_scraper.orchestrator import run_scraper as run_hardcoded
 
 from Addons.Czech_journals.widgets.news_scraper.event_bus import EventBus, ScraperEvents
@@ -42,12 +39,11 @@ class MergedWorker(QThread):
     sig_partial_data = pyqtSignal(object)
     sig_finished = pyqtSignal(object)
 
-    def __init__(self, sources_tuples, limit, match_urls_from_db, orch):
+    def __init__(self, sources_tuples, limit, match_urls_from_db):
         super().__init__()
         self.sources_tuples = sources_tuples
         self.limit = limit
         self.match_urls_from_db = match_urls_from_db
-        self.orch = orch
         self._is_stopped = False
 
     def stop(self):
@@ -55,23 +51,15 @@ class MergedWorker(QThread):
 
     def run(self):
         hardcoded_sources = [src for t, src in self.sources_tuples if t == "hardcoded"]
-        smart_sources = [src for t, src in self.sources_tuples if t == "smart"]
 
         all_results = []
         all_statuses = {}
 
         if hardcoded_sources and not self._is_stopped:
-            self.sig_log.emit(f"--- Starting Hardcoded Scrapers: {len(hardcoded_sources)} sources ---")
+            self.sig_log.emit(f"--- Starting Scrapers: {len(hardcoded_sources)} sources ---")
             news_bus = EventBus()
             news_bus.subscribe(ScraperEvents.LOG, self.sig_log.emit)
-            
-            def scale_hardcoded_progress(p):
-                if smart_sources:
-                    self.sig_progress.emit(p * 0.5)
-                else:
-                    self.sig_progress.emit(p)
-                    
-            news_bus.subscribe(ScraperEvents.PROGRESS, scale_hardcoded_progress)
+            news_bus.subscribe(ScraperEvents.PROGRESS, self.sig_progress.emit)
             news_bus.subscribe(ScraperEvents.STATUS_CHANGE, self.sig_status.emit)
             news_bus.subscribe(ScraperEvents.DATA_READY, self.sig_partial_data.emit)
 
@@ -84,39 +72,6 @@ class MergedWorker(QThread):
             )
             if res: all_results.extend(res)
             if stats: all_statuses.update(stats)
-
-        if smart_sources and not self._is_stopped:
-            self.sig_log.emit(f"--- Starting Smart Scrapers: {len(smart_sources)} sources ---")
-            smart_bus = EventBus()
-            smart_bus.subscribe(ScraperEvents.LOG, self.sig_log.emit)
-            
-            def scale_smart_progress(p):
-                if hardcoded_sources:
-                    self.sig_progress.emit(50.0 + (p * 0.5))
-                else:
-                    self.sig_progress.emit(p)
-                    
-            smart_bus.subscribe(ScraperEvents.PROGRESS, scale_smart_progress)
-            smart_bus.subscribe(ScraperEvents.STATUS_CHANGE, self.sig_status.emit)
-            smart_bus.subscribe(ScraperEvents.DATA_READY, self.sig_partial_data.emit)
-
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            try:
-                smart_res, smart_stats = loop.run_until_complete(_run_smart_round_robin(
-                    domains=smart_sources,
-                    orch=self.orch,
-                    event_bus=smart_bus,
-                    stop_check=lambda: self._is_stopped,
-                    max_articles=self.limit,
-                    match_urls_from_db=self.match_urls_from_db
-                ))
-                if smart_res: all_results.extend(smart_res)
-                if smart_stats: all_statuses.update(smart_stats)
-            except Exception as e:
-                self.sig_log.emit(f"Smart Scraper Error: {e}")
-            finally:
-                loop.close()
 
         if not self._is_stopped:
             self.sig_finished.emit((all_results, all_statuses))
@@ -154,7 +109,6 @@ class OWNewsScraper(OWWidget):
     def __init__(self):
         super().__init__()
         self.should_stop = False
-        self.orch = SmartOrchestrator()
 
         self.sig_log.connect(self.log)
         self.sig_progress.connect(self.progressBarSet)
@@ -192,16 +146,6 @@ class OWNewsScraper(OWWidget):
         t2 = gui.createTabPage(self.tabs_widget, "Database")
         self.db_tab = DatabaseTab(t2, self)
         t2.layout().addWidget(self.db_tab)
-        
-        # Tab 3: Learning
-        t3 = gui.createTabPage(self.tabs_widget, "Learning")
-        self.learning_tab = LearningTab(t3, self)
-        t3.layout().addWidget(self.learning_tab)
-        
-        # Tab 4: Edit
-        t4 = gui.createTabPage(self.tabs_widget, "Edit")
-        self.edit_tab = EditTab(t4, self)
-        t4.layout().addWidget(self.edit_tab)
         
         self.splitter.addWidget(self.tabs_container)
         
@@ -248,7 +192,6 @@ class OWNewsScraper(OWWidget):
         
     def refresh_all_tabs(self):
         self.scraper_tab.refresh_sources()
-        self.edit_tab.refresh()
         self.db_tab.refresh_ui()
 
     def _cleanup_thread(self):
@@ -262,7 +205,7 @@ class OWNewsScraper(OWWidget):
         self._cleanup_thread()
         self.progressBarInit()
         self._worker_thread = QThread()
-        self._worker = MergedWorker(sources_tuples, limit, self.match_urls_from_db, self.orch)
+        self._worker = MergedWorker(sources_tuples, limit, self.match_urls_from_db)
         self._worker.moveToThread(self._worker_thread)
         self._worker_thread.started.connect(self._worker.run)
         

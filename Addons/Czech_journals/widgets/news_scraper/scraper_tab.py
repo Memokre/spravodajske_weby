@@ -11,7 +11,6 @@ class ScraperTab(QWidget):
     def __init__(self, parent_tab, main_widget):
         super().__init__(parent_tab) 
         self.main = main_widget
-        self.orch = self.main.orch  # SmartOrchestrator
         self.is_scraping = False
         self._updating = False
         
@@ -80,12 +79,6 @@ class ScraperTab(QWidget):
         self.btn_toggle = gui.button(box_control, self, "START SCRAPING", callback=self.toggle_scraping)
         self.update_button_style(scraping=False)
         self.main_layout.addWidget(box_control)
-        
-        # Training shortcut
-        self.btn_add = QPushButton("Add New Site (Train)")
-        self.btn_add.setStyleSheet("padding: 5px;")
-        self.btn_add.clicked.connect(lambda: self.main.tabs_widget.setCurrentIndex(2))
-        self.main_layout.addWidget(self.btn_add)
 
     def refresh_sources(self):
         self.source_list.clear()
@@ -98,16 +91,6 @@ class ScraperTab(QWidget):
             item.setCheckState(Qt.Unchecked)
             # data holds a tuple: (type, identifier). type is 'hardcoded' or 'smart'
             item.setData(Qt.UserRole, ("hardcoded", src))
-            item.setIcon(self.create_dot_icon("gray"))
-            self.source_list.addItem(item)
-            
-        # 2. Smart sources
-        for domain, site_data in self.orch.knowledge.items():
-            name = site_data.get("friendly_name", domain)
-            item = QListWidgetItem(name)
-            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-            item.setCheckState(Qt.Unchecked)
-            item.setData(Qt.UserRole, ("smart", domain))
             item.setIcon(self.create_dot_icon("gray"))
             self.source_list.addItem(item)
 
@@ -143,7 +126,7 @@ class ScraperTab(QWidget):
             "<li><span style='color: #F44336;'>●</span> <b>Red:</b> Critical Failure!</li>"
             "<li><span style='color: #FFEB3B;'>●</span> <b>Yellow:</b> Partial Success.</li>"
             "<li><span style='color: #9E9E9E;'>●</span> <b>Gray:</b> Idle / Pending.</li>"
-            "<li><b>🔒 Lock Icon:</b> Hardcoded source. Cannot be edited via Learning tab.</li>"
+            "<li><b>🔒 Lock Icon:</b> Hardcoded source.</li>"
             "</ul>"
         )
         msg.exec_()

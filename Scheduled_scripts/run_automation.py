@@ -11,7 +11,6 @@ if parent_dir not in sys.path:
 
 try:
     from Addons.Czech_journals.widgets.news_scraper import orchestrator as news_orchestrator
-    from Addons.Czech_journals.widgets.news_scraper.smart_orchestrator import SmartOrchestrator, run_smart_scraper
     
     from Addons.Czech_journals.widgets.news_scraper.event_bus import EventBus, ScraperEvents
 except ImportError as e:
@@ -42,23 +41,15 @@ def main():
     
     args = parser.parse_args()
 
-    # Load hardcoded and smart sources
+    # Load hardcoded sources
     available_hardcoded = news_orchestrator.get_available_sources()
     
-    smart_orch = SmartOrchestrator()
-    available_smart = list(smart_orch.knowledge.keys())
-    
-    all_available = available_hardcoded + available_smart
-    
-    selected = args.sources if args.sources else all_available
+    selected = args.sources if args.sources else available_hardcoded
     
     # Filter
-    hardcoded_to_run = [s for s in selected if s in available_hardcoded]
-    smart_to_run = [s for s in selected if s in available_smart]
-    
-    valid_selected = hardcoded_to_run + smart_to_run
+    valid_selected = [s for s in selected if s in available_hardcoded]
     if not valid_selected:
-        print(f"No valid sources selected. Available: {', '.join(all_available)}")
+        print(f"No valid sources selected. Available: {', '.join(available_hardcoded)}")
         return
 
     print(f"\n" + "="*40)
@@ -74,14 +65,14 @@ def main():
     all_statuses = {}
 
     # 1. Run Hardcoded
-    if hardcoded_to_run:
+    if valid_selected:
         print("\n--- Running Hardcoded Scrapers ---")
         news_bus = EventBus()
         news_bus.subscribe(ScraperEvents.LOG, cli_logger)
         news_bus.subscribe(ScraperEvents.PROGRESS, cli_progress)
 
         res, stats = news_orchestrator.run_scraper(
-            source_names=hardcoded_to_run,
+            source_names=valid_selected,
             stop_check_callback=lambda: False,
             max_articles=args.limit,
             only_new_articles=not args.db_match,
@@ -92,27 +83,6 @@ def main():
         if res:
             for r in res:
                 src = r.get("source", "Unknown")
-                summary[src] = summary.get(src, 0) + 1
-
-    # 2. Run Smart
-    if smart_to_run:
-        print("\n--- Running Smart Scrapers ---")
-        smart_bus = EventBus()
-        smart_bus.subscribe(ScraperEvents.LOG, cli_logger)
-        smart_bus.subscribe(ScraperEvents.PROGRESS, cli_progress)
-
-        res, stats = run_smart_scraper(
-            domains=smart_to_run,
-            stop_check_callback=lambda: False,
-            max_articles=args.limit,
-            match_urls_from_db=args.db_match,
-            event_bus=smart_bus,
-            max_workers=args.workers
-        )
-        if stats: all_statuses.update(stats)
-        if res:
-            for r in res:
-                src = r.get("source", r.get("domain", "Unknown"))
                 summary[src] = summary.get(src, 0) + 1
 
     print(f"\n" + "="*40)
