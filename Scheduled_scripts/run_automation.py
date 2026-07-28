@@ -17,13 +17,34 @@ except ImportError as e:
     print(f"Error: Could not import scraper modules. Ensure you are in the project root. {e}")
     sys.exit(1)
 
+import time
+import threading
+
+last_activity_time = time.time()
+
+def update_activity():
+    global last_activity_time
+    last_activity_time = time.time()
+
+def timeout_monitor():
+    while True:
+        time.sleep(5)
+        if time.time() - last_activity_time > 60:
+            print("\n\n[TIMEOUT] No activity for 60 seconds. Hanging detected. Terminating run...")
+            os._exit(1)
+
+# Start the monitor thread
+threading.Thread(target=timeout_monitor, daemon=True).start()
+
 def cli_logger(message):
+    update_activity()
     import re
     clean_msg = re.sub('<[^<]+?>', '', message)
     timestamp = datetime.now().strftime("%H:%M:%S")
     print(f"[{timestamp}] {clean_msg}")
 
 def cli_progress(value):
+    update_activity()
     bar_length = 20
     filled_length = int(round(bar_length * value / 100))
     bar = '=' * filled_length + '-' * (bar_length - filled_length)

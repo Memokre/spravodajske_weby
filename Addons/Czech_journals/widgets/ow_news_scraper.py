@@ -46,10 +46,29 @@ class MergedWorker(QThread):
         self.match_urls_from_db = match_urls_from_db
         self._is_stopped = False
 
+        import time
+        import threading
+        self.last_activity_time = time.time()
+        
+        def timeout_monitor():
+            while not self._is_stopped:
+                time.sleep(5)
+                if time.time() - self.last_activity_time > 60:
+                    self.sig_log.emit("<b><font color='red'>[TIMEOUT] Scraper Anti-Freeze: No activity for 60 seconds. Aborting scraper...</font></b>")
+                    self.stop()
+                    break
+                    
+        self.monitor_thread = threading.Thread(target=timeout_monitor, daemon=True)
+
+    def update_activity(self):
+        import time
+        self.last_activity_time = time.time()
+
     def stop(self):
         self._is_stopped = True
 
     def run(self):
+        self.monitor_thread.start()
         hardcoded_sources = [src for t, src in self.sources_tuples if t == "hardcoded"]
 
         all_results = []
@@ -58,8 +77,17 @@ class MergedWorker(QThread):
         if hardcoded_sources and not self._is_stopped:
             self.sig_log.emit(f"--- Starting Scrapers: {len(hardcoded_sources)} sources ---")
             news_bus = EventBus()
-            news_bus.subscribe(ScraperEvents.LOG, self.sig_log.emit)
-            news_bus.subscribe(ScraperEvents.PROGRESS, self.sig_progress.emit)
+            
+            def on_log(msg):
+                self.update_activity()
+                self.sig_log.emit(msg)
+                
+            def on_progress(p):
+                self.update_activity()
+                self.sig_progress.emit(p)
+                
+            news_bus.subscribe(ScraperEvents.LOG, on_log)
+            news_bus.subscribe(ScraperEvents.PROGRESS, on_progress)
             news_bus.subscribe(ScraperEvents.STATUS_CHANGE, self.sig_status.emit)
             news_bus.subscribe(ScraperEvents.DATA_READY, self.sig_partial_data.emit)
 
