@@ -59,12 +59,11 @@ class AbstractScraper(ABC):
                 if segment in path:
                     return False
 
-            # 4. Exclude very short paths often used for categories/homepages
-            # Path will always start with '/' if it exists.
-            # e.g., '/' -> segments: ['', '']
-            # e.g., '/magazin' -> segments: ['', 'magazin']
-            segments = [s for s in path.split('/') if s]
-            if len(segments) <= 1:
+            # 4. Exclude exact category paths
+            invalid_exact_paths = [
+                '/', '/magazin', '/sport', '/cestovani', '/zpravodajstvi', '/ekonomika', '/zeny'
+            ]
+            if path.rstrip('/') in invalid_exact_paths or path in invalid_exact_paths:
                 return False
 
             return True

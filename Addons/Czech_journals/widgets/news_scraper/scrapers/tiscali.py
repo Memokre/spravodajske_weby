@@ -37,7 +37,8 @@ async def get_front_page_links(page) -> Set[str]:
 
         last_height = await page.evaluate("document.body.scrollHeight")
         same_counter = 0
-        while True:
+        scroll_count = 0
+        while scroll_count < 15:
             await page.mouse.wheel(0, 2000)
             await asyncio.sleep(1.0)
             new_height = await page.evaluate("document.body.scrollHeight")
@@ -48,6 +49,7 @@ async def get_front_page_links(page) -> Set[str]:
             else:
                 same_counter = 0
             last_height = new_height
+            scroll_count += 1
 
         from .base_scraper import AbstractScraper
         links = await page.eval_on_selector_all("a[href]", "els => els.map(e => e.href)")
