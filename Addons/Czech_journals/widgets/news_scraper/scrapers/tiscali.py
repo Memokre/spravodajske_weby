@@ -28,7 +28,7 @@ async def get_front_page_links(page) -> Set[str]:
     """Harvests ALL article URLs from the front page by scrolling to the bottom."""
     unique_urls = set()
     try:
-        await page.goto(SCRAPER_CONFIG["base_url"], wait_until="networkidle", timeout=60000)
+        await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
         await _handle_consent(page)
 
         if await page.locator("button.btn.btn-load-more").is_visible():
