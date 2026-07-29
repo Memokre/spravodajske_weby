@@ -1,6 +1,7 @@
 import asyncio
 from typing import Optional, Dict, Set, Any
 from abc import ABC, abstractmethod
+from urllib.parse import urlparse
 from playwright.async_api import async_playwright, Playwright, Browser, BrowserContext, Page
 try:
     from playwright_stealth import Stealth 
@@ -28,6 +29,47 @@ class AbstractScraper(ABC):
     async def scrape_article(self, page: Page, url: str) -> Optional[Dict[str, Any]]:
         """Extract article metadata and content."""
         pass
+
+    @staticmethod
+    def is_valid_article_url(url: str, base_domain: str = None) -> bool:
+        """
+        Validates if a harvested URL is likely a real article.
+        Rules out common non-article patterns (tags, categories, galleries, external domains).
+        """
+        try:
+            parsed = urlparse(url)
+            path = parsed.path
+            netloc = parsed.netloc
+
+            # 1. Enforce base domain if provided
+            if base_domain:
+                if base_domain not in netloc:
+                    return False
+
+            # 2. Exclude common non-text media subdomains
+            if netloc.startswith('video.') or netloc == 'premium.ikiosek.cz':
+                return False
+
+            # 3. Exclude common non-article path patterns
+            invalid_path_segments = [
+                '/foto', '/tag/', '/tagy/', '/temata/', '/profily/', 
+                '/arena/', '/prave-ted/', '/kalendar/', '/actions/'
+            ]
+            for segment in invalid_path_segments:
+                if segment in path:
+                    return False
+
+            # 4. Exclude very short paths often used for categories/homepages
+            # Path will always start with '/' if it exists.
+            # e.g., '/' -> segments: ['', '']
+            # e.g., '/magazin' -> segments: ['', 'magazin']
+            segments = [s for s in path.split('/') if s]
+            if len(segments) <= 1:
+                return False
+
+            return True
+        except Exception:
+            return False
 
 class BrowserManager:
     """

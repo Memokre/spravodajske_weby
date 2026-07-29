@@ -29,7 +29,8 @@ async def get_front_page_links(page) -> Set[str]:
         links = await page.eval_on_selector_all("a", "els => els.map(e => e.href)")
         # iRozhlas articles usually have a specific structure, but generally any link with many slashes or ending in html is an article
         article_links = [l for l in links if "irozhlas.cz" in l and (l.count("/") >= 4 or "-" in l) and not l.endswith("/")]
-        unique_urls.update(article_links)
+        from .base_scraper import AbstractScraper
+        unique_urls.update([l for l in article_links if AbstractScraper.is_valid_article_url(l)])
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
     return unique_urls

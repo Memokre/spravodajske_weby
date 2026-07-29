@@ -28,7 +28,9 @@ async def get_front_page_links(page) -> Set[str]:
                 if "/kalkulacky/" not in href and "/rubrika/" not in href and "/tag/" not in href:
                     slug = href.rstrip("/").split("/")[-1]
                     if "-" in slug and any(char.isdigit() for char in slug):
-                        unique_urls.add(href)
+                        from .base_scraper import AbstractScraper
+                        if AbstractScraper.is_valid_article_url(href):
+                            unique_urls.add(href)
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
     return unique_urls

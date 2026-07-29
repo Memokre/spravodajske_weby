@@ -31,7 +31,9 @@ async def get_front_page_links(page) -> Set[str]:
         links = await page.eval_on_selector_all("a[href*='lidovky.cz/']", "els => els.map(e => e.href)")
         for link in links:
             if ".A" in link and "lidovky.cz/" in link and "tv.idnes" not in link and "blog.idnes" not in link:
-                unique_urls.add(link)
+                from .base_scraper import AbstractScraper
+                if AbstractScraper.is_valid_article_url(link):
+                    unique_urls.add(link)
     except Exception: pass
     return unique_urls
 

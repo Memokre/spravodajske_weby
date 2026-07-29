@@ -67,7 +67,9 @@ class AktualneScraper(AbstractScraper):
                     
                 # Filter valid articles (contain /r~)
                 if "aktualne.cz" in url and "/r~" in url:
-                    unique_urls.add(url.split('?')[0])
+                    from .base_scraper import AbstractScraper
+                    if AbstractScraper.is_valid_article_url(url):
+                        unique_urls.add(url.split('?')[0])
                     
         except Exception as e:
             print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")

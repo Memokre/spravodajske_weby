@@ -29,7 +29,8 @@ async def get_front_page_links(page) -> Set[str]:
 
         links = await page.eval_on_selector_all("a", "els => els.map(e => e.href)")
         article_links = [l for l in links if "parlamentnilisty.cz" in l and ("-" in l or "clanek" in l) and "/galerie/" not in l and "kodex" not in l]
-        unique_urls.update(article_links)
+        from .base_scraper import AbstractScraper
+        unique_urls.update([l for l in article_links if AbstractScraper.is_valid_article_url(l)])
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
     return unique_urls

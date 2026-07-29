@@ -49,8 +49,10 @@ async def get_front_page_links(page) -> Set[str]:
                 same_counter = 0
             last_height = new_height
 
+        from .base_scraper import AbstractScraper
         links = await page.eval_on_selector_all("a[href]", "els => els.map(e => e.href)")
-        unique_urls.update([l for l in links if 'zpravy.tiscali.cz' in l])
+        valid_links = [l for l in links if 'zpravy.tiscali.cz' in l and AbstractScraper.is_valid_article_url(l)]
+        unique_urls.update(valid_links)
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
     return unique_urls

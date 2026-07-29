@@ -26,7 +26,9 @@ async def get_front_page_links(page) -> Set[str]:
                     href = "https://www.euro.cz" + href
                 if ("/clanky/" in href or "/byznys/" in href or "/politika/" in href or "/light/" in href) and len(href) > 40:
                     if "/rubrika/" not in href and "/tag/" not in href and "/autor/" not in href:
-                        unique_urls.add(href)
+                        from .base_scraper import AbstractScraper
+                        if AbstractScraper.is_valid_article_url(href, base_domain="euro.cz"):
+                            unique_urls.add(href)
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
     return unique_urls
