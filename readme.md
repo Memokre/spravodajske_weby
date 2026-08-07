@@ -1,21 +1,25 @@
-# Orange3 Czech News Scraper
+# Orange3 Czech News Toolset
 
-A powerful, stealth-oriented web scraping add-on for **Orange Data Mining**. 
+A powerful ecosystem of three specialized web scraping and NLP processing add-ons for **Orange Data Mining**. 
 
-This add-on allows you to fetch news and articles from various Czech sources (including **Seznam Zprávy**, **iDNES**, **Novinky**, **České noviny**, **ČT24**, **iRozhlas**, **E15**, and more), store them in a local database, and export them directly into Orange workflows for text analysis. It is designed to work seamlessly with the **Orange3-Text** add-on.
+This add-on suite allows you to fetch news from various Czech sources (including **Seznam Zprávy**, **iDNES**, **Novinky**, etc.), automatically process the text using advanced lemmatization with Stanza, and precisely filter the corpus for robust text analytics. It is designed to work seamlessly with the **Orange3-Text** add-on.
 
-## 🚀 Features
+## 🚀 The Three Widgets
 
-* **Stealth Scraping:** Uses `Playwright` + `playwright-stealth` to bypass anti-bot detection and handle dynamic JavaScript content.
-* **Asynchronous Architecture:** Fast, concurrent scraping of multiple articles.
-* **Local Database:** Automatically saves scraped articles to a local SQLite database (`czech_journals.sqlite`) to prevent duplicate requests and build a historical dataset.
-* **Advanced Filtering:** Filter exported data by:
-    * **Time:** Today, Yesterday, This Week, Last X Days, or Custom Date Ranges.
-    * **Source:** Select specific news sources from your database.
-*   **Text Mining Ready:** Outputs data as:
-    *   **Data Table:** Standard Orange table with metadata.
-    *   **Corpus:** Specialized object for `Orange3-Text` (connects directly to *Bag of Words*, *Word Cloud*, etc.).
-*   **Standalone Automation:** Run the scraper from the command line or schedule it as a Windows task without opening Orange3.
+1. **Czech News Scraper**: 
+   - **Stealth Scraping:** Uses `Playwright` + `playwright-stealth` to bypass anti-bot detection and handle dynamic JavaScript content.
+   - **Local Database:** Automatically saves scraped articles to a local SQLite database (`czech_journals.sqlite`) to prevent duplicate requests and build a historical dataset.
+   - **Advanced Filtering:** Filter exported data by custom date ranges or source.
+
+2. **Czech Lemmatizer**:
+   - **Morphological Analysis:** Uses Stanford's state-of-the-art NLP models (Stanza) to lemmatize Czech text and extract Part-of-Speech tags.
+   - **Multithreading:** Runs background worker processes to utilize multiple CPU cores for massive performance gains.
+   - **Database Cache:** Persistently caches lemmatized tokens back into the SQLite database. Reprocessing the same text is instantaneous on subsequent runs.
+
+3. **Czech Corpus Cleaner**:
+   - **Linguistic Filtering:** Slices the lemmatized data by selectively keeping specific parts of speech (e.g., Nouns, Verbs, Adjectives).
+   - **Word Constraints:** Omit excessively short or long words, and normalize text case.
+   - **Text Mining Ready:** Outputs a specialized `Corpus` object ready for Word Clouds and Bag of Words models.
 
 ## 🤖 Standalone Automation
 
