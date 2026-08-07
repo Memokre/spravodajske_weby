@@ -76,7 +76,21 @@ class ScraperTab(QWidget):
 
         # Row 3: Control
         box_control = gui.widgetBox(self, "Control")
-        self.btn_toggle = gui.button(box_control, self, "START SCRAPING", callback=self.toggle_scraping)
+        control_layout = QHBoxLayout()
+        
+        self.btn_toggle = gui.button(None, self, "START SCRAPING", callback=self.toggle_scraping)
+        self.btn_toggle.setFixedHeight(40)
+        
+        self.btn_save_startup = QPushButton("💾")
+        self.btn_save_startup.setFixedSize(40, 40)
+        self.btn_save_startup.setToolTip("Save these settings to run automatically when workflow opens")
+        self.btn_save_startup.setStyleSheet("background-color: #607D8B; color: white; border-radius: 4px; font-size: 18px;")
+        self.btn_save_startup.clicked.connect(self.save_startup_action)
+        
+        control_layout.addWidget(self.btn_toggle, 1)
+        control_layout.addWidget(self.btn_save_startup)
+        
+        box_control.layout().addLayout(control_layout)
         self.update_button_style(scraping=False)
         self.main_layout.addWidget(box_control)
 
@@ -143,6 +157,20 @@ class ScraperTab(QWidget):
                 self.toggle_scraping()
         else:
             super().keyPressEvent(event)
+
+    def save_startup_action(self):
+        selected = self.get_selected_sources()
+        if not selected:
+            QMessageBox.warning(self, "Error", "Please select at least one source to save as startup action.")
+            return
+            
+        self.main.startup_action = "scrape"
+        self.main.startup_settings = {
+            "sources": selected,
+            "limit": self.spin_limit.value()
+        }
+        self.main.log("Saved Scraper startup action.")
+        self.main.switch_to_startup_tab()
 
     def toggle_scraping(self):
         self.btn_toggle.setEnabled(False)

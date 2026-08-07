@@ -22,6 +22,7 @@ except ImportError:
 from Addons.Czech_journals.widgets.news_scraper.scraper_tab import ScraperTab
 from Addons.Czech_journals.widgets.news_scraper.db_tab import DatabaseTab
 from Addons.Czech_journals.widgets.news_scraper.log_tab import LogTab
+from Addons.Czech_journals.widgets.news_scraper.on_start_tab import OnStartTab
 
 from Addons.Czech_journals.widgets.news_scraper.orchestrator import run_scraper as run_hardcoded
 
@@ -121,6 +122,8 @@ class OWNewsScraper(OWWidget):
     selected_source_index = Setting(0)
     show_debug = Setting(True)
     match_urls_from_db = Setting(True)
+    startup_action = Setting("")
+    startup_settings = Setting({})
     
     # --- THREAD SIGNALS ---
     sig_log = pyqtSignal(str)
@@ -165,6 +168,11 @@ class OWNewsScraper(OWWidget):
         self.db_tab = DatabaseTab(t2, self)
         t2.layout().addWidget(self.db_tab)
         
+        # Tab 3: On Start
+        t3 = gui.createTabPage(self.tabs_widget, "On Start")
+        self.on_start_tab = OnStartTab(t3, self)
+        t3.layout().addWidget(self.on_start_tab)
+        
         self.splitter.addWidget(self.tabs_container)
         
         self.log_container = QWidget()
@@ -187,6 +195,48 @@ class OWNewsScraper(OWWidget):
         
         self._worker_thread = None
         self._worker = None
+
+        # Execute startup action if configured
+        from AnyQt.QtCore import QTimer
+        QTimer.singleShot(1000, self.execute_startup_action)
+
+    def switch_to_startup_tab(self):
+        self.on_start_tab.refresh_ui()
+        self.tabs_widget.setCurrentIndex(2)
+
+    def execute_startup_action(self):
+        if not self.startup_action:
+            return
+            
+        self.log(f"Executing saved startup action: {self.startup_action}")
+        self.tabs_widget.setCurrentIndex(2)
+        
+        if self.startup_action == "scrape":
+            sources = self.startup_settings.get("sources", [])
+            limit = self.startup_settings.get("limit", 10)
+            if sources:
+                self.start_scraping(sources, limit)
+        elif self.startup_action == "export":
+            # For DB export, the state is mostly handled by setting the DB tab values manually
+            # But we can just use the db_tab's get_selected_domains mechanism if we set them.
+            # However, for simplicity, we bypass the UI and just call database fetching directly:
+            start = self.startup_settings.get("start")
+            end = self.startup_settings.get("end")
+            limit = self.startup_settings.get("limit", 100)
+            sort_newest = self.startup_settings.get("sort_newest", True)
+            domains = self.startup_settings.get("domains", [])
+            
+            if not domains: return
+            from Addons.Czech_journals import database
+            import pandas as pd
+            rows = database.fetch_articles_filtered(
+                start, end, limit=limit, sort_newest=sort_newest, domains=domains
+            )
+            if rows:
+                for r in rows:
+                    r['source'] = r.get('domain', r.get('source'))
+                self.log(f"Startup: Exported {len(rows)} articles from DB.")
+                self.process_output(pd.DataFrame(rows))
 
     def log(self, message):
         self.log_tab.log(message)

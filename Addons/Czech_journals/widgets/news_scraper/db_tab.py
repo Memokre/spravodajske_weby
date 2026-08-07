@@ -120,7 +120,7 @@ class DatabaseTab(QWidget):
         row1.addWidget(QLabel("Limit per Domain:"))
         self.spin_limit = QSpinBox()
         self.spin_limit.setRange(1, 10000)
-        self.spin_limit.setValue(100)
+        self.spin_limit.setValue(10)
         row1.addWidget(self.spin_limit)
         
         self.rb_newest = QRadioButton("Newest First")
@@ -140,8 +140,15 @@ class DatabaseTab(QWidget):
         self.btn_load.setFixedHeight(40)
         self.btn_load.setStyleSheet("font-weight: bold; background-color: #4CAF50; color: white; border-radius: 4px;")
         
+        self.btn_save_startup = QPushButton("💾")
+        self.btn_save_startup.setFixedSize(40, 40)
+        self.btn_save_startup.setToolTip("Save these settings to run automatically when workflow opens")
+        self.btn_save_startup.setStyleSheet("background-color: #607D8B; color: white; border-radius: 4px; font-size: 18px;")
+        self.btn_save_startup.clicked.connect(self.save_startup_action)
+        
         btn_row.addWidget(self.btn_delete, 1)
         btn_row.addWidget(self.btn_load, 4)
+        btn_row.addWidget(self.btn_save_startup)
         box_export.layout().addLayout(btn_row)
 
         layout.addWidget(box_export)
@@ -157,6 +164,25 @@ class DatabaseTab(QWidget):
             self.load_data()
         else:
             super().keyPressEvent(event)
+
+    def save_startup_action(self):
+        selected_doms = self.get_selected_domains()
+        if not selected_doms:
+            from AnyQt.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "Error", "Please select at least one domain to save as startup action.")
+            return
+            
+        start, end = self.get_dates()
+        self.main.startup_action = "export"
+        self.main.startup_settings = {
+            "start": start,
+            "end": end,
+            "limit": self.spin_limit.value(),
+            "sort_newest": self.rb_newest.isChecked(),
+            "domains": selected_doms
+        }
+        self.main.log("Saved Database Export startup action.")
+        self.main.switch_to_startup_tab()
 
     def get_dates(self):
         mode = self.combo_mode.currentIndex()
@@ -243,6 +269,10 @@ class DatabaseTab(QWidget):
                 
             self.main.log(f"Exported {len(rows)} articles from DB.")
             self.main.process_output(pd.DataFrame(rows))
+            
+            from AnyQt.QtCore import QTimer
+            self.btn_load.setText("ARTICLES EXPORTED!")
+            QTimer.singleShot(2000, lambda: self.btn_load.setText("EXPORT ARTICLES"))
 
     def delete_data(self):
         selected_doms = self.get_selected_domains()

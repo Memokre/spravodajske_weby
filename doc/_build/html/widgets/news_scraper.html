@@ -36,7 +36,7 @@
             
   <section id="czech-news-scraper">
 <h1>Czech News Scraper<a class="headerlink" href="#czech-news-scraper" title="Link to this heading">¶</a></h1>
-<p>Scrapes articles from various Czech news portals and saves them to a local database.</p>
+<p>Scrapes articles from various Czech news portals and saves them to a local database. It combines both hardcoded scraping logic for known sites and a smart scraper engine.</p>
 <section id="signals">
 <h2>Signals<a class="headerlink" href="#signals" title="Link to this heading">¶</a></h2>
 <p><strong>Inputs</strong>:
@@ -54,19 +54,25 @@ An Orange Corpus object suitable for text analysis tasks.</p></li>
 <section id="description">
 <h2>Description<a class="headerlink" href="#description" title="Link to this heading">¶</a></h2>
 <p>The <strong>Czech News Scraper</strong> is a data retrieval widget that connects to supported Czech news websites (e.g., iDNES, Novinky, Deník) to download article text.</p>
-<p>The widget operates in three main modes (tabs):</p>
+<p>The widget operates in three main areas:</p>
 <p><strong>1. Scraper Tab</strong>
 This is the main control area for acquiring new data.
-- <strong>Select Sources</strong>: Choose which websites to scrape.
-- <strong>Max Articles</strong>: Limit the number of articles to download per source in this run.
-- <strong>Only New</strong>: If checked, the scraper will skip URLs that already exist in the database (faster).
-- <strong>Start/Stop</strong>: Controls the scraping process.</p>
+- <strong>Select Sources</strong>: Choose which websites to scrape. Hardcoded sources are marked with a 🔒 (Lock Icon).
+- <strong>Match Article URLs from DB</strong>: If activated, already scraped articles found again will be returned from the database instead of being downloaded again.
+- <strong>Article Limit (per source)</strong>: Limit the number of articles to download per source in this run.
+- <strong>START SCRAPING / STOP SCRAPING</strong>: Controls the scraping process.</p>
+<p><em>Status Signaling Guide:</em>
+- ● <strong>Blue:</strong> Running…
+- ● <strong>Green:</strong> Success!
+- ● <strong>Red:</strong> Critical Failure!
+- ● <strong>Yellow:</strong> Partial Success.
+- ● <strong>Gray:</strong> Idle / Pending.</p>
 <p><strong>2. Database Tab</strong>
 Manages the locally stored data.
 - <strong>Records Count</strong>: Shows how many articles are currently saved in your local SQL database.
 - <strong>Maintenance</strong>: Options to clear the database or export specific views.</p>
-<p><strong>3. Logs Tab</strong>
-Displays real-time logs, progress updates, and error messages during the scraping process.</p>
+<p><strong>3. Logs Sidebar</strong>
+Displays real-time logs, progress updates, and error messages during the scraping process. It can be toggled using the “Show Logs &gt;” button.</p>
 <p><strong>Notes</strong>
 - The widget saves data incrementally. You can stop scraping and resume later; data already fetched is saved to the internal database.
 - The output signals (<strong>Data</strong> and <strong>Corpus</strong>) are updated automatically when scraping finishes or when you interact with database controls.</p>

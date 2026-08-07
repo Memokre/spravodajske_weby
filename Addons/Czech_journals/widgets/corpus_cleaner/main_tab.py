@@ -153,22 +153,24 @@ class MainTab(QWidget):
             
             final_words = []
             
-            if tagged_json_str and tagged_json_str != "None":
+            if tagged_json_str and tagged_json_str != "None" and tagged_json_str.strip():
                 try:
-                    tokens = json.parse(tagged_json_str) if hasattr(json, 'parse') else json.loads(tagged_json_str)
-                    for tok in tokens:
-                        # With the new architecture, the Lemmatizer already decided if it's lemma or word
-                        # and placed it in 't'.
-                        target = tok.get('t', '')
-                        pos = tok.get('p', '')
-                        
-                        if has_pos_filter and pos not in allowed_pos:
-                            continue
+                    parsed = json.loads(tagged_json_str)
+                    if isinstance(parsed, list):
+                        for tok in parsed:
+                            if not isinstance(tok, dict): continue
+                            target = tok.get('t', '')
+                            pos = tok.get('p', '')
                             
-                        if len(target) < min_len or len(target) > max_len:
-                            continue
+                            if has_pos_filter and pos not in allowed_pos:
+                                continue
                             
-                        final_words.append(target)
+                            if min_len > 0 and len(target) < min_len:
+                                continue
+                            if max_len < 999 and len(target) > max_len:
+                                continue
+                                
+                            final_words.append(target)
                 except Exception:
                     # Fallback if json is corrupted
                     final_words = original_text.split()

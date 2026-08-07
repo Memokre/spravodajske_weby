@@ -21,8 +21,13 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
     date_var = TimeVariable("date_published")
     tagged_var = StringVariable("tagged_content")
 
+    print(f"--- DEBUG FUNCS ---")
+    print(f"transform_to_corpus received {len(rows)} rows.")
+    
     meta_values = [] 
     for row in rows:
+        if row is None:
+            continue
         val = row.get('date_published') or row.get('date')
         time_val = float('nan')
         

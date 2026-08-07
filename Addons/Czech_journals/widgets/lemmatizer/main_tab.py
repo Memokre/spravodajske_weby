@@ -176,20 +176,30 @@ class MainTab(QWidget):
                 uncached.append({"id": i, "text": original_text, "url": url, "row_dict": row_dict})
             else:
                 final_tokens = []
+                is_valid = False
                 try:
                     parsed = json.loads(tagged_json_str)
-                    for tok in parsed:
-                        w = tok.get("w", "")
-                        l = tok.get("l", w)
-                        p = tok.get("p", "")
-                        target = l if do_lemma else w
-                        final_tokens.append({"t": target, "p": p})
+                    if isinstance(parsed, list) and len(parsed) > 0:
+                        is_valid = True
+                        for tok in parsed:
+                            if not isinstance(tok, dict): 
+                                is_valid = False
+                                break
+                            w = tok.get("w", "")
+                            l = tok.get("l", w)
+                            p = tok.get("p", "")
+                            target = l if do_lemma else w
+                            final_tokens.append({"t": target, "p": p})
                 except Exception:
-                    pass
+                    is_valid = False
                 
-                row_dict['tagged_content'] = json.dumps(final_tokens)
-                row_dict['full_content'] = " ".join([tok["t"] for tok in final_tokens])
-                new_data_list[i] = row_dict
+                if not is_valid:
+                    # If corrupted, re-process it
+                    uncached.append({"id": i, "text": original_text, "url": url, "row_dict": row_dict})
+                else:
+                    row_dict['tagged_content'] = json.dumps(final_tokens)
+                    row_dict['full_content'] = " ".join([tok["t"] for tok in final_tokens])
+                    new_data_list[i] = row_dict
                 
         self.append_log(f"Found {total - len(uncached)} cached articles. {len(uncached)} remaining to process.")
         
@@ -219,9 +229,11 @@ class MainTab(QWidget):
                 pool = mp.Pool(processes=num_threads, initializer=init_worker, initargs=(log_queue,))
                 self.current_pool = pool
                 try:
-                    iterator = pool.imap_unordered(process_line, line_generator(), chunksize=5)
+                    async_results = []
+                    for line in line_generator():
+                        async_results.append(pool.apply_async(process_line, (line,)))
                     
-                    while True:
+                    while async_results:
                         # Drain the worker log queue
                         while not log_queue.empty():
                             try:
@@ -238,52 +250,74 @@ class MainTab(QWidget):
                             self.append_log("Process aborted by user setting changes.")
                             return None
                             
-                        try:
-                            result_json = iterator.next(timeout=0.5)
-                        except mp.TimeoutError:
-                            continue
-                        except StopIteration:
-                            break
+                        # Process ready results
+                        not_ready = []
+                        for r in async_results:
+                            if r.ready():
+                                try:
+                                    result_json = r.get()
+                                except Exception as e:
+                                    self.append_log(f"Worker Error: {e}")
+                                    result_json = None
+                                    
+                                if result_json:
+                                    out_f.write(result_json + '\n')
+                                    out_f.flush()
+                                    
+                                    # Update UI state and database
+                                    try:
+                                        result_data = json.loads(result_json)
+                                    except Exception:
+                                        result_data = {}
+                                        
+                                    if not isinstance(result_data, dict):
+                                        result_data = {}
+                                        
+                                    row_idx = result_data.get("id", -1)
+                                    if row_idx == -1:
+                                        continue
+                                        
+                                    tags = result_data.get("tags", [])
+                                    if not isinstance(tags, list):
+                                        tags = []
+                                    
+                                    # Find original url and row_dict
+                                    target_item = next(item for item in uncached if item["id"] == row_idx)
+                                    url = target_item["url"]
+                                    row_dict = target_item["row_dict"]
+                                    
+                                    # Cache original Stanza JSON to database (w, l, p)
+                                    original_tags_json = json.dumps(tags)
+                                    if url:
+                                        database.update_article_tags(url, original_tags_json)
+                                        
+                                    # Format for Corpus based on Checkbox (t, p)
+                                    final_tokens = []
+                                    for tok in tags:
+                                        if not isinstance(tok, dict): continue
+                                        w = tok.get("w", "")
+                                        l = tok.get("l", w)
+                                        p = tok.get("p", "")
+                                        target = l if do_lemma else w
+                                        final_tokens.append({"t": target, "p": p})
+                                        
+                                    row_dict['tagged_content'] = json.dumps(final_tokens)
+                                    row_dict['full_content'] = " ".join([tok["t"] for tok in final_tokens])
+                                    new_data_list[row_idx] = row_dict
+                                    
+                                    count += 1
+                                    
+                                    # Show total processed explicitly as requested
+                                    if count % 10 == 0 or count == len(uncached):
+                                        self.append_log(f"Lemmatized article {count} / {len(uncached)}")
+                                        
+                                    progress_cb(((total - len(uncached) + count) / total) * 100)
+                            else:
+                                not_ready.append(r)
                             
-                        if result_json:
-                            out_f.write(result_json + '\n')
-                            out_f.flush()
-                            
-                            # Update UI state and database
-                            result_data = json.loads(result_json)
-                            row_idx = result_data["id"]
-                            tags = result_data.get("tags", [])
-                            
-                            # Find original url and row_dict
-                            target_item = next(item for item in uncached if item["id"] == row_idx)
-                            url = target_item["url"]
-                            row_dict = target_item["row_dict"]
-                            
-                            # Cache original Stanza JSON to database (w, l, p)
-                            original_tags_json = json.dumps(tags)
-                            if url:
-                                database.update_article_tags(url, original_tags_json)
-                                
-                            # Format for Corpus based on Checkbox (t, p)
-                            final_tokens = []
-                            for tok in tags:
-                                w = tok.get("w", "")
-                                l = tok.get("l", w)
-                                p = tok.get("p", "")
-                                target = l if do_lemma else w
-                                final_tokens.append({"t": target, "p": p})
-                                
-                            row_dict['tagged_content'] = json.dumps(final_tokens)
-                            row_dict['full_content'] = " ".join([tok["t"] for tok in final_tokens])
-                            new_data_list[row_idx] = row_dict
-                            
-                        count += 1
+                        async_results = not_ready
+                        time.sleep(0.05)
                         
-                        # Show total processed explicitly as requested
-                        if count % 10 == 0 or count == len(uncached):
-                            self.append_log(f"Lemmatized article {count} / {len(uncached)}")
-                            
-                        progress_cb(((total - len(uncached) + count) / total) * 100)
                 except Exception as e:
                     if getattr(self, 'should_stop', False):
                         self.append_log("Process aborted by user setting changes.")
@@ -306,5 +340,14 @@ class MainTab(QWidget):
         else:
             progress_cb(100.0)
 
+        # Filter out any articles that completely failed to process and remained None
+        original_len = len(new_data_list)
+        new_data_list = [d for d in new_data_list if d is not None]
+        
+        print(f"--- DEBUG LEMMATIZER ---")
+        print(f"Original length: {original_len}")
+        print(f"Filtered length (without None): {len(new_data_list)}")
+        print(f"Number of None elements dropped: {original_len - len(new_data_list)}")
+        
         self.append_log("Processing complete. Transforming to corpus...")
         return funcs.transform_to_corpus(new_data_list)

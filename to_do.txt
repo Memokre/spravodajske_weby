@@ -1,3 +1,0 @@
-merge the news scrapers,
-
-make unified "scheduled scraping scrip" with hardcoded skipping and nto count of links already in db

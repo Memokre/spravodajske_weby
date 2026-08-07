@@ -40,7 +40,6 @@
             
   <section id="czech-corpus-cleaner">
 <h1>Czech Corpus Cleaner<a class="headerlink" href="#czech-corpus-cleaner" title="Link to this heading">¶</a></h1>
-<p>![Czech Corpus Cleaner Icon](icons/corpus_cleaner.svg)</p>
 <p>A widget that cleans Czech text using Stanza lemmatization and POS filtering.</p>
 <section id="signals">
 <h2>Signals<a class="headerlink" href="#signals" title="Link to this heading">¶</a></h2>
@@ -67,17 +66,20 @@
 <li><p><em>UPPERCASE</em>: Converts all text to uppercase.</p></li>
 </ul>
 </div></blockquote>
+<ul class="simple">
+<li><p><strong>Redownload Models</strong>: If you encounter missing models or permission errors, you can redownload the Stanza models using this button.</p></li>
+</ul>
 <p><strong>Filter Words (POS)</strong>
 Select which parts of speech to keep. Unchecked categories will be removed from the text.
-- <strong>Nouns</strong>: Keep words tagged as NOUN.
-- <strong>Verbs</strong>: Keep words tagged as VERB.
-- <strong>Adjectives</strong>: Keep words tagged as ADJ.
-- <strong>Proper Nouns</strong>: Keep words tagged as PROPN.
-- <strong>Adverbs</strong>: Keep words tagged as ADV.</p>
+- <strong>Nouns (NOUN)</strong>: Keep nouns.
+- <strong>Verbs (VERB)</strong>: Keep verbs.
+- <strong>Adjectives (ADJ)</strong>: Keep adjectives.
+- <strong>Adverbs (ADV)</strong>: Keep adverbs.
+- <strong>Proper Nouns (PROPN)</strong>: Keep proper nouns.</p>
 <p><strong>Constraints &amp; Control</strong>
 - <strong>Min Word Length</strong>: If enabled, removes words shorter than the specified character count.
 - <strong>Max Word Length</strong>: If enabled, removes words longer than the specified character count.
-- <strong>Check for updates</strong>: If checked, the widget will query Stanza servers for newer model versions before processing. Keep unchecked for faster offline performance.</p>
+- <strong>Apply Changes</strong>: After making any configuration adjustments, click the <strong>Apply Changes</strong> button to run the cleaner and output the new corpus. When no new changes are pending, the button reads <strong>Applied</strong>.</p>
 </section>
 </section>
 

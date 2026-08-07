@@ -24,16 +24,17 @@ The **Czech Corpus Cleaner** utilizes the [Stanza](https://stanfordnlp.github.io
 - **Case Transformation**:
     - *lowercase*: Converts all text to lowercase.
     - *UPPERCASE*: Converts all text to uppercase.
+- **Redownload Models**: If you encounter missing models or permission errors, you can redownload the Stanza models using this button.
 
 **Filter Words (POS)**
 Select which parts of speech to keep. Unchecked categories will be removed from the text.
-- **Nouns**: Keep words tagged as NOUN.
-- **Verbs**: Keep words tagged as VERB.
-- **Adjectives**: Keep words tagged as ADJ.
-- **Proper Nouns**: Keep words tagged as PROPN.
-- **Adverbs**: Keep words tagged as ADV.
+- **Nouns (NOUN)**: Keep nouns.
+- **Verbs (VERB)**: Keep verbs.
+- **Adjectives (ADJ)**: Keep adjectives.
+- **Adverbs (ADV)**: Keep adverbs.
+- **Proper Nouns (PROPN)**: Keep proper nouns.
 
 **Constraints & Control**
 - **Min Word Length**: If enabled, removes words shorter than the specified character count.
 - **Max Word Length**: If enabled, removes words longer than the specified character count.
-- **Check for updates**: If checked, the widget will query Stanza servers for newer model versions before processing. Keep unchecked for faster offline performance.
+- **Apply Changes**: After making any configuration adjustments, click the **Apply Changes** button to run the cleaner and output the new corpus. When no new changes are pending, the button reads **Applied**.
