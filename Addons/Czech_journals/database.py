@@ -54,24 +54,43 @@ def fix_unknown_entries():
     finally:
         conn.close()
 
-def init_db():
-    """Initializes the new schema and runs migration if previous DBs are found."""
-    conn = get_connection()
+def ensure_schema(conn):
+    """Ensures the articles table exists and has all required columns dynamically."""
     c = conn.cursor()
     c.execute('''
         CREATE TABLE IF NOT EXISTS articles (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            url TEXT UNIQUE,
-            domain TEXT,
-            title TEXT,
-            date_published TEXT,
-            author TEXT,
-            source TEXT,
-            full_content TEXT,
-            scraped_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            url TEXT UNIQUE
         )
     ''')
+    
+    expected_columns = {
+        "domain": "TEXT",
+        "title": "TEXT",
+        "date_published": "TEXT",
+        "author": "TEXT",
+        "source": "TEXT",
+        "full_content": "TEXT",
+        "scraped_at": "DATETIME DEFAULT CURRENT_TIMESTAMP",
+        "tagged_content": "TEXT"
+    }
+    
+    c.execute("PRAGMA table_info(articles)")
+    existing_columns = {row['name'] for row in c.fetchall()}
+    
+    for col_name, col_type in expected_columns.items():
+        if col_name not in existing_columns:
+            try:
+                c.execute(f"ALTER TABLE articles ADD COLUMN {col_name} {col_type}")
+                print(f"Schema migrated: Added column '{col_name}'")
+            except Exception as e:
+                print(f"Error adding column {col_name}: {e}")
     conn.commit()
+
+def init_db():
+    """Initializes the new schema and runs migration if previous DBs are found."""
+    conn = get_connection()
+    ensure_schema(conn)
     conn.close()
     
     # Run migrations
@@ -184,20 +203,47 @@ def save_article(article_data: Dict[str, Any]) -> bool:
     c = conn.cursor()
     try:
         domain = get_root_domain(article_data['url'])
-        c.execute('''
-            INSERT OR REPLACE INTO articles (url, domain, title, date_published, author, source, full_content)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        ''', (
-            article_data['url'],
-            domain,
-            title,
-            article_data.get('date') or article_data.get('date_published'),
-            article_data.get('author'),
-            domain,
-            body
-        ))
+        # If tagged_content is passed in during save_article, we can save it, else ignore
+        has_tags = 'tagged_content' in article_data
+        
+        if has_tags:
+            c.execute('''
+                INSERT OR REPLACE INTO articles (url, domain, title, date_published, author, source, full_content, tagged_content)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                article_data['url'], domain, title,
+                article_data.get('date') or article_data.get('date_published'),
+                article_data.get('author'), domain, body,
+                article_data['tagged_content']
+            ))
+        else:
+            c.execute('''
+                INSERT OR REPLACE INTO articles (url, domain, title, date_published, author, source, full_content)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                article_data['url'], domain, title,
+                article_data.get('date') or article_data.get('date_published'),
+                article_data.get('author'), domain, body
+            ))
         conn.commit()
         return True
+    except Exception:
+        return False
+    finally:
+        conn.close()
+
+def update_article_tags(url: str, tagged_content: str) -> bool:
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        c.execute('''
+            UPDATE articles 
+            SET tagged_content = ? 
+            WHERE url = ?
+        ''', (tagged_content, url))
+        conn.commit()
+        return c.rowcount > 0
     except Exception:
         return False
     finally:

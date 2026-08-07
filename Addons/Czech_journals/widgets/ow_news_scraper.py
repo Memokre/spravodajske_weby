@@ -121,7 +121,6 @@ class OWNewsScraper(OWWidget):
     selected_source_index = Setting(0)
     show_debug = Setting(True)
     match_urls_from_db = Setting(True)
-    log_sidebar_visible = Setting(True)
     
     # --- THREAD SIGNALS ---
     sig_log = pyqtSignal(str)
@@ -153,15 +152,6 @@ class OWNewsScraper(OWWidget):
         tabs_vbox = QVBoxLayout(self.tabs_container)
         tabs_vbox.setContentsMargins(0, 0, 0, 0)
         
-        tab_header = QHBoxLayout()
-        tab_header.addStretch()
-        self.btn_show_logs = QPushButton("Show Logs >")
-        self.btn_show_logs.setFixedSize(80, 22)
-        self.btn_show_logs.setStyleSheet("background: #f5f5f5; border: 1px solid #ddd; font-size: 8pt; color: #666; border-radius: 3px;")
-        self.btn_show_logs.clicked.connect(self.toggle_logs)
-        tab_header.addWidget(self.btn_show_logs)
-        tabs_vbox.addLayout(tab_header)
-        
         self.tabs_widget = gui.tabWidget(self.tabs_container)
         tabs_vbox.addWidget(self.tabs_widget)
         
@@ -186,13 +176,6 @@ class OWNewsScraper(OWWidget):
         header_lbl.setStyleSheet("color: #666; font-size: 9pt;")
         log_header.addWidget(header_lbl)
         log_header.addStretch()
-        
-        btn_close_logs = QPushButton("×")
-        btn_close_logs.setFixedSize(20, 20)
-        btn_close_logs.setToolTip("Hide Logs")
-        btn_close_logs.setStyleSheet("border: none; color: #999; font-weight: bold; font-size: 12pt;")
-        btn_close_logs.clicked.connect(self.toggle_logs)
-        log_header.addWidget(btn_close_logs)
         log_vbox.addLayout(log_header)
         
         self.log_tab = LogTab(self)
@@ -201,16 +184,9 @@ class OWNewsScraper(OWWidget):
         self.splitter.addWidget(self.log_container)
 
         self.splitter.setSizes([800, 200])
-        self.log_container.setVisible(self.log_sidebar_visible)
-        self.btn_show_logs.setVisible(not self.log_sidebar_visible)
         
         self._worker_thread = None
         self._worker = None
-
-    def toggle_logs(self):
-        self.log_sidebar_visible = not self.log_sidebar_visible
-        self.log_container.setVisible(self.log_sidebar_visible)
-        self.btn_show_logs.setVisible(not self.log_sidebar_visible)
 
     def log(self, message):
         self.log_tab.log(message)

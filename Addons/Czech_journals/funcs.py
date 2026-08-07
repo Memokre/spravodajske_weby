@@ -19,6 +19,7 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
     text_var = StringVariable("full_content")
     url_var = StringVariable("url")
     date_var = TimeVariable("date_published")
+    tagged_var = StringVariable("tagged_content")
 
     meta_values = [] 
     for row in rows:
@@ -41,10 +42,11 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
             str(row.get('author', 'Unknown')),
             str(row.get('full_content', '')),
             str(row.get('url', '')),
-            time_val
+            time_val,
+            str(row.get('tagged_content', ''))
         ])
 
-    domain = Domain(attributes=[], metas=[title_var, source_var, author_var, text_var, url_var, date_var])
+    domain = Domain(attributes=[], metas=[title_var, source_var, author_var, text_var, url_var, date_var, tagged_var])
     X = np.empty((len(rows), 0))
     M = np.array(meta_values, dtype=object)
     

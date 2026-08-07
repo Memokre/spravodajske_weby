@@ -169,9 +169,11 @@ async def _run_round_robin(
 
             async def worker_task(name, url, manager, config, module):
                 try:
-                    ctx = await manager.create_context_for_source(config) 
-                    page = await ctx.new_page()
+                    ctx = None
+                    page = None
                     try:
+                        ctx = await manager.create_context_for_source(config) 
+                        page = await ctx.new_page()
                         data = await module.scrape_article(page, url)
                         is_valid, reason = is_valid_article(data)
                         if is_valid:
@@ -187,14 +189,23 @@ async def _run_round_robin(
                         emit(ScraperEvents.LOG, f"[{name}] Scrape Error: {e}")
                         emit(ScraperEvents.ARTICLE_FAILED, name, url)
                     finally:
-                        await page.close()
-                        await ctx.close()
+                        if page:
+                            await page.close()
+                        if ctx:
+                            await ctx.close()
+                except Exception as critical_e:
+                    emit(ScraperEvents.LOG, f"[{name}] Critical Worker Error: {critical_e}")
                 finally:
                     cooldowns[name] = time.time() + random.uniform(1.0, 3.0)
 
             while any(len(queues.get(s, [])) > 0 for s in source_names) or active_tasks:
                 if stop_check():
                     break
+
+                # Prune queues for domains that have reached the limit to prevent infinite loops
+                for s in source_names:
+                    if queues.get(s) and len(results_by_source[s]) >= max_articles:
+                        queues[s].clear()
 
                 if active_tasks:
                     done, _ = await asyncio.wait(active_tasks, return_when=asyncio.FIRST_COMPLETED, timeout=0.1)
