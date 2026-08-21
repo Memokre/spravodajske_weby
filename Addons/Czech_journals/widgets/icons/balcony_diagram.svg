@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+    <!-- Window background -->
+    <rect x="5" y="5" width="90" height="90" rx="10" fill="#F3F4F6" stroke="#D1D5DB" stroke-width="2"/>
+    
+    <!-- Sidebar -->
+    <path d="M 5,15 C 5,9.5 9.5,5 15,5 L 30,5 L 30,95 L 15,95 C 9.5,95 5,90.5 5,85 Z" fill="#E5E7EB" />
+    
+    <!-- Sidebar items -->
+    <rect x="10" y="15" width="15" height="6" rx="2" fill="#3B82F6" /> <!-- Random button -->
+    <rect x="10" y="30" width="15" height="4" rx="1" fill="#9CA3AF" />
+    <rect x="10" y="40" width="15" height="4" rx="1" fill="#9CA3AF" />
+    <rect x="10" y="50" width="10" height="4" rx="1" fill="#9CA3AF" />
+    <rect x="10" y="60" width="15" height="4" rx="1" fill="#9CA3AF" />
+    
+    <!-- Main Area Stacked Bar -->
+    <g transform="translate(35, 40)">
+        <!-- Left segment (Blue) -->
+        <path d="M 4,0 L 25,0 L 25,20 L 4,20 C 1.5,20 0,18.5 0,16 L 0,4 C 0,1.5 1.5,0 4,0 Z" fill="#3B82F6" />
+        <!-- Middle segment (Purple) -->
+        <rect x="26" y="0" width="18" height="20" fill="#A855F7" />
+        <!-- Right segment (Cyan) -->
+        <path d="M 45,0 L 56,0 C 58.5,0 60,1.5 60,4 L 60,16 C 60,18.5 58.5,20 56,20 L 45,20 Z" fill="#06B6D4" />
+        
+        <!-- Text overlay representation -->
+        <rect x="15" y="8" width="30" height="4" rx="2" fill="#FFFFFF" />
+    </g>
+</svg>

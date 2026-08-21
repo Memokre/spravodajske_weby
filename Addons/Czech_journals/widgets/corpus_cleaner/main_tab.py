@@ -186,7 +186,7 @@ class MainTab(QWidget):
             else:
                 filtered_text = filtered_text.upper()
                 
-            row_dict['full_content'] = filtered_text
+            row_dict['filtered_content'] = filtered_text
             
             for k, v in row_dict.items():
                 if isinstance(v, np.float64): 

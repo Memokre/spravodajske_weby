@@ -68,6 +68,16 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         body_el = soup.select_one("article, main, .article-content, .article-body, #article-content, .section-content")
         full_content = body_el.get_text(separator="\n", strip=True) if body_el else ""
 
+        if full_content:
+            import re
+            markers = [r'(?m)^Psali jsme:$', r'(?m)^Líbil se Vám tento článek\? Podpořte nás', r'(?m)^box PL na Seznam\.cz', r'Tyto soubory cookie mohou společnosti třetích stran použít']
+            cutoff = len(full_content)
+            for marker in markers:
+                match = re.search(marker, full_content)
+                if match:
+                    cutoff = min(cutoff, match.start())
+            full_content = full_content[:cutoff].strip()
+
         if not full_content:
             return None
 

@@ -146,10 +146,45 @@ class ScraperTab(QWidget):
         msg.exec_()
 
     def update_button_style(self, scraping=False):
+        if hasattr(self, '_db_error_state') and self._db_error_state: return
         color = "#f44336" if scraping else "#4CAF50"
         text = "STOP SCRAPING" if scraping else "START SCRAPING"
         self.btn_toggle.setText(text)
         self.btn_toggle.setStyleSheet(f"background-color: {color}; color: white; font-weight: bold; padding: 10px; border-radius: 4px;")
+
+    def show_db_error(self):
+        self._db_error_state = True
+        self.btn_toggle.setText("DELETE AND RECREATE DATABASE")
+        self.btn_toggle.setStyleSheet("background-color: #F44336; color: white; font-weight: bold; padding: 10px; border-radius: 4px;")
+        try:
+            self.btn_toggle.clicked.disconnect()
+        except:
+            pass
+        self.btn_toggle.clicked.connect(self._recreate_db)
+        
+    def _recreate_db(self):
+        reply = QMessageBox.question(self, "Recreate Database", 
+                                    "This will permanently delete your existing database and recreate it from scratch. Are you sure?",
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if reply == QMessageBox.Yes:
+            from Addons.Czech_journals import database
+            import os
+            try:
+                if os.path.exists(database.DB_PATH):
+                    os.remove(database.DB_PATH)
+                database.init_db()
+                QMessageBox.information(self, "Success", "Database recreated successfully! Please click OK to continue.")
+                
+                self._db_error_state = False
+                try:
+                    self.btn_toggle.clicked.disconnect()
+                except:
+                    pass
+                self.btn_toggle.clicked.connect(self.toggle_scraping)
+                self.update_button_style(scraping=False)
+                self.main.refresh_all_tabs()
+            except Exception as e:
+                QMessageBox.critical(self, "Error", f"Failed to recreate database: {e}")
 
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key_Return, Qt.Key_Enter):

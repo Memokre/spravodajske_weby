@@ -20,9 +20,8 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
     url_var = StringVariable("url")
     date_var = TimeVariable("date_published")
     tagged_var = StringVariable("tagged_content")
+    filtered_var = StringVariable("filtered_content")
 
-    print(f"--- DEBUG FUNCS ---")
-    print(f"transform_to_corpus received {len(rows)} rows.")
     
     meta_values = [] 
     for row in rows:
@@ -48,17 +47,18 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
             str(row.get('full_content', '')),
             str(row.get('url', '')),
             time_val,
-            str(row.get('tagged_content', ''))
+            str(row.get('tagged_content', '')),
+            str(row.get('filtered_content', ''))
         ])
 
-    domain = Domain(attributes=[], metas=[title_var, source_var, author_var, text_var, url_var, date_var, tagged_var])
+    domain = Domain(attributes=[], metas=[title_var, source_var, author_var, text_var, url_var, date_var, tagged_var, filtered_var])
     X = np.empty((len(rows), 0))
     M = np.array(meta_values, dtype=object)
     
     try:
         # HIGHLIGHTING FIX: Instantiate the corpus first, set the text features, and then return it
         corpus = Corpus.from_numpy(domain, X, None, metas=M)
-        corpus.set_text_features([text_var])
+        corpus.set_text_features([text_var, filtered_var])
         return corpus
     except Exception:
         return None

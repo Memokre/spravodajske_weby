@@ -5,22 +5,42 @@ from typing import Set, Dict, Any, Optional
 from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
 
-# --- 1. CONFIGURATION ---
 SCRAPER_CONFIG = {
     "name": "Seznam Zprávy",
     "base_url": "https://www.seznamzpravy.cz/",
-    "use_stealth": True, 
-    "resource_blocking": True, 
+    "use_stealth": True,
+    "resource_blocking": True,
     "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
     "locale": "cs-CZ"
 }
 
 ARTICLE_PREFIX = "/clanek/"
 
-# --- 2. HELPER FUNCTIONS ---
+_INVALID_SEZNAM_SEGMENTS = [
+    "/audio", "/podcast", "/video", "/magazin/",
+    "/galerie", "/tema/", "/tag/", "/autor/",
+    "/audio-podcast/", "/clanek/audio/", "/clanek/podcast/"
+]
+
+_ARTICLE_ID_RE = re.compile(r"-\d{4,}$")
+
+
+def _is_seznam_article_url(url: str) -> bool:
+    parsed = urlparse(url)
+    if "seznamzpravy.cz" not in parsed.netloc:
+        return False
+    path = parsed.path.rstrip("/")
+    if not path.startswith(ARTICLE_PREFIX):
+        return False
+    for seg in _INVALID_SEZNAM_SEGMENTS:
+        if seg in path:
+            return False
+    if not _ARTICLE_ID_RE.search(path):
+        return False
+    return True
+
 
 async def _handle_consent(page) -> None:
-    """Handles the Seznam CMP consent dialog."""
     try:
         btn = page.locator(
             'button:has-text("Souhlasím"), button.szn-cmp-dialog__button--agree'
@@ -31,18 +51,14 @@ async def _handle_consent(page) -> None:
     except Exception:
         pass
 
+
 def _clean_text(s: str) -> str:
     if not s:
         return ""
-    # Normalizes whitespace and strips surrounding literal quotes
     return re.sub(r"\s+", " ", s).strip().strip('"').strip("'")
 
-# --- 3. HARVEST FUNCTION ---
 
 async def get_front_page_links(page) -> Set[str]:
-    """
-    Navigates to the front page and extracts article URLs using scrolling logic.
-    """
     unique_urls = set()
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
@@ -57,18 +73,15 @@ async def get_front_page_links(page) -> Set[str]:
             href = a.get("href")
             if not href:
                 continue
-            
             full_url = urljoin(SCRAPER_CONFIG["base_url"], href)
             u = urlparse(full_url)
             clean_url = u._replace(fragment="", query="").geturl()
-            
-            if clean_url.startswith(urljoin(SCRAPER_CONFIG["base_url"], ARTICLE_PREFIX)):
+            if _is_seznam_article_url(clean_url):
                 unique_urls.add(clean_url)
-                
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
-    
     return unique_urls
+
 
 # --- 4. EXTRACTION FUNCTION ---
 

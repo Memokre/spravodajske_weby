@@ -1,48 +1,62 @@
+import sys
 from AnyQt.QtCore import pyqtSignal, QThread
-from Orange.widgets import widget, gui
-from Orange.widgets.utils.signals import Input, Output
-from orangecontrib.text.corpus import Corpus
-from PyQt5.QtWidgets import QVBoxLayout
+from AnyQt.QtWidgets import QMessageBox
 
-from Addons.Czech_journals.widgets.lemmatizer.main_tab import MainTab
+from Orange.widgets import gui
+from Orange.widgets.widget import Input, Output
+from Orange.widgets.settings import Setting
+from orangecontrib.text.corpus import Corpus
+
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
+from Addons.Czech_journals.widgets.lemmatizer.main_tab import LemmatizerLogic
 
 class LemmatizerWorker(QThread):
     finished = pyqtSignal(object)
     error = pyqtSignal(str)
     progress = pyqtSignal(float)
 
-    def __init__(self, tab_instance, corpus):
+    def __init__(self, logic_instance, corpus, settings):
         super().__init__()
-        self.tab_instance = tab_instance
+        self.logic = logic_instance
         self.corpus = corpus
+        self.settings = settings
         self.is_stopped = False
+
+    def should_stop_check(self):
+        return self.is_stopped
 
     def stop(self):
         self.is_stopped = True
-        self.tab_instance.should_stop = True
-        if hasattr(self.tab_instance, 'current_pool') and self.tab_instance.current_pool:
+        if self.logic.current_pool:
             try:
-                self.tab_instance.current_pool.terminate()
+                self.logic.current_pool.terminate()
             except Exception:
                 pass
 
     def run(self):
         try:
-            self.tab_instance.should_stop = False
-            result_corpus = self.tab_instance.perform_lemmatization(self.corpus, self.progress.emit)
+            self.logic.should_stop_check = self.should_stop_check
+            result_corpus = self.logic.perform_lemmatization(self.corpus, self.settings, self.progress.emit)
             if not self.is_stopped:
                 self.finished.emit(result_corpus)
         except Exception as e:
             self.error.emit(str(e))
 
 
-class OWCzechLemmatizer(widget.OWWidget):
+class OWCzechLemmatizer(CzechJournalsBaseWidget):
     name = "Czech Lemmatizer"
     description = "Runs Stanza NLP pipeline to extract lemmas and POS tags and caches them."
-    icon = "corpus_cleaner/icons/corpus_cleaner.svg"  # Reusing the broom icon
+    icon = "corpus_cleaner/icons/corpus_cleaner.svg"
     priority = 110
     category = "Czech Journals"
-    help = "widgets/corpus_cleaner"
+    
+    want_main_area = False
+    width = 750
+    height = 400
+
+    do_lemma = Setting(True)
+    is_multi = Setting(False)
+    num_threads = Setting(2)
 
     class Inputs:
         corpus = Input("Corpus", Corpus)
@@ -50,94 +64,85 @@ class OWCzechLemmatizer(widget.OWWidget):
     class Outputs:
         corpus = Output("Corpus", Corpus)
 
-    want_main_area = False
-    resizing_enabled = False
-
     def __init__(self):
         super().__init__()
         self.corpus = None
         self.worker = None
+        self.logic = LemmatizerLogic(self.log_activity, lambda: False)
         
-        self.setMinimumSize(400, 200)
+        box = gui.widgetBox(self.controls_panel, "Lemmatization Settings")
+        
+        gui.checkBox(box, self, "do_lemma", "LEMMATIZATION", callback=self.on_settings_changed)
+        gui.checkBox(box, self, "is_multi", "MULTITHREAD", callback=self.toggle_multithread)
+        
+        self.spin_threads = gui.spin(
+            box, self, "num_threads", 1, 16, step=1,
+            label="THREADS:", callback=self.on_settings_changed
+        )
+        self.toggle_multithread()
 
-        layout = QVBoxLayout()
-        self.controlArea.layout().addLayout(layout)
+        self.controls_layout.addSpacing(20)
+        self.apply_btn = self.build_action_button("START LEMMATIZATION", "#4CAF50")
+        self.apply_btn.clicked.connect(self.commit)
+        self.controls_layout.addWidget(self.apply_btn)
         
-        self.main_tab = MainTab(self)
-        layout.addWidget(self.main_tab)
-        
-        self._pending_restart = False
-        
-        self.start_btn = gui.button(self.controlArea, self, "Start Lemmatization", callback=self.on_start_click)
-        self.start_btn.setDisabled(True)
-        
+        self.controls_layout.addStretch()
+
+        self.logic.check_internet_and_models()
+
+    def toggle_multithread(self):
+        self.spin_threads.setEnabled(self.is_multi)
+        self.on_settings_changed()
+
     def on_settings_changed(self):
-        if self.worker and self.worker.isRunning():
-            self.start_btn.setText("APPLY SETTINGS")
-            self.start_btn.setStyleSheet("background-color: #f39c12; color: white; font-weight: bold; padding: 5px;")
-            self.start_btn.setDisabled(False)
-
-    def on_start_click(self):
-        if self.worker and self.worker.isRunning():
-            self.start_btn.setText("Aborting...")
-            self.start_btn.setDisabled(True)
-            self._pending_restart = True
-            self.worker.stop()
-            self.worker.terminate()
-            self.worker.wait(1000)
-            self.on_finished(None)
-        else:
-            self.start_btn.setText("Start Lemmatization")
-            self.start_btn.setStyleSheet("")
-            self.start_lemmatization()
+        if self.corpus:
+            self.commit()
 
     @Inputs.corpus
     def set_corpus(self, corpus):
         self.corpus = corpus
         if self.corpus is not None:
-            self.start_btn.setDisabled(False)
-            if self.main_tab.chk_autorun.isChecked():
-                self.start_lemmatization()
+            self.log_activity(f"Received {len(self.corpus)} articles. Starting...")
+            self.commit()
         else:
-            self.start_btn.setDisabled(True)
+            self.log_activity("Data disconnected.")
             self.Outputs.corpus.send(None)
 
-    def start_lemmatization(self):
+    def commit(self):
         if not self.corpus:
             return
 
-        self.start_btn.setDisabled(True)
+        if self.worker and self.worker.isRunning():
+            self.log_activity("Aborting previous process...")
+            self.worker.stop()
+            self.worker.terminate()
+            self.worker.wait(1000)
+
+        self.apply_btn.setEnabled(False)
         self.progressBarInit()
         
-        self.worker = LemmatizerWorker(self.main_tab, self.corpus)
-        self.worker.progress.connect(self.update_progress)
+        settings = {
+            "do_lemma": self.do_lemma,
+            "is_multi": self.is_multi,
+            "num_threads": self.num_threads
+        }
+        
+        self.worker = LemmatizerWorker(self.logic, self.corpus, settings)
+        self.worker.progress.connect(self.progressBarSet)
         self.worker.finished.connect(self.on_finished)
         self.worker.error.connect(self.on_error)
         self.worker.start()
 
-    def update_progress(self, value):
-        self.progressBarSet(value)
-        self.setStatusMessage(f"Processing... {int(value)}%")
-
     def on_finished(self, result_corpus):
         self.progressBarFinished()
-        
-        if self._pending_restart:
-            self._pending_restart = False
-            self.start_btn.setText("Start Lemmatization")
-            self.start_btn.setStyleSheet("")
-            self.start_lemmatization()
-            return
-            
-        self.setStatusMessage("Lemmatization complete.")
-        self.start_btn.setText("Start Lemmatization")
-        self.start_btn.setStyleSheet("")
-        self.start_btn.setDisabled(False)
-        self.Outputs.corpus.send(result_corpus)
+        self.apply_btn.setEnabled(True)
+        if result_corpus:
+            self.Outputs.corpus.send(result_corpus)
+        else:
+            self.log_activity("Lemmatization aborted or returned no data.")
 
     def on_error(self, err_msg):
         self.progressBarFinished()
-        self.setStatusMessage("Error occurred.")
-        self.start_btn.setDisabled(False)
-        from PyQt5.QtWidgets import QMessageBox
+        self.apply_btn.setEnabled(True)
+        self.log_activity(f"ERROR: {err_msg}")
         QMessageBox.critical(self, "Error", err_msg)

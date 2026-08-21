@@ -40,7 +40,7 @@ site_knowledge.json
 *.html
 *.png
 *.jpg
-playground/
+PLAYGROUND/
 website_rawdata/
 .tmp.driveupload/
 
@@ -50,10 +50,23 @@ to_do.md
 run.bat
 run_news_sync.bat
 how_to.txt
-notes/
+NOTES/
+ARCHIV/
+SCRIPTS/
 
 # Debug Automation
 Scheduled_scripts/run_automation_debug.py
 Scheduled_scripts/run_debug_automation.bat
 Scheduled_scripts/failed_urls.txt
 Scheduled_scripts/debug_cleanup.bat
+
+# Data Prep and Drive
+Data_preparation/
+*.tmp
+.tmp/
+
+
+DATA/
+temp_*.json
+*.jsonl
+

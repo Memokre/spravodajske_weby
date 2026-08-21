@@ -36,6 +36,39 @@ def get_available_sources() -> List[str]:
     """Returns a sorted list of all registered news source names."""
     return sorted(list(SCRAPERS.keys()))
 
+import re
+
+BOILERPLATE_MARKERS = [
+    r'(?m)^Psali jsme:$', 
+    r'(?m)^Líbil se Vám tento článek\? Podpořte nás',
+    r'(?m)^box PL na Seznam\.cz',
+    r'Tyto soubory cookie mohou společnosti třetích stran použít',
+    r'(?m)Kryptoměny-Bitcoin,Ethereum Zlato',
+    r'(?m)Dluhopisy,Podílové fondy',
+    r'(?m)Ropa-PHM,Benzín,Nafta',
+    r'(?m)Pokud potřebujete poradit, napište nám, nebo zavolejte',
+    r'(?m)Na místě zasahují stovky hasičů s výškovou technikou',
+    r'(?m)Část objektu se zbortila',
+    r'(?m)Rozložené lidské tělo! Nemohou určit',
+    r'(?m)Dusno v Babišově koalici',
+    r'(?m)Počet knihkupectví v Litvě',
+    r'(?m)V Irsku podle podniků gangy prohledávají koše',
+    r'(?m)V oteplujícím se Baltském moři sílí pobřežní vlny chladu',
+    r'(?m)Politiky rozzuřilo Juchelkovo chování',
+    r'(?m)Za tohle by se končilo i v Jižním Súdánu'
+]
+
+def clean_article_boilerplate(data: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    if not data or not data.get("full_content"): return data
+    content = data["full_content"]
+    cutoff = len(content)
+    for marker in BOILERPLATE_MARKERS:
+        match = re.search(marker, content)
+        if match:
+            cutoff = min(cutoff, match.start())
+    data["full_content"] = content[:cutoff].strip()
+    return data
+
 def is_valid_article(data: Optional[Dict[str, Any]]) -> tuple[bool, str]:
     """
     Validates if the scraped data represents a legitimate news article.
@@ -175,6 +208,7 @@ async def _run_round_robin(
                         ctx = await manager.create_context_for_source(config) 
                         page = await ctx.new_page()
                         data = await module.scrape_article(page, url)
+                        data = clean_article_boilerplate(data)
                         is_valid, reason = is_valid_article(data)
                         if is_valid:
                             database.save_article(data)

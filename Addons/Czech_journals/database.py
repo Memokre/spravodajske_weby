@@ -54,6 +54,9 @@ def fix_unknown_entries():
     finally:
         conn.close()
 
+class SchemaMigrationError(Exception):
+    pass
+
 def ensure_schema(conn):
     """Ensures the articles table exists and has all required columns dynamically."""
     c = conn.cursor()
@@ -85,6 +88,7 @@ def ensure_schema(conn):
                 print(f"Schema migrated: Added column '{col_name}'")
             except Exception as e:
                 print(f"Error adding column {col_name}: {e}")
+                raise SchemaMigrationError(f"Failed to migrate database schema. Error: {e}")
     conn.commit()
 
 def init_db():

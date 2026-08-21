@@ -1,4 +1,5 @@
 import asyncio
+import re
 from datetime import datetime, timedelta
 from typing import Set, Dict, Any, Optional
 from bs4 import BeautifulSoup
@@ -11,62 +12,118 @@ SCRAPER_CONFIG = {
     "locale": "cs-CZ"
 }
 
+_CT24_DOMAIN = "ct24.ceskatelevize.cz"
+
+_INVALID_CT24_SEGMENTS = [
+    "/rubrika/", "/tema/", "/pocasi", "/autor/",
+    "/zive", "/podcast", "/tag/"
+]
+
+
+def _is_ct24_article_url(url: str) -> bool:
+    if _CT24_DOMAIN not in url:
+        return False
+    if "/clanek/" not in url:
+        return False
+    for seg in _INVALID_CT24_SEGMENTS:
+        if seg in url:
+            return False
+    return True
+
+
+async def _handle_consent(page) -> None:
+    try:
+        btn = page.locator("button#c-p-bn, button.fc-button.fc-cta-consent")
+        if await btn.first.is_visible(timeout=3000):
+            await btn.first.click()
+            await asyncio.sleep(0.5)
+    except Exception:
+        pass
+
+
+def _clean_text(s: str) -> str:
+    if not s:
+        return ""
+    return re.sub(r"\s+", " ", s).strip()
+
+
 async def get_front_page_links(page) -> Set[str]:
     unique_urls = set()
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
-        
-        
-        for _ in range(3):
-            await page.evaluate("window.scrollBy(0, document.body.scrollHeight)")
-            await asyncio.sleep(1.0)
-# Click cookie consent if it exists (CT24 usually uses standard CPID button)
-        try:
-            consent_btn = page.locator("button#c-p-bn")
-            if await consent_btn.is_visible(timeout=2000):
-                await consent_btn.click()
-        except: pass
+        await _handle_consent(page)
 
-        links = await page.eval_on_selector_all("a", "els => els.map(e => e.href)")
-        article_links = [l for l in links if "/clanek/" in l or ("ct24.ceskatelevize.cz" in l and "-" in l)]
-        from .base_scraper import AbstractScraper
-        unique_urls.update([l for l in article_links if AbstractScraper.is_valid_article_url(l)])
+        for _ in range(4):
+            await page.mouse.wheel(0, 1600)
+            await asyncio.sleep(0.8)
+
+        links = await page.eval_on_selector_all("a[href]", "els => els.map(e => e.href)")
+        for link in links:
+            if _is_ct24_article_url(link):
+                unique_urls.add(link.split("?")[0].split("#")[0])
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
     return unique_urls
 
+
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
     try:
         await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        await asyncio.sleep(0.5)
         html = await page.content()
-        soup = BeautifulSoup(html, 'html.parser')
+        soup = BeautifulSoup(html, "html.parser")
 
         title_el = soup.select_one('h1[itemprop="name headline"], h1.article-title, h1')
-        title = title_el.get_text(strip=True) if title_el else soup.title.text if soup.title else ""
-        if not title: return None
+        title = _clean_text(title_el.get_text()) if title_el else ""
+        if not title:
+            return None
 
-        author_el = soup.select_one('.author, [rel="author"], span[itemprop="author"], .article-author')
-        author = author_el.get_text(strip=True) if author_el else "ČT24"
+        author_el = soup.select_one('.article-meta__authors a, [rel="author"], span[itemprop="author"]')
+        author = _clean_text(author_el.get_text()) if author_el else "ČT24"
 
         now = datetime.now()
         date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
-        
+
         date_el = soup.select_one('meta[property="article:published_time"]')
-        raw_dt = None
-        if date_el and date_el.get('content'):
-            raw_dt = date_el['content'].strip()
-        
-        if raw_dt:
+        if date_el and date_el.get("content"):
+            raw_dt = date_el["content"].strip()
             try:
                 raw_dt = raw_dt.replace("T", " ").replace("Z", "").split("+")[0].split(".")[0].strip()
                 dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
-                date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
-            except: pass
+                five_years_ago = now - timedelta(days=5 * 365)
+                if five_years_ago <= dt_obj <= (now + timedelta(days=1)):
+                    date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
+            except Exception:
+                pass
 
-        body_el = soup.select_one("article, main, .article-content, .article-body, #article-content")
-        full_content = body_el.get_text(separator="\n", strip=True) if body_el else ""
+        perex_el = soup.select_one(".article__perex, .article__lead")
+        perex_text = _clean_text(perex_el.get_text()) if perex_el else ""
 
-        if not full_content: return None
+        content_el = soup.select_one(
+            "div.article__content, div.offset-lg-1.article__content, "
+            "div[class*='article__content'], article"
+        )
+
+        if content_el:
+            for bad in content_el.select("script, style, nav, footer, .article-strip, .related-articles"):
+                bad.decompose()
+            blocks = content_el.find_all(["p", "h2", "h3", "li"])
+            parts = [_clean_text(b.get_text(" ", strip=True)) for b in blocks]
+            body_text = "\n\n".join(p for p in parts if len(p) > 20)
+        else:
+            body_text = ""
+
+        full_content = (perex_text + "\n\n" + body_text).strip() if perex_text else body_text
+
+        if not full_content:
+            main_el = soup.select_one("main")
+            if main_el:
+                for bad in main_el.select("script, style, nav, footer, header"):
+                    bad.decompose()
+                full_content = _clean_text(main_el.get_text("\n", strip=True))
+
+        if len(full_content) < 150:
+            return None
 
         return {
             "title": title,

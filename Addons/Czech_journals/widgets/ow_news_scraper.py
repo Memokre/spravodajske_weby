@@ -175,6 +175,14 @@ class OWNewsScraper(OWWidget):
         
         self.splitter.addWidget(self.tabs_container)
         
+        try:
+            from Addons.Czech_journals import database
+            database.init_db()
+        except Exception as e:
+            if "SchemaMigrationError" in str(e.__class__) or "Failed to migrate" in str(e):
+                self.scraper_tab.show_db_error()
+                self.sig_log.emit(f"<b><font color='red'>CRITICAL DB ERROR: {e}</font></b>")
+        
         self.log_container = QWidget()
         log_vbox = QVBoxLayout(self.log_container)
         log_vbox.setContentsMargins(5, 0, 0, 0)

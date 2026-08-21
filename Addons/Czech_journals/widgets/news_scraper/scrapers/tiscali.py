@@ -1,120 +1,150 @@
 import asyncio
+import re
 from datetime import datetime, timedelta
 from typing import Set, Dict, Any, Optional
+from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 
-# --- 1. CONFIGURATION ---
 SCRAPER_CONFIG = {
     "name": "Tiscali",
-    "base_url": "https://www.tiscali.cz",
+    "base_url": "https://zpravy.tiscali.cz",
     "use_stealth": True,
     "resource_blocking": True,
     "locale": "cs-CZ"
 }
 
-# --- 2. HELPER FUNCTIONS ---
+_TISCALI_DOMAIN = "zpravy.tiscali.cz"
+
+_INVALID_PATH_PREFIXES = [
+    "/zpravodajstvi", "/magazin", "/ekonomika", "/sport",
+    "/hledani", "/public", "/autor/"
+]
+
+_ARTICLE_ID_RE = re.compile(r"-\d{4,}$")
+
+
+def _is_tiscali_article_url(url: str) -> bool:
+    if _TISCALI_DOMAIN not in url:
+        return False
+    parsed = urlparse(url)
+    path = parsed.path.rstrip("/")
+    if not path or path == "/":
+        return False
+    for prefix in _INVALID_PATH_PREFIXES:
+        if path.startswith(prefix):
+            return False
+    if not _ARTICLE_ID_RE.search(path):
+        return False
+    return True
+
 
 async def _handle_consent(page):
     try:
-        btn = page.locator("button.fc-button.fc-cta-consent.fc-primary-button")
-        if await btn.is_visible(timeout=3000):
-            await btn.click()
-    except:
+        btn = page.locator("button.fc-button.fc-cta-consent.fc-primary-button, button#c-p-bn")
+        if await btn.first.is_visible(timeout=3000):
+            await btn.first.click()
+            await asyncio.sleep(0.5)
+    except Exception:
         pass
 
-# --- 3. HARVEST FUNCTION ---
+
+def _clean_text(s: str) -> str:
+    if not s:
+        return ""
+    return re.sub(r"\s+", " ", s).strip()
+
 
 async def get_front_page_links(page) -> Set[str]:
-    """Harvests ALL article URLs from the front page by scrolling to the bottom."""
     unique_urls = set()
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
         await _handle_consent(page)
 
-        if await page.locator("button.btn.btn-load-more").is_visible():
-            await page.click("button.btn.btn-load-more")
-            await asyncio.sleep(2)
-
         last_height = await page.evaluate("document.body.scrollHeight")
         same_counter = 0
         scroll_count = 0
-        while scroll_count < 15:
+        while scroll_count < 12:
             await page.mouse.wheel(0, 2000)
             await asyncio.sleep(1.0)
             new_height = await page.evaluate("document.body.scrollHeight")
             if new_height == last_height:
                 same_counter += 1
-                if same_counter >= 5:
+                if same_counter >= 4:
                     break
             else:
                 same_counter = 0
             last_height = new_height
             scroll_count += 1
 
-        from .base_scraper import AbstractScraper
         links = await page.eval_on_selector_all("a[href]", "els => els.map(e => e.href)")
-        valid_links = [l for l in links if 'zpravy.tiscali.cz' in l and AbstractScraper.is_valid_article_url(l)]
-        unique_urls.update(valid_links)
+        for link in links:
+            clean = link.split("?")[0].split("#")[0]
+            if _is_tiscali_article_url(clean):
+                unique_urls.add(clean)
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
     return unique_urls
 
-# --- 4. EXTRACTION FUNCTION ---
 
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
     try:
         await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        await asyncio.sleep(0.3)
         html = await page.content()
-        soup = BeautifulSoup(html, 'html.parser')
+        soup = BeautifulSoup(html, "html.parser")
 
-        title_el = soup.select_one('.object-title.h1, h1[itemprop="name headline"], h1.article-title, h1')
-        title = title_el.get_text(strip=True) if title_el else ""
+        title_el = soup.select_one("h1")
+        title = _clean_text(title_el.get_text()) if title_el else ""
+        if not title:
+            return None
 
-        author_el = soup.select_one('a[data-ga-action="autor"], .author, [rel="author"], span[itemprop="author"]')
-        author = author_el.get_text(strip=True) if author_el else "Redakce"
+        author_el = soup.select_one('meta[name="twitter:data1"]')
+        if author_el and author_el.get("content"):
+            author = _clean_text(author_el["content"])
+        else:
+            author_el2 = soup.select_one('a[data-ga-action="autor"], .author, [rel="author"], span[itemprop="author"]')
+            author = _clean_text(author_el2.get_text()) if author_el2 else "Redakce"
 
-        # --- DATE LOGIC (STANDARDIZED) ---
         now = datetime.now()
         date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
 
-        # Tiscali often uses meta tags for cleaner date extraction
-        date_el = soup.select_one('meta[property="article:published_time"]')
-        
-        # If meta is missing, fallback to the p.content-color element
-        raw_dt = None
-        if date_el and date_el.get('content'):
-            raw_dt = date_el['content'].strip()
+        for prop in ["article:published_time", "og:published_time", "og:updated_time"]:
+            date_el = soup.select_one(f'meta[property="{prop}"]')
+            if date_el and date_el.get("content"):
+                raw_dt = date_el["content"].strip()
+                try:
+                    raw_dt = raw_dt.replace("T", " ").replace("Z", "")
+                    if "+" in raw_dt:
+                        raw_dt = raw_dt.split("+")[0]
+                    if "." in raw_dt:
+                        raw_dt = raw_dt.split(".")[0]
+                    raw_dt = raw_dt.strip()
+                    dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
+                    five_years_ago = now - timedelta(days=5 * 365)
+                    if five_years_ago <= dt_obj <= (now + timedelta(days=1)):
+                        date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
+                    break
+                except Exception:
+                    continue
+
+        perex_el = soup.select_one(".perex, .article-perex, .article__perex")
+        perex_text = _clean_text(perex_el.get_text()) if perex_el else ""
+
+        body_el = soup.select_one("div.article-body, #article-content, .article-content, article")
+
+        if body_el:
+            for bad in body_el.select("script, style, nav, footer, .related, .reklama, .ad"):
+                bad.decompose()
+            blocks = body_el.find_all(["p", "h2", "h3", "li"])
+            parts = [_clean_text(b.get_text(" ", strip=True)) for b in blocks]
+            body_text = "\n\n".join(p for p in parts if len(p) > 20)
         else:
-            meta_txt_el = soup.select_one('p.content-color.small.mb-2')
-            if meta_txt_el:
-    
-                pass
+            body_text = ""
 
-        if raw_dt:
-            try:
-                raw_dt = raw_dt.replace("T", " ").replace("Z", "")
-                if "+" in raw_dt:
-                    raw_dt = raw_dt.split("+")[0]
-                if "." in raw_dt:
-                    raw_dt = raw_dt.split(".")[0]
-                raw_dt = raw_dt.strip()
+        full_content = (perex_text + "\n\n" + body_text).strip() if perex_text else body_text
 
-                dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
-                
-                # Ultra old date check (5 years)
-                five_years_ago = now - timedelta(days=5*365)
-                if dt_obj < five_years_ago or dt_obj > (now + timedelta(days=1)):
-                    date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
-                else:
-                    date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
-            except Exception:
-                pass
-        # ---------------------------
-
-        perex_el = soup.select_one(".perex")
-        
-        body_el = soup.select_one("#article-content, .article-content, .article-body, article")
-        full_content = body_el.get_text(separator="\n", strip=True) if body_el else ""
+        if len(full_content) < 150:
+            return None
 
         return {
             "title": title,
@@ -127,3 +157,4 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Article Error {url}: {e}")
         return None
+
