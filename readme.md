@@ -4,22 +4,31 @@ A powerful ecosystem of three specialized web scraping and NLP processing add-on
 
 This add-on suite allows you to fetch news from various Czech sources (including **Seznam Zprávy**, **iDNES**, **Novinky**, etc.), automatically process the text using advanced lemmatization with Stanza, and precisely filter the corpus for robust text analytics. It is designed to work seamlessly with the **Orange3-Text** add-on.
 
-## 🚀 The Three Widgets
+## 🧩 The Add-on Ecosystem
 
 1. **Czech News Scraper**: 
    - **Stealth Scraping:** Uses `Playwright` + `playwright-stealth` to bypass anti-bot detection and handle dynamic JavaScript content.
-   - **Local Database:** Automatically saves scraped articles to a local SQLite database (`czech_journals.sqlite`) to prevent duplicate requests and build a historical dataset.
+   - **Local Database:** Automatically saves scraped articles to a local SQLite database (`db1.2.sqlite`) to prevent duplicate requests and build a historical dataset.
    - **Advanced Filtering:** Filter exported data by custom date ranges or source.
 
 2. **Czech Lemmatizer**:
    - **Morphological Analysis:** Uses Stanford's state-of-the-art NLP models (Stanza) to lemmatize Czech text and extract Part-of-Speech tags.
-   - **Multithreading:** Runs background worker processes to utilize multiple CPU cores for massive performance gains.
+   - **Multithreading:** Safely runs detached background worker processes to utilize multiple CPU cores for massive performance gains.
    - **Database Cache:** Persistently caches lemmatized tokens back into the SQLite database. Reprocessing the same text is instantaneous on subsequent runs.
 
 3. **Czech Corpus Cleaner**:
    - **Linguistic Filtering:** Slices the lemmatized data by selectively keeping specific parts of speech (e.g., Nouns, Verbs, Adjectives).
    - **Word Constraints:** Omit excessively short or long words, and normalize text case.
    - **Text Mining Ready:** Outputs a specialized `Corpus` object ready for Word Clouds and Bag of Words models.
+
+4. **Advanced Topic Modeling Visualizations**:
+   - **Topic Map Labeler:** Seamlessly load and map Gensim (LDA) or Tomotopy (CTM/PAM) models. Name your topics, group them mathematically, and broadcast the map downstream.
+   - **Topic Insights:** Dive deep into the anatomy of your topics. Instantly view top keywords globally or break them down at the individual article level using pastel color-coded badges.
+   - **Topic Co-occurrence Matrix:** Visualize how frequently topics appear together within the same articles using an interactive heatmap.
+   - **Topic Distribution Diagram:** See the spread of topics across your corpus using customizable bar charts and violin plots.
+   - **Topic Network Graph:** Explore the relational web of topics as a node-link diagram to uncover structural communities.
+   - **Topic Trends Over Time:** Map topic prominence against publishing dates to track how narratives evolve over time.
+   - **Topic Filter:** Isolate and extract specific articles based on their dominant topics for focused downstream analysis.
 
 ## 🤖 Standalone Automation
 
