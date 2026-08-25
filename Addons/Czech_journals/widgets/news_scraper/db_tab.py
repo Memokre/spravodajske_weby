@@ -8,7 +8,7 @@ from AnyQt.QtWidgets import (
 )
 from AnyQt.QtCore import QDate, Qt
 import pandas as pd
-from Addons.Czech_journals import database
+from Addons.Czech_journals.utils import database
 from Orange.widgets import gui
 
 class DatabaseTab(QWidget):
@@ -134,11 +134,11 @@ class DatabaseTab(QWidget):
         btn_row = QHBoxLayout()
         self.btn_delete = gui.button(None, self, "DELETE SELECTED", callback=self.delete_data)
         self.btn_delete.setFixedHeight(40)
-        self.btn_delete.setStyleSheet("font-weight: bold; background-color: #f44336; color: white; border-radius: 4px;")
+        self.btn_delete.setStyleSheet("QPushButton { font-weight: bold; background-color: #f44336; color: white; border-radius: 4px; } QPushButton:hover { background-color: #d32f2f; }")
         
         self.btn_load = gui.button(None, self, "EXPORT ARTICLES", callback=self.load_data)
         self.btn_load.setFixedHeight(40)
-        self.btn_load.setStyleSheet("font-weight: bold; background-color: #4CAF50; color: white; border-radius: 4px;")
+        self.btn_load.setStyleSheet("QPushButton { font-weight: bold; background-color: #FF9800; color: white; border-radius: 4px; } QPushButton:hover { background-color: #4CAF50; }")
         
         self.btn_save_startup = QPushButton("💾")
         self.btn_save_startup.setFixedSize(40, 40)
@@ -226,12 +226,12 @@ class DatabaseTab(QWidget):
             self.grid_layout.addWidget(QLabel("(No data found in DB for this period)"), 0, 0)
             self.btn_load.setEnabled(True) 
             self.btn_load.setText("REFRESH DATABASE VIEW")
-            self.btn_load.setStyleSheet("font-weight: bold; background-color: #FF9800; color: white; border-radius: 4px;")
+            self.btn_load.setStyleSheet("QPushButton { font-weight: bold; background-color: #FF9800; color: white; border-radius: 4px; } QPushButton:hover { background-color: #4CAF50; }")
             self.btn_delete.setEnabled(False)
         else:
             self.btn_load.setEnabled(True)
             self.btn_load.setText("EXPORT ARTICLES")
-            self.btn_load.setStyleSheet("font-weight: bold; background-color: #4CAF50; color: white; border-radius: 4px;")
+            self.btn_load.setStyleSheet("QPushButton { font-weight: bold; background-color: #FF9800; color: white; border-radius: 4px; } QPushButton:hover { background-color: #4CAF50; }")
             self.btn_delete.setEnabled(True)
             
             sorted_items = sorted(counts.items())

@@ -8,6 +8,46 @@ try:
     HAS_ORANGE = True
 except ImportError:
     HAS_ORANGE = False
+import dateutil.parser
+
+def to_unix_timestamp(val: Any) -> float:
+    """
+    Centralized date/time converter.
+    Converts various input formats (ISO string, unix float, human-readable string)
+    into a standard Unix timestamp (float).
+    Returns float('nan') on failure.
+    """
+    if val is None:
+        return float('nan')
+    if isinstance(val, (int, float)):
+        return float(val)
+    if isinstance(val, datetime):
+        return val.timestamp()
+    if isinstance(val, str):
+        val = val.strip()
+        if not val or val.lower() in ('none', 'nan', 'unknown', 'null'):
+            return float('nan')
+        try:
+            return float(val)
+        except ValueError:
+            pass
+        try:
+            dt = dateutil.parser.parse(val)
+            return dt.timestamp()
+        except Exception:
+            return float('nan')
+    return float('nan')
+
+def from_unix_timestamp(ts: float, default: str = "Unknown") -> str:
+    """
+    Converts a Unix timestamp back to a standard ISO datetime string.
+    """
+    try:
+        if np.isnan(ts):
+            return default
+        return datetime.fromtimestamp(ts).isoformat()
+    except Exception:
+        return default
 
 def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
     if not HAS_ORANGE or not rows:
@@ -28,17 +68,7 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
         if row is None:
             continue
         val = row.get('date_published') or row.get('date')
-        time_val = float('nan')
-        
-        if isinstance(val, (int, float)):
-            time_val = float(val)
-        elif isinstance(val, str) and val.strip() and val != 'None':
-            try:
-                dt = datetime.fromisoformat(val)
-                time_val = dt.timestamp()
-            except:
-                try: time_val = float(val)
-                except: pass
+        time_val = to_unix_timestamp(val)
             
         meta_values.append([
             str(row.get('title', 'Unknown')),

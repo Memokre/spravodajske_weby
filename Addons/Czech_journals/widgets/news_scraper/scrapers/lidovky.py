@@ -32,7 +32,7 @@ async def get_front_page_links(page) -> Set[str]:
         for link in links:
             if ".A" in link and "lidovky.cz/" in link and "tv.idnes" not in link and "blog.idnes" not in link:
                 from .base_scraper import AbstractScraper
-                if AbstractScraper.is_valid_article_url(link):
+                if AbstractScraper.is_valid_article_url(link, base_domain="lidovky.cz"):
                     unique_urls.add(link)
     except Exception: pass
     return unique_urls

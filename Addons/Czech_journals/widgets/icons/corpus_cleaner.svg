@@ -1,11 +1,24 @@
 <svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
-  <line x1="128" y1="26" x2="88" y2="66" stroke="#333" stroke-width="10" stroke-linecap="round"/>
-  
-  <path d="M70 58 L30 98 C15 118 55 125 75 105 L105 75 Z" fill="#fff" stroke="#333" stroke-width="4" stroke-linejoin="round"/>
-  
-  <line x1="45" y1="95" x2="55" y2="85" stroke="#333" stroke-width="3" stroke-linecap="round"/>
-  <line x1="55" y1="105" x2="65" y2="95" stroke="#333" stroke-width="3" stroke-linecap="round"/>
-  <line x1="65" y1="110" x2="75" y2="100" stroke="#333" stroke-width="3" stroke-linecap="round"/>
-  
-  <rect x="77" y="60" width="22" height="12" transform="rotate(45 88 66)" fill="#0277bd" stroke="#333" stroke-width="2"/>
-</svg>
+                    <!-- Chimney -->
+                    <rect x="54" y="14" width="20" height="20" fill="#e1f5fe" stroke="#333" stroke-width="4"/>
+                    <line x1="44" y1="14" x2="84" y2="14" stroke="#333" stroke-width="4"/>
+                    
+                    <!-- Main Furnace Body -->
+                    <rect x="24" y="34" width="80" height="80" rx="4" fill="#e1f5fe" stroke="#333" stroke-width="4"/>
+                    
+                    <!-- Furnace Door/Opening (Overlays Document) -->
+                    <path d="M 34 114 L 34 74 A 30 30 0 0 1 94 74 L 94 114 Z" fill="#fff" stroke="#333" stroke-width="4"/>
+                    <!-- Document (Being Burned/Cleaned) -->
+                    <g transform="translate(64, 64) rotate(-15) translate(-64, -64)">
+                        <rect x="44" y="24" width="40" height="50" rx="2" fill="#fff" stroke="#555" stroke-width="3"/>
+                        <line x1="50" y1="34" x2="78" y2="34" stroke="#555" stroke-width="2"/>
+                        <line x1="50" y1="44" x2="78" y2="44" stroke="#555" stroke-width="2"/>
+                        <line x1="50" y1="54" x2="68" y2="54" stroke="#555" stroke-width="2"/>
+                    </g>
+                    
+                    
+                    
+                    <!-- Fire Inside -->
+                    <path d="M 44 114 Q 54 84 64 104 Q 74 74 84 114 Z" fill="#ff9800" stroke="#f44336" stroke-width="3" stroke-linejoin="round"/>
+                    <path d="M 54 114 Q 64 94 74 114 Z" fill="#ffeb3b" stroke="#ffeb3b" stroke-width="2"/>
+                </svg>

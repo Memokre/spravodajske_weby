@@ -45,9 +45,10 @@ class LemmatizerWorker(QThread):
 
 class OWCzechLemmatizer(CzechJournalsBaseWidget):
     name = "Czech Lemmatizer"
+    help = "widgets/lemmatizer"
     description = "Runs Stanza NLP pipeline to extract lemmas and POS tags and caches them."
-    icon = "corpus_cleaner/icons/corpus_cleaner.svg"
-    priority = 110
+    icon = "icons/lemmatizer.svg"
+    priority = 30
     category = "Czech Journals"
     
     want_main_area = False
@@ -82,7 +83,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         self.toggle_multithread()
 
         self.controls_layout.addSpacing(20)
-        self.apply_btn = self.build_action_button("START LEMMATIZATION", "#4CAF50")
+        self.apply_btn = self.build_action_button("START LEMMATIZATION")
         self.apply_btn.clicked.connect(self.commit)
         self.controls_layout.addWidget(self.apply_btn)
         

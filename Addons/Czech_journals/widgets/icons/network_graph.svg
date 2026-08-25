@@ -1,0 +1,16 @@
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+                    <!-- Links -->
+                    <line x1="54" y1="64" x2="94" y2="34" stroke="#555" stroke-width="4"/>
+                    <line x1="54" y1="64" x2="84" y2="94" stroke="#555" stroke-width="4"/>
+                    <line x1="54" y1="64" x2="24" y2="74" stroke="#555" stroke-width="4"/>
+                    <!-- Tail -->
+                    <line x1="94" y1="34" x2="114" y2="14" stroke="#555" stroke-width="4"/>
+                    
+                    <!-- Nodes -->
+                    <circle cx="54" cy="64" r="16" fill="#e1f5fe" stroke="#0277bd" stroke-width="4"/>
+                    <circle cx="54" cy="64" r="6" fill="#ff9800"/>
+                    <circle cx="94" cy="34" r="12" fill="#fff" stroke="#333" stroke-width="4"/>
+                    <circle cx="84" cy="94" r="12" fill="#fff" stroke="#333" stroke-width="4"/>
+                    <circle cx="24" cy="74" r="12" fill="#fff" stroke="#333" stroke-width="4"/>
+                    <circle cx="114" cy="14" r="8" fill="#fff" stroke="#333" stroke-width="4"/>
+                </svg>

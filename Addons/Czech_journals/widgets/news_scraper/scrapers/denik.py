@@ -85,7 +85,7 @@ async def get_front_page_links(page) -> Set[str]:
         
         for url in links:
             from .base_scraper import AbstractScraper
-            if AbstractScraper.is_valid_article_url(url):
+            if AbstractScraper.is_valid_article_url(url, base_domain="denik.cz"):
                 unique_urls.add(url)
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")

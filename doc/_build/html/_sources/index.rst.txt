@@ -59,7 +59,15 @@ Widgets
    :maxdepth: 1
 
    widgets/corpus_cleaner
+   widgets/lemmatizer
    widgets/news_scraper
+   widgets/topic_filter
+   widgets/topic_insights
+   widgets/topic_matrix
+   widgets/topic_network
+   widgets/topic_visualisation_distribution
+   widgets/topicm_labeler
+   widgets/topicsovertime_graph
 
 Indices and tables
 ==================

@@ -4,7 +4,7 @@ import datetime
 from PyQt5.QtWidgets import QWidget, QHBoxLayout, QPushButton, QMessageBox, QVBoxLayout, QGroupBox, QCheckBox, QRadioButton, QSpinBox, QLabel, QTextEdit
 from PyQt5.QtCore import Qt
 from Orange.widgets import gui
-from Addons.Czech_journals import funcs
+from Addons.Czech_journals.utils import funcs
 
 class MainTab(QWidget):
     def __init__(self, parent):

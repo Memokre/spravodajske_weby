@@ -6,9 +6,9 @@ from typing import Dict, Any, List, Tuple
 from urllib.parse import urlparse
 
 # --- CONFIGURATION & PATH RESOLUTION ---
-# Resolves to project root (same level as setup.py)
+# Resolves to project root (Orange_datamining)
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT = os.path.abspath(os.path.join(CURRENT_DIR, "..", ".."))
+PROJECT_ROOT = os.path.abspath(os.path.join(CURRENT_DIR, "..", "..", ".."))
 
 # Incremented to db1.2 to include 'domain' column for easier filtering
 DB_NAME = "db1.2.sqlite"

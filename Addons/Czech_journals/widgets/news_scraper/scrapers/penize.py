@@ -29,7 +29,7 @@ async def get_front_page_links(page) -> Set[str]:
                     slug = href.rstrip("/").split("/")[-1]
                     if "-" in slug and any(char.isdigit() for char in slug):
                         from .base_scraper import AbstractScraper
-                        if AbstractScraper.is_valid_article_url(href):
+                        if AbstractScraper.is_valid_article_url(href, base_domain="penize.cz"):
                             unique_urls.add(href)
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")

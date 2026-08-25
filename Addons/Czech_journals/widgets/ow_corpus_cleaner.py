@@ -9,7 +9,7 @@ from Orange.widgets.widget import Input, Output
 from Orange.widgets.settings import Setting
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
-from Addons.Czech_journals import funcs
+from Addons.Czech_journals.utils import funcs
 
 TRY_CORPUS = False
 try:
@@ -41,7 +41,7 @@ class CleanerWorker(QThread):
             if self.settings.get("keep_adv"): allowed_pos.append('ADV')
             if self.settings.get("keep_propn"): allowed_pos.append('PROPN')
             
-            use_lower = self.settings.get("use_lower", True)
+            
             min_len = self.settings.get("min_len", 0) if self.settings.get("use_min_len") else 0
             max_len = self.settings.get("max_len", 999) if self.settings.get("use_max_len") else 999
             has_pos_filter = any(self.settings.get(k, False) for k in ["keep_nouns", "keep_verbs", "keep_adj", "keep_propn", "keep_adv"])
@@ -80,12 +80,6 @@ class CleanerWorker(QThread):
                     final_words = original_text.split()
                     
                 filtered_text = " ".join(final_words)
-                if self.settings.get("use_original"):
-                    pass
-                elif use_lower:
-                    filtered_text = filtered_text.lower()
-                else:
-                    filtered_text = filtered_text.upper()
                     
                 row_dict['filtered_content'] = filtered_text
                 
@@ -105,16 +99,16 @@ class CleanerWorker(QThread):
 
 class OWCorpusCleaner(CzechJournalsBaseWidget):
     name = "Czech Corpus Cleaner"
+    help = "widgets/corpus_cleaner"
     description = "A visual interface for cleaning text, applying POS filters, and lemmatization."
-    icon = "corpus_cleaner/icons/filter.svg"
-    priority = 100
+    icon = "icons/corpus_cleaner.svg"
+    priority = 20
     category = "Czech Journals"
     
     want_main_area = False
     width = 750 
     height = 400
 
-    case_transform = Setting(1) # 0=Original, 1=Lower, 2=Upper
     
     keep_nouns = Setting(True)
     keep_verbs = Setting(True)
@@ -140,13 +134,7 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
         self.worker = None
 
         # Build UI
-        box_text = gui.widgetBox(self.controls_panel, "Text Processing")
-        gui.radioButtons(
-            box_text, self, "case_transform", btnLabels=["Original", "lowercase", "UPPERCASE"],
-            callback=self.on_settings_changed
-        )
-        
-        gui.separator(box_text)
+        box_text = gui.widgetBox(self.controls_panel, "Word Length")
         gui.checkBox(box_text, self, "use_min_len", "Min Word Length", callback=self.on_settings_changed)
         gui.spin(box_text, self, "min_len", 1, 20, callback=self.on_settings_changed)
         gui.checkBox(box_text, self, "use_max_len", "Max Word Length", callback=self.on_settings_changed)
@@ -160,7 +148,7 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
         gui.checkBox(box_filter, self, "keep_propn", "Proper Nouns (PROPN)", callback=self.on_settings_changed)
 
         self.controls_layout.addSpacing(20)
-        self.apply_btn = self.build_action_button("APPLY FILTER", "#FF9800")
+        self.apply_btn = self.build_action_button("APPLY FILTER")
         self.apply_btn.clicked.connect(self.commit)
         self.controls_layout.addWidget(self.apply_btn)
         self.controls_layout.addStretch()
@@ -193,8 +181,6 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
             self.worker.wait()
 
         settings = {
-            "use_original": self.case_transform == 0,
-            "use_lower": self.case_transform == 1,
             "keep_nouns": self.keep_nouns,
             "keep_verbs": self.keep_verbs,
             "keep_adj": self.keep_adj,

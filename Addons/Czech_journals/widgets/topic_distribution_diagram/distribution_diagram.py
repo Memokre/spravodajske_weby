@@ -16,8 +16,8 @@ except ImportError:
     Corpus = None
 
 
-class BalconyDiagram(QWidget):
-    """Custom widget to draw the stacked bar chart 'Balcony' visualization."""
+class DistributionDiagram(QWidget):
+    """Custom widget to draw the stacked bar chart 'Distribution' visualization."""
     
     COLORS = [
         QColor(59, 130, 246),   # Blue
@@ -196,3 +196,4 @@ class BalconyDiagram(QWidget):
                 generous_width = 160
                 label_rect = QRectF(label_cx - (generous_width/2), p4_y, generous_width, 80)
                 painter.drawText(label_rect, Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, text)
+

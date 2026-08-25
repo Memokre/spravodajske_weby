@@ -66,10 +66,10 @@ class CzechJournalsBaseWidget(OWWidget, openclass=True):
         scrollbar = self.activity_log_box.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())
 
-    def build_action_button(self, text: str, color_hex: str = "#4CAF50") -> QPushButton:
+    def build_action_button(self, text: str, color_hex: str = "#FF9800") -> QPushButton:
         """
         Creates a prominent, styled action button (like 'Start Scraping' or 'Apply Filter').
-        Usage: btn = self.build_action_button("START", "#4CAF50")
+        Usage: btn = self.build_action_button("START")
                btn.clicked.connect(...)
                self.controls_layout.addWidget(btn)
         """
@@ -84,7 +84,7 @@ class CzechJournalsBaseWidget(OWWidget, openclass=True):
                 border-radius: 4px;
             }}
             QPushButton:hover {{
-                background-color: {color_hex}dd;
+                background-color: #4CAF50;
             }}
             QPushButton:disabled {{
                 background-color: #cccccc;

@@ -50,7 +50,7 @@ class IDnesScraper(AbstractScraper):
                 "els => els.map(e => e.href)"
             )
             from .base_scraper import AbstractScraper
-            valid_links = [l for l in links if "idnes.cz" in l and ".A" in l and "/s/" not in l and "tv.idnes" not in l and "blog.idnes" not in l and "reality.idnes" not in l and AbstractScraper.is_valid_article_url(l)]
+            valid_links = [l for l in links if "idnes.cz" in l and ".A" in l and "/s/" not in l and "tv.idnes" not in l and "blog.idnes" not in l and "reality.idnes" not in l and AbstractScraper.is_valid_article_url(l, base_domain="idnes.cz")]
             unique_urls.update(valid_links)
         except Exception as e:
             print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")

@@ -135,7 +135,7 @@ class MainTab(QWidget):
         try:
             import stanza
             import multiprocessing as mp
-            from Addons.Czech_journals import funcs, database
+            from Addons.Czech_journals.utils import funcs, database
             from Addons.Czech_journals.widgets.lemmatizer.lemmatizer_worker import init_worker, process_line
         except ImportError as e:
             self.append_log(f"Import Error: {e}")

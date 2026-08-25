@@ -26,15 +26,12 @@ class OnStartTab(QWidget):
         
         self.btn_delete = QPushButton("DELETE STARTUP ACTION")
         self.btn_delete.setFixedHeight(40)
-        self.btn_delete.setStyleSheet("font-weight: bold; background-color: #f44336; color: white; border-radius: 4px;")
+        self.btn_delete.setStyleSheet("QPushButton { font-weight: bold; background-color: #f44336; color: white; border-radius: 4px; } QPushButton:hover { background-color: #d32f2f; }")
         self.btn_delete.clicked.connect(self.delete_startup_action)
         self.box.layout().addWidget(self.btn_delete)
         
         self.box.layout().addSpacing(10)
-        note = QLabel("<i>Note: To modify this startup action, adjust your settings in the Scraper or Database tab and press the 💾 Save button again.</i>")
-        note.setWordWrap(True)
-        note.setStyleSheet("color: #666;")
-        self.box.layout().addWidget(note)
+
         
         layout.addWidget(self.box)
         self.refresh_ui()

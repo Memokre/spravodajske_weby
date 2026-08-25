@@ -30,7 +30,7 @@ async def get_front_page_links(page) -> Set[str]:
         links = await page.eval_on_selector_all("a", "els => els.map(e => e.href)")
         article_links = [l for l in links if "parlamentnilisty.cz" in l and ("-" in l or "clanek" in l) and "/galerie/" not in l and "kodex" not in l]
         from .base_scraper import AbstractScraper
-        unique_urls.update([l for l in article_links if AbstractScraper.is_valid_article_url(l)])
+        unique_urls.update([l for l in article_links if AbstractScraper.is_valid_article_url(l, base_domain="parlamentnilisty.cz")])
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
     return unique_urls
@@ -52,18 +52,37 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         now = datetime.now()
         date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
         
-        date_el = soup.select_one('meta[property="article:published_time"]')
-        raw_dt = None
-        if date_el and date_el.get('content'):
-            raw_dt = date_el['content'].strip()
-        
-        if raw_dt:
+        # 1. Try to extract from the literal time div to bypass the website's broken JS meta tag
+        time_div = soup.select_one('div.time')
+        parsed_from_div = False
+        if time_div:
+            # text looks like "09.04.2026 4:40  | Analza" or "09.04.2026 4:40"
+            raw_time_text = time_div.get_text(strip=True).split('|')[0].strip()
             try:
-                raw_dt = raw_dt.replace("T", " ").replace("Z", "").split("+")[0].split(".")[0].strip()
-                dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
-                date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
-            except:
+                import re
+                # Match DD.MM.YYYY H:MM or HH:MM
+                match = re.search(r"(\d{1,2}\.\d{1,2}\.\d{4}\s+\d{1,2}:\d{2})", raw_time_text)
+                if match:
+                    dt_obj = datetime.strptime(match.group(1), "%d.%m.%Y %H:%M")
+                    date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
+                    parsed_from_div = True
+            except Exception:
                 pass
+                
+        # 2. Fallback to meta tag if div fails (but meta tag might have MM/DD swaps!)
+        if not parsed_from_div:
+            date_el = soup.select_one('meta[property="article:published_time"]')
+            raw_dt = None
+            if date_el and date_el.get('content'):
+                raw_dt = date_el['content'].strip()
+            
+            if raw_dt:
+                try:
+                    raw_dt = raw_dt.replace("T", " ").replace("Z", "").split("+")[0].split(".")[0].strip()
+                    dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
+                    date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
+                except:
+                    pass
 
         body_el = soup.select_one("article, main, .article-content, .article-body, #article-content, .section-content")
         full_content = body_el.get_text(separator="\n", strip=True) if body_el else ""

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <radialGradient id="bg" cx="30%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#f0f8ff" />
+      <stop offset="100%" stop-color="#cce0ff" />
+    </radialGradient>
+  </defs>
+  
+  <!-- Background Circle (Orange 3 style) -->
+  <circle cx="50" cy="50" r="45" fill="url(#bg)" />
+  
+  <!-- Document -->
+  <path d="M 32 20 h 22 l 14 14 v 46 h -36 z" fill="#ffffff" stroke="#334155" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- Fold -->
+  <path d="M 54 20 v 14 h 14" fill="none" stroke="#334155" stroke-width="3.5" stroke-linejoin="round"/>
+  
+  <!-- Text Lines -->
+  <line x1="42" y1="40" x2="58" y2="40" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
+  <line x1="42" y1="50" x2="64" y2="50" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
+  <line x1="42" y1="60" x2="52" y2="60" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
+  
+  <!-- Magnifying Glass -->
+  <circle cx="62" cy="65" r="14" fill="#ffffff" stroke="#2563eb" stroke-width="4"/>
+  <line x1="72" y1="75" x2="84" y2="87" stroke="#2563eb" stroke-width="5" stroke-linecap="round"/>
+  <!-- Inner glass reflection -->
+  <path d="M 54 60 a 9 9 0 0 1 10 -3" fill="none" stroke="#93c5fd" stroke-width="2" stroke-linecap="round"/>
+</svg>

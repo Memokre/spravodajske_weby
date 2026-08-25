@@ -1,0 +1,8 @@
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+                    <!-- Base Document -->
+                    <rect x="34" y="14" width="60" height="80" rx="3" fill="#fff" stroke="#333" stroke-width="4"/>
+                    <line x1="46" y1="34" x2="82" y2="34" stroke="#555" stroke-width="3"/>
+                    <line x1="46" y1="46" x2="82" y2="46" stroke="#555" stroke-width="3"/>
+                    <!-- Funnel Overlay -->
+                    <polygon points="44,54 84,54 68,75 68,95 60,88 60,75" fill="#e1f5fe" stroke="#0277bd" stroke-width="4" stroke-linejoin="round"/>
+                </svg>

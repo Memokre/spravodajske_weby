@@ -11,9 +11,10 @@ from .topic_matrix.matrix_diagram import TopicMatrixDiagram
 
 class OWTopicMatrix(OWWidget):
     name = "Topic Co-occurrence Matrix"
+    help = "widgets/topic_matrix"
     description = "Visualizes how often topics appear together across the entire corpus."
-    icon = "icons/category.svg"
-    priority = 300
+    icon = "icons/topic_matrix.svg"
+    priority = 70
 
     want_main_area = False
     crosstopic_only = Setting(True)
@@ -37,7 +38,7 @@ class OWTopicMatrix(OWWidget):
         cb_layout.setContentsMargins(10, 10, 10, 0)
         self.cb_crosstopic = QCheckBox("Crosstopic only (Scale by cross-topic max)")
         self.cb_crosstopic.setChecked(self.crosstopic_only)
-        self.cb_crosstopic.setStyleSheet("font-size: 13px; font-weight: bold; color: #1e293b; background-color: white;")
+        self.cb_crosstopic.setStyleSheet("font-size: 13px; font-weight: bold; color: #1e293b; background: transparent;")
         self.cb_crosstopic.stateChanged.connect(self.on_crosstopic_changed)
         cb_layout.addWidget(self.cb_crosstopic)
         cb_layout.addStretch()

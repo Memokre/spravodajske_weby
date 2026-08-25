@@ -68,7 +68,7 @@ class AktualneScraper(AbstractScraper):
                 # Filter valid articles (contain /r~)
                 if "aktualne.cz" in url and "/r~" in url:
                     from .base_scraper import AbstractScraper
-                    if AbstractScraper.is_valid_article_url(url):
+                    if AbstractScraper.is_valid_article_url(url, base_domain="aktualne.cz"):
                         unique_urls.add(url.split('?')[0])
                     
         except Exception as e:

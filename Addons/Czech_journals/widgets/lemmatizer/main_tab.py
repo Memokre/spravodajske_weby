@@ -6,7 +6,7 @@ import urllib.request
 import multiprocessing as mp
 from concurrent.futures import ThreadPoolExecutor
 
-from Addons.Czech_journals import funcs, database
+from Addons.Czech_journals.utils import funcs, database
 from Addons.Czech_journals.widgets.lemmatizer.lemmatizer_worker import init_worker, process_line
 
 def _clear_stanza_locks(res_dir):
@@ -48,24 +48,26 @@ class LemmatizerLogic:
                 self.logger("WARNING: No internet connection! Widget may fail to download models.")
 
     def perform_lemmatization(self, corpus, settings, progress_cb):
-        try:
-            import stanza
-        except ImportError as e:
-            self.logger(f"Import Error: {e}")
-            raise Exception(f"Failed to import stanza: {e}")
-
-        lang = 'cs'
-        res_dir = os.path.expanduser('~/stanza_resources')
-        _clear_stanza_locks(res_dir)
+        # SAFELY check and download stanza models without loading PyTorch into Orange GUI
+        checker_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stanza_checker.py")
+        import subprocess
+        import sys
         
-        if not os.path.exists(os.path.join(res_dir, lang)):
-            self.logger("Downloading Stanza models... this may take a while.")
-            try: 
-                stanza.download(lang, model_dir=res_dir)
-                self.logger("Download complete.")
-            except Exception as e: 
-                self.logger(f"Download failed: {e}")
-                raise Exception(f"Failed to download Stanza models. Error: {e}")
+        self.logger("Verifying Stanza environment in a safe subprocess...")
+        try:
+            process = subprocess.Popen([sys.executable, checker_script], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            stdout, stderr = process.communicate()
+            
+            if "ERROR_IMPORT" in stdout:
+                raise Exception("Failed to import stanza. Is it installed?")
+            elif "ERROR_DOWNLOAD" in stdout:
+                raise Exception(f"Failed to download Stanza models. Subprocess error: {stdout} {stderr}")
+            elif "DOWNLOADING" in stdout:
+                self.logger("Downloaded missing Stanza models.")
+            else:
+                self.logger("Stanza models exist locally.")
+        except Exception as e:
+            raise Exception(f"Stanza environment check failed: {str(e)}")
 
         do_lemma = settings.get("do_lemma", True)
         is_multi = settings.get("is_multi", False)
@@ -139,6 +141,8 @@ class LemmatizerLogic:
                     for line in line_generator():
                         async_results.append(pool.apply_async(process_line, (line,)))
                     
+                    last_log_time = time.time()
+                    
                     while async_results:
                         while not log_queue.empty():
                             try:
@@ -201,8 +205,10 @@ class LemmatizerLogic:
                                     
                                     count += 1
                                     
-                                    if count % max(1, len(uncached)//10) == 0 or count == len(uncached):
+                                    current_time = time.time()
+                                    if current_time - last_log_time >= 5.0 or count == len(uncached):
                                         self.logger(f"Lemmatized article {count} / {len(uncached)}")
+                                        last_log_time = current_time
                                         
                                     progress_cb(((total - len(uncached) + count) / total) * 100)
                             else:

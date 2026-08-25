@@ -4,7 +4,7 @@ from typing import Callable, List, Dict, Any, Optional
 import time
 
 from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import BrowserManager
-from Addons.Czech_journals import database
+from Addons.Czech_journals.utils import database
 from Addons.Czech_journals.widgets.news_scraper.event_bus import EventBus, ScraperEvents
 from Addons.Czech_journals.widgets.news_scraper.scrapers import (
     novinky, echo24, idnes, lidovky, kurzy, denik, seznamzpravy, ceskenoviny, aktualne, tiscali, ct24,

@@ -1,15 +1,16 @@
 import json
 import random
-from AnyQt.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QListWidget, QListWidgetItem, QLabel, QSizePolicy, QScrollArea, QTextBrowser, QFrame)
+from AnyQt.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QListWidget, QListWidgetItem, QLabel, QSizePolicy, QScrollArea, QTextBrowser, QFrame, QRadioButton)
 from AnyQt.QtGui import QPainter, QColor, QFont, QFontMetrics, QPainterPath, QPen
 from AnyQt.QtCore import Qt, QRectF
 from Orange.widgets import gui
 from Orange.widgets.widget import OWWidget, Input
+from Orange.widgets.settings import Setting
 try:
     from orangecontrib.text.corpus import Corpus
 except ImportError:
     Corpus = None
-from .topic_balcony_diagram.balcony_diagram import BalconyDiagram
+from .topic_distribution_diagram.distribution_diagram import DistributionDiagram
 
 class VisContainer(QWidget):
     def __init__(self, parent=None):
@@ -24,15 +25,18 @@ class VisContainer(QWidget):
             self.drawer.setGeometry(self.width() - w, 0, w, self.height())
             self.drawer.raise_()
 
-class OWTopicVisualisationBalcony(OWWidget):
-    name = "Topic Balcony Diagram"
+class OWTopicDistributionDiagram(OWWidget):
+    name = "Topic Distribution Diagram"
+    help = "widgets/topic_visualisation_distribution"
     description = "Visualizes article topic distributions as a stylish stacked bar."
-    icon = "icons/balcony_diagram.svg"
-    priority = 160
+    icon = "icons/distribution_diagram.svg"
+    priority = 60
     category = "Czech Journals"
     
     want_main_area = False
     resizing_enabled = True
+
+    view_mode = Setting("CORPUS")
 
     class Inputs:
         data = Input("Corpus", Corpus) if Corpus else None
@@ -43,7 +47,7 @@ class OWTopicVisualisationBalcony(OWWidget):
         except Exception as e:
             import traceback, os
             os.makedirs(r'C:\Users\tomas\Desktop\Orange_datamining\PLAYGROUND\datadump', exist_ok=True)
-            with open(r'C:\Users\tomas\Desktop\Orange_datamining\PLAYGROUND\datadump\balcony_error.txt', 'w') as f:
+            with open(r'C:\Users\tomas\Desktop\Orange_datamining\PLAYGROUND\datadump\distribution_error.txt', 'w') as f:
                 f.write(traceback.format_exc())
             raise
 
@@ -66,6 +70,21 @@ class OWTopicVisualisationBalcony(OWWidget):
         self.sidebar.setMinimumWidth(250)
         self.sidebar.setMaximumWidth(350)
         
+        # Mode Selection
+        box_mode = gui.widgetBox(self.sidebar, "View Mode")
+        hbox_mode = gui.hBox(box_mode)
+        self.radio_corpus = QRadioButton("CORPUS Level")
+        self.radio_article = QRadioButton("ARTICLE Level")
+        
+        if self.view_mode == "CORPUS":
+            self.radio_corpus.setChecked(True)
+        else:
+            self.radio_article.setChecked(True)
+            
+        self.radio_corpus.toggled.connect(self.on_mode_changed)
+        hbox_mode.layout().addWidget(self.radio_corpus)
+        hbox_mode.layout().addWidget(self.radio_article)
+
         self.btn_random = QPushButton("Choose Random Article")
         self.btn_random.setStyleSheet("""
             QPushButton {
@@ -85,9 +104,14 @@ class OWTopicVisualisationBalcony(OWWidget):
                 padding-top: 14px;
                 padding-bottom: 10px;
             }
+            QPushButton:disabled {
+                background-color: #94a3b8;
+                color: #f8fafc;
+            }
         """)
         self.btn_random.setCursor(Qt.PointingHandCursor)
         self.btn_random.clicked.connect(self.select_random)
+        self.btn_random.setEnabled(self.view_mode == 'ARTICLE')
         self.sidebar_layout.addWidget(self.btn_random)
         
         # Scrollable list of articles
@@ -105,6 +129,7 @@ class OWTopicVisualisationBalcony(OWWidget):
             }
         """)
         self.article_list.currentRowChanged.connect(self.on_article_selected)
+        self.article_list.setEnabled(self.view_mode == 'ARTICLE')
         self.sidebar_layout.addWidget(self.article_list)
 
         # --- CENTER AREA (Visualization) ---
@@ -116,11 +141,11 @@ class OWTopicVisualisationBalcony(OWWidget):
         self.scroll_area.setFrameShape(QScrollArea.NoFrame)
         self.scroll_area.setStyleSheet("background-color: transparent;")
         
-        self.balcony = BalconyDiagram()
-        self.balcony.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.balcony.setMinimumWidth(400)
+        self.distribution = DistributionDiagram()
+        self.distribution.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.distribution.setMinimumWidth(400)
         
-        self.scroll_area.setWidget(self.balcony)
+        self.scroll_area.setWidget(self.distribution)
         self.vis_layout.addWidget(self.scroll_area)
         
         self.lbl_empty = QLabel("No article selected or no data available.")
@@ -206,6 +231,16 @@ class OWTopicVisualisationBalcony(OWWidget):
         self.scroll_area.hide()
         self.drawer.hide()
 
+
+    def on_mode_changed(self):
+        self.view_mode = "CORPUS" if self.radio_corpus.isChecked() else "ARTICLE"
+        self.btn_random.setEnabled(self.view_mode == "ARTICLE")
+        self.article_list.setEnabled(self.view_mode == "ARTICLE")
+        if self.view_mode == "CORPUS":
+            self.render_corpus_average()
+        else:
+            self.on_article_selected(self.article_list.currentRow())
+
     @Inputs.data
     def set_data(self, data):
         self.corpus = data
@@ -246,7 +281,50 @@ class OWTopicVisualisationBalcony(OWWidget):
             item.setData(Qt.UserRole, i)
             self.article_list.addItem(item)
             
-        self.select_random()
+        if self.view_mode == "CORPUS":
+            self.render_corpus_average()
+        else:
+            self.select_random()
+
+
+
+    def render_corpus_average(self):
+        if not self.corpus or len(self.corpus) == 0:
+            self.scroll_area.hide()
+            self.lbl_empty.setText("No data available.")
+            self.lbl_empty.show()
+            self.drawer.hide()
+            return
+            
+        self.drawer.hide()
+        topic_sums = {}
+        topic_colors = {}
+        
+        for inst in self.corpus:
+            val = inst[self.var_topics_json] if self.var_topics_json else None
+            if val and not str(val) == "nan":
+                try:
+                    topics = json.loads(str(val))
+                    for t in topics:
+                        name = t.get("name")
+                        topic_sums[name] = topic_sums.get(name, 0) + t.get("value", 0.0)
+                        if name not in topic_colors and t.get("color"):
+                            topic_colors[name] = t.get("color")
+                except:
+                    pass
+                    
+        total = sum(topic_sums.values())
+        if total > 0:
+            combined_topics = [{"name": name, "value": val / total, "color": topic_colors.get(name, "#64748b")} for name, val in topic_sums.items()]
+            combined_topics.sort(key=lambda x: x["value"], reverse=True)
+            
+            self.lbl_empty.hide()
+            self.distribution.set_data("Average Corpus Distribution", json.dumps(combined_topics))
+            self.scroll_area.show()
+        else:
+            self.scroll_area.hide()
+            self.lbl_empty.setText("No topics found in the corpus.")
+            self.lbl_empty.show()
 
     def select_random(self):
         if self.article_list.count() > 0:
@@ -254,7 +332,7 @@ class OWTopicVisualisationBalcony(OWWidget):
             self.article_list.setCurrentRow(idx)
 
     def on_article_selected(self, row):
-        if not self.corpus or row < 0:
+        if not self.corpus or row < 0 or self.view_mode == 'CORPUS':
             return
             
         item = self.article_list.item(row)
@@ -267,6 +345,14 @@ class OWTopicVisualisationBalcony(OWWidget):
             if var:
                 val = inst[var]
                 if not (isinstance(val, float) and __import__('math').isnan(val)):
+                    if var == self.var_date:
+                        try:
+                            from Addons.Czech_journals.utils.funcs import from_unix_timestamp
+                            dt_str = from_unix_timestamp(float(val), default=fallback)
+                            if dt_str != fallback:
+                                return dt_str.replace("T", " ")
+                        except Exception:
+                            pass
                     str_val = var.str_val(val)
                     if str_val != "nan" and str_val != "Unknown":
                         return str_val
@@ -294,5 +380,7 @@ class OWTopicVisualisationBalcony(OWWidget):
             self.lbl_empty.show()
         else:
             self.lbl_empty.hide()
-            self.balcony.set_data(title, topics_json_str)
+            self.distribution.set_data(title, topics_json_str)
             self.scroll_area.show()
+
+

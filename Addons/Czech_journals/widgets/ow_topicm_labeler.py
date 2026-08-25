@@ -29,13 +29,14 @@ class LabelerWorker(QThread):
     finished = pyqtSignal(object)
     error = pyqtSignal(str)
 
-    def __init__(self, corpus, model_name, threshold, include_sidetopics, filter_noise):
+    def __init__(self, corpus, model_name, threshold, include_sidetopics, filter_noise, use_topic_map):
         super().__init__()
         self.corpus = corpus
         self.model_name = model_name
         self.threshold = threshold / 100.0
         self.include_sidetopics = include_sidetopics
         self.filter_noise = filter_noise
+        self.use_topic_map = use_topic_map
 
     def load_topic_map(self):
         # Find the matching JSON map in topicmaps folder
@@ -74,7 +75,10 @@ class LabelerWorker(QThread):
             self.progress.emit(10)
             
             # 1. Load Topic Map
-            topic_map = self.load_topic_map()
+            if self.use_topic_map:
+                topic_map = self.load_topic_map()
+            else:
+                topic_map = {}
             
             model_file = self.get_model_file()
             if not model_file:
@@ -316,9 +320,10 @@ from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 
 class OWTopicmLabeler(CzechJournalsBaseWidget):
     name = "Topic Map Labeler"
+    help = "widgets/topicm_labeler"
     description = "Assigns topic labels and exact probability distributions to articles using trained topic models."
     icon = "icons/topicm_labeler.svg"
-    priority = 150
+    priority = 40
     category = "Czech Journals"
     
     want_main_area = False
@@ -330,6 +335,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
     threshold = Setting(15)
     include_sidetopics = Setting(True)
     filter_noise = Setting(True)
+    use_topic_map = Setting(True)
 
     class Inputs:
         data = Input("Corpus", Corpus) if Corpus else None
@@ -337,6 +343,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
     class Outputs:
         corpus = Output("Corpus", Corpus) if Corpus else None
         data = Output("Data", Table)
+        model_config = Output("Model Config", dict, auto_summary=False)
 
     def __init__(self):
         super().__init__()
@@ -368,6 +375,11 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         )
         
         gui.checkBox(
+            box, self, "use_topic_map", "Use Topic Map (rename IDs)",
+            callback=self.on_setting_changed
+        )
+        
+        gui.checkBox(
             box, self, "include_sidetopics", "Include secondary topics",
             callback=self.on_setting_changed
         )
@@ -381,7 +393,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         self.controls_layout.addSpacing(20)
 
         # Build Standardized Action Button
-        self.apply_btn = self.build_action_button("APPLY MODEL", "#FF9800") # Orange button
+        self.apply_btn = self.build_action_button("APPLY MODEL")
         self.apply_btn.clicked.connect(self.commit)
         self.controls_layout.addWidget(self.apply_btn)
         
@@ -404,6 +416,35 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         self.commit()
 
     def commit(self):
+        selected_model = self.available_models[self.model_idx] if self.available_models else None
+        if selected_model:
+            # We determine the files like the worker does, so Insights doesn't have to duplicate
+            mdir = os.path.join(DATA_MODELS_DIR, selected_model)
+            model_file = None
+            if os.path.exists(mdir):
+                ext = ".model" if "LDA" in selected_model else ".bin"
+                for fname in os.listdir(mdir):
+                    if fname.endswith(ext):
+                        model_file = os.path.join(mdir, fname)
+                        break
+            
+            map_file = ""
+            prefix = selected_model + "_"
+            for fname in os.listdir(DATA_MAPS_DIR):
+                if fname.startswith(prefix) and fname.endswith(".json"):
+                    map_file = os.path.join(DATA_MAPS_DIR, fname)
+                    break
+            if not map_file and selected_model == "PAM_MODEL":
+                map_file = os.path.join(DATA_MAPS_DIR, "PAM_K25_100_Merged.json")
+                
+            self.Outputs.model_config.send({
+                "model_name": selected_model,
+                "model_file": model_file,
+                "map_file": map_file
+            })
+        else:
+            self.Outputs.model_config.send(None)
+
         if self.corpus is None:
             self.log_activity("No data to process.")
             self.Outputs.corpus.send(None)
@@ -424,7 +465,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         self.apply_btn.setEnabled(False)
         self.progressBarInit()
         
-        self.worker = LabelerWorker(self.corpus, selected_model, self.threshold, self.include_sidetopics, self.filter_noise)
+        self.worker = LabelerWorker(self.corpus, selected_model, self.threshold, self.include_sidetopics, self.filter_noise, self.use_topic_map)
         self.worker.progress.connect(self.progressBarSet)
         self.worker.finished.connect(self.on_worker_finished)
         self.worker.error.connect(self.on_worker_error)

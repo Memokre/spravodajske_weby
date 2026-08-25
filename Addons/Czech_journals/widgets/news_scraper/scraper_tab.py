@@ -147,10 +147,19 @@ class ScraperTab(QWidget):
 
     def update_button_style(self, scraping=False):
         if hasattr(self, '_db_error_state') and self._db_error_state: return
-        color = "#f44336" if scraping else "#4CAF50"
+        color = "#f44336" if scraping else "#FF9800"
+        hover_color = "#d32f2f" if scraping else "#4CAF50"
         text = "STOP SCRAPING" if scraping else "START SCRAPING"
         self.btn_toggle.setText(text)
-        self.btn_toggle.setStyleSheet(f"background-color: {color}; color: white; font-weight: bold; padding: 10px; border-radius: 4px;")
+        style = f"""
+            QPushButton {{
+                background-color: {color}; color: white; font-weight: bold; padding: 10px; border-radius: 4px;
+            }}
+            QPushButton:hover {{
+                background-color: {hover_color};
+            }}
+        """
+        self.btn_toggle.setStyleSheet(style)
 
     def show_db_error(self):
         self._db_error_state = True
@@ -167,7 +176,7 @@ class ScraperTab(QWidget):
                                     "This will permanently delete your existing database and recreate it from scratch. Are you sure?",
                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if reply == QMessageBox.Yes:
-            from Addons.Czech_journals import database
+            from Addons.Czech_journals.utils import database
             import os
             try:
                 if os.path.exists(database.DB_PATH):

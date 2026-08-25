@@ -21,7 +21,7 @@ except ImportError:
 
 from Addons.Czech_journals.widgets.news_scraper.scraper_tab import ScraperTab
 from Addons.Czech_journals.widgets.news_scraper.db_tab import DatabaseTab
-from Addons.Czech_journals.widgets.news_scraper.log_tab import LogTab
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.widgets.news_scraper.on_start_tab import OnStartTab
 
 from Addons.Czech_journals.widgets.news_scraper.orchestrator import run_scraper as run_hardcoded
@@ -106,7 +106,7 @@ class MergedWorker(QThread):
             self.sig_finished.emit((all_results, all_statuses))
 
 
-class OWNewsScraper(OWWidget):
+class OWNewsScraper(CzechJournalsBaseWidget):
     name = "Czech News Scraper"
     description = "Combines hardcoded and smart news scraping. Outputs Table and Corpus."
     icon = "icons/news_scraper.svg"
@@ -140,23 +140,14 @@ class OWNewsScraper(OWWidget):
         super().__init__()
         self.should_stop = False
 
-        self.sig_log.connect(self.log)
+        self.sig_log.connect(self.log_activity)
         self.sig_progress.connect(self.progressBarSet)
         self.sig_finished.connect(self.on_scraping_finished)
         self.sig_partial_data.connect(self.process_output)
         self.sig_status.connect(self.on_status_updated)
         
-        self.controlArea.layout().setContentsMargins(5, 5, 5, 5)
-        
-        self.splitter = QSplitter(Qt.Horizontal)
-        self.controlArea.layout().addWidget(self.splitter)
-        
-        self.tabs_container = QWidget()
-        tabs_vbox = QVBoxLayout(self.tabs_container)
-        tabs_vbox.setContentsMargins(0, 0, 0, 0)
-        
-        self.tabs_widget = gui.tabWidget(self.tabs_container)
-        tabs_vbox.addWidget(self.tabs_widget)
+        self.tabs_widget = gui.tabWidget(self.controls_panel)
+        self.controls_layout.addWidget(self.tabs_widget)
         
         # Tab 1: Scraper
         t1 = gui.createTabPage(self.tabs_widget, "Scraper")
@@ -173,33 +164,13 @@ class OWNewsScraper(OWWidget):
         self.on_start_tab = OnStartTab(t3, self)
         t3.layout().addWidget(self.on_start_tab)
         
-        self.splitter.addWidget(self.tabs_container)
-        
         try:
-            from Addons.Czech_journals import database
+            from Addons.Czech_journals.utils import database
             database.init_db()
         except Exception as e:
             if "SchemaMigrationError" in str(e.__class__) or "Failed to migrate" in str(e):
                 self.scraper_tab.show_db_error()
-                self.sig_log.emit(f"<b><font color='red'>CRITICAL DB ERROR: {e}</font></b>")
-        
-        self.log_container = QWidget()
-        log_vbox = QVBoxLayout(self.log_container)
-        log_vbox.setContentsMargins(5, 0, 0, 0)
-        
-        log_header = QHBoxLayout()
-        header_lbl = QLabel("<b>ACTIVITY LOG</b>")
-        header_lbl.setStyleSheet("color: #666; font-size: 9pt;")
-        log_header.addWidget(header_lbl)
-        log_header.addStretch()
-        log_vbox.addLayout(log_header)
-        
-        self.log_tab = LogTab(self)
-        log_vbox.addWidget(self.log_tab)
-        
-        self.splitter.addWidget(self.log_container)
-
-        self.splitter.setSizes([800, 200])
+                self.log_activity(f"<b><font color='red'>CRITICAL DB ERROR: {e}</font></b>")
         
         self._worker_thread = None
         self._worker = None
@@ -216,7 +187,7 @@ class OWNewsScraper(OWWidget):
         if not self.startup_action:
             return
             
-        self.log(f"Executing saved startup action: {self.startup_action}")
+        self.log_activity(f"Executing saved startup action: {self.startup_action}")
         self.tabs_widget.setCurrentIndex(2)
         
         if self.startup_action == "scrape":
@@ -235,7 +206,7 @@ class OWNewsScraper(OWWidget):
             domains = self.startup_settings.get("domains", [])
             
             if not domains: return
-            from Addons.Czech_journals import database
+            from Addons.Czech_journals.utils import database
             import pandas as pd
             rows = database.fetch_articles_filtered(
                 start, end, limit=limit, sort_newest=sort_newest, domains=domains
@@ -243,11 +214,8 @@ class OWNewsScraper(OWWidget):
             if rows:
                 for r in rows:
                     r['source'] = r.get('domain', r.get('source'))
-                self.log(f"Startup: Exported {len(rows)} articles from DB.")
+                self.log_activity(f"Startup: Exported {len(rows)} articles from DB.")
                 self.process_output(pd.DataFrame(rows))
-
-    def log(self, message):
-        self.log_tab.log(message)
 
     def on_status_updated(self, source_name, color):
         self.scraper_tab.update_status(source_name, color)
@@ -271,7 +239,7 @@ class OWNewsScraper(OWWidget):
         self._worker.moveToThread(self._worker_thread)
         self._worker_thread.started.connect(self._worker.run)
         
-        self._worker.sig_log.connect(self.log)
+        self._worker.sig_log.connect(self.log_activity)
         self._worker.sig_progress.connect(self.progressBarSet)
         self._worker.sig_status.connect(self.on_status_updated)
         self._worker.sig_finished.connect(self.on_scraping_finished)
@@ -289,10 +257,10 @@ class OWNewsScraper(OWWidget):
         self._cleanup_thread()
         self.scraper_tab.on_finished(statuses)
         if all_results:
-            self.log(f"Scraping finished. Collected {len(all_results)} articles total.")
+            self.log_activity(f"Scraping finished. Collected {len(all_results)} articles total.")
             self.process_output(all_results)
         else:
-            self.log("Scraping finished. No new articles.")
+            self.log_activity("Scraping finished. No new articles.")
         self.db_tab.refresh_ui()
 
     def process_output(self, rows_or_df):
@@ -305,23 +273,20 @@ class OWNewsScraper(OWWidget):
             if 'full_content' in row and 'body' not in row:
                 row['body'] = row['full_content']
             
+            from Addons.Czech_journals.utils.funcs import to_unix_timestamp
             for key in list(row.keys()):
-                value = row[key]
-                if isinstance(value, (datetime.datetime, datetime.date)):
-                    if isinstance(value, datetime.datetime):
-                        row[key] = value.timestamp()
-                    else:
-                        row[key] = datetime.datetime.combine(value, datetime.time.min).timestamp()
+                if key in ('date', 'date_published', 'scraped_at'):
+                    row[key] = to_unix_timestamp(row[key])
 
         try:
-            from Addons.Czech_journals import funcs
+            from Addons.Czech_journals.utils import funcs
             corpus = funcs.transform_to_corpus(data_list)
             if corpus is not None:
                 if TRY_CORPUS and isinstance(corpus, Corpus):
                     self.Outputs.corpus.send(corpus)
                 self.Outputs.data.send(corpus)
         except Exception as e:
-            self.log(f"Orange Output Error: {e}")
+            self.log_activity(f"Orange Output Error: {e}")
             traceback.print_exc()
 
     def onDeleteWidget(self):
