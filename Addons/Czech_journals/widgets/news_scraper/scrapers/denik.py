@@ -94,7 +94,6 @@ async def get_front_page_links(page) -> Set[str]:
 # --- 4. EXTRACTION FUNKCE ---
 
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
-    """Extrakce obsahu článků se standardizovanou validací data."""
     try:
         await page.goto(url, wait_until="domcontentloaded", timeout=45000)
         
@@ -129,15 +128,35 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                 badgeText: badgeBlock ? badgeBlock.textContent.replace(/\s+/g, ' ').trim() : '',
                 perex: perex,
                 fullContent: paras.filter(x => x && x !== perex).join('\n\n')
-            }
+            };
         }""")
 
-        # Merge perex into full content
+        author = data['author'].strip()
+        if not author or author == SCRAPER_CONFIG.get("name", author) or author.lower() in ["redakce", "neznámý", "neznámý autor"]:
+            try:
+                meta_auth = page.locator("meta[name='author'], meta[property='article:author'], meta[name='twitter:creator'], meta[name='cxenseparse:ubt-authors']").first
+                if await meta_auth.count() > 0:
+                    content_val = await meta_auth.get_attribute("content")
+                    if content_val:
+                        author = content_val.strip()
+                
+                if not author or author == SCRAPER_CONFIG.get("name", author):
+                    gen_el = page.locator(".author, .article-author, .author-name, [rel='author'], [itemprop='author']").first
+                    if await gen_el.count() > 0:
+                        author = (await gen_el.inner_text()).strip()
+            except Exception:
+                pass
+                    
+        if not author:
+            author = SCRAPER_CONFIG.get("name", "Redakce").replace(".cz", "")
+
         perex_text = data['perex'].strip()
         body_text = data['fullContent'].strip()
-        full_content = f"{perex_text}\n\n{body_text}".strip() if perex_text else body_text
+        if perex_text:
+            full_content = f"{perex_text}\n\n{body_text}".strip()
+        else:
+            full_content = body_text
 
-        # --- DATE LOGIC (STANDARDIZED) ---
         now = datetime.now()
         date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
 
@@ -146,8 +165,10 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         if raw_dt:
             try:
                 raw_dt = raw_dt.replace("T", " ").replace("Z", "")
-                if "+" in raw_dt: raw_dt = raw_dt.split("+")[0]
-                if "." in raw_dt: raw_dt = raw_dt.split(".")[0]
+                if "+" in raw_dt:
+                    raw_dt = raw_dt.split("+")[0]
+                if "." in raw_dt:
+                    raw_dt = raw_dt.split(".")[0]
                 raw_dt = raw_dt.strip()
 
                 dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
@@ -159,13 +180,12 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                     date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
             except Exception:
                 pass
-        # ---------------------------
 
         return {
             "title": data['title'].strip() or "Bez nadpisu",
             "url": url,
             "date": date_str,
-            "author": data['author'].strip() or "Redakce",
+            "author": author or "Redakce",
             "source": SCRAPER_CONFIG["name"],
             "full_content": full_content
         }

@@ -1,0 +1,25 @@
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+    <!-- Chimney -->
+    <rect x="54" y="14" width="20" height="20" fill="#e1f5fe" stroke="#333" stroke-width="4"/>
+    <line x1="44" y1="14" x2="84" y2="14" stroke="#333" stroke-width="4"/>
+    
+    <!-- Main Furnace Body -->
+    <rect x="24" y="34" width="80" height="80" rx="4" fill="#e1f5fe" stroke="#333" stroke-width="4"/>
+    
+    <!-- Furnace Door/Opening -->
+    <path d="M 34 114 L 34 74 A 30 30 0 0 1 94 74 L 94 114 Z" fill="#fff" stroke="#333" stroke-width="4"/>
+    
+    <!-- Document (Being Burned/Cleaned) -->
+    <g transform="translate(64, 64) rotate(-15) scale(0.65) translate(-64, -64)">
+        <rect x="34" y="14" width="60" height="80" rx="3" fill="#fff" stroke="#333" stroke-width="4"/>
+        <line x1="46" y1="34" x2="82" y2="34" stroke="#555" stroke-width="3"/>
+        <line x1="46" y1="46" x2="82" y2="46" stroke="#555" stroke-width="3"/>
+        <rect x="42" y="56" width="68" height="56" rx="8" fill="#ff9800" stroke="#333" stroke-width="3"/>
+        <circle cx="76" cy="73" r="8" fill="#fff" stroke="#333" stroke-width="2"/>
+        <path d="M62 100 c0 -9 6 -14 14 -14 s14 5 14 14 Z" fill="#fff" stroke="#333" stroke-width="2"/>
+    </g>
+    
+    <!-- Fire Inside -->
+    <path d="M 44 114 Q 54 84 64 104 Q 74 74 84 114 Z" fill="#ff9800" stroke="#f44336" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M 54 114 Q 64 94 74 114 Z" fill="#ffeb3b" stroke="#ffeb3b" stroke-width="2"/>
+</svg>

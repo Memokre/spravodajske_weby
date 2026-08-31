@@ -9,7 +9,7 @@ def generate_network_data(corpus, probability_threshold=0.1):
     domain = corpus.domain
     topic_var = None
     for meta in domain.metas:
-        if meta.name in ["topics_json", "topics"]:
+        if meta.name in ["TOPICS", "topics_json", "topics"]:
             topic_var = meta
             break
             

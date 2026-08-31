@@ -107,7 +107,7 @@ class MergedWorker(QThread):
 
 
 class OWNewsScraper(CzechJournalsBaseWidget):
-    name = "Czech News Scraper"
+    name = "News Scraper"
     description = "Combines hardcoded and smart news scraping. Outputs Table and Corpus."
     icon = "icons/news_scraper.svg"
     priority = 10
@@ -136,8 +136,16 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         data = Output("Data", Table)
         corpus = Output("Corpus", Corpus) if TRY_CORPUS else None
 
+    width = 750
+    height = 400
+
     def __init__(self):
         super().__init__()
+        
+        # Set 3:1 ratio for controls vs log panel
+        self.main_h_layout.setStretchFactor(self.controls_panel, 3)
+        self.main_h_layout.setStretchFactor(self.log_panel, 1)
+        
         self.should_stop = False
 
         self.sig_log.connect(self.log_activity)

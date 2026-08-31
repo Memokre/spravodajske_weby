@@ -13,6 +13,7 @@ INSTALL_REQUIRES = [
     'requests',
     'beautifulsoup4',
     'pandas',
+    'numpy',
     'playwright',
     'playwright-stealth',
     'tenacity',
@@ -24,7 +25,12 @@ INSTALL_REQUIRES = [
     'lxml',
     'html5lib',
     'stanza',
-    'torch==2.8.0'
+    'torch==2.8.0',
+    'transformers',
+    'huggingface_hub',
+    'gensim',
+    'tomotopy',
+    'ufal.nametag'
 ]
 
 ENTRY_POINTS = {

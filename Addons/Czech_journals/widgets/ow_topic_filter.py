@@ -30,10 +30,10 @@ class OWTopicFilter(OWWidget):
         new_topics = Msg("New topics discovered. Filter rules were set to default.")
 
     class Warning(OWWidget.Warning):
-        no_topics = Msg("Input Corpus lacks 'topics_json' metadata. Please connect to a Topic Map Labeler.")
+        no_topics = Msg("Input Corpus lacks 'TOPICS' metadata. Please connect to a Topic Map Labeler.")
 
     # Settings
-    topic_settings = Setting({})  # { topic_name: {"rule": "none"|"top"|"ratio", "top_x": int, "ratio": float, "avg": float} }
+    topic_settings = Setting({}, schema_only=True)  # { topic_name: {"rule": "none"|"top"|"ratio", "top_x": int, "ratio": float, "avg": float} }
     filter_mode = Setting(0) # 0 = OR, 1 = AND
     sort_mode = Setting(0) # 0: A-Z, 1: Z-A, 2: High Avg, 3: Low Avg
     auto_apply = Setting(True)
@@ -156,7 +156,7 @@ class OWTopicFilter(OWWidget):
             return
 
         all_vars = self.corpus.domain.variables + self.corpus.domain.metas
-        topics_var = next((m for m in all_vars if m.name == "topics_json"), None)
+        topics_var = next((m for m in all_vars if m.name in ("TOPICS", "topics_json", "topics")), None)
 
         if not topics_var:
             self._clear_outputs()

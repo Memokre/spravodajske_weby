@@ -75,7 +75,12 @@ def ensure_schema(conn):
         "source": "TEXT",
         "full_content": "TEXT",
         "scraped_at": "DATETIME DEFAULT CURRENT_TIMESTAMP",
-        "tagged_content": "TEXT"
+        "tagged_content": "TEXT",
+        "ner_per": "TEXT",
+        "ner_org": "TEXT",
+        "ner_loc": "TEXT",
+        "ner_misc": "TEXT",
+        "ner_config": "TEXT"
     }
     
     c.execute("PRAGMA table_info(articles)")
@@ -252,6 +257,44 @@ def update_article_tags(url: str, tagged_content: str) -> bool:
         return False
     finally:
         conn.close()
+
+def update_article_ner(url: str, ner_per: str, ner_org: str, ner_loc: str, ner_misc: str, ner_config: str) -> bool:
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        c.execute('''
+            UPDATE articles 
+            SET ner_per = ?, ner_org = ?, ner_loc = ?, ner_misc = ?, ner_config = ?
+            WHERE url = ?
+        ''', (ner_per, ner_org, ner_loc, ner_misc, ner_config, url))
+        conn.commit()
+        return c.rowcount > 0
+    except Exception:
+        return False
+    finally:
+        conn.close()
+
+def update_articles_ner_batch(records: list) -> bool:
+    if not records:
+        return True
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        c.executemany('''
+            UPDATE articles 
+            SET ner_per = ?, ner_org = ?, ner_loc = ?, ner_misc = ?, ner_config = ?
+            WHERE url = ?
+        ''', [(r.get("ner_per", ""), r.get("ner_org", ""), r.get("ner_loc", ""), r.get("ner_misc", ""), r.get("ner_config", ""), r.get("url", "")) for r in records])
+        conn.commit()
+        return True
+    except Exception:
+        return False
+    finally:
+        conn.close()
+
+
 
 def filter_new_urls(urls: List[str]) -> List[str]:
     if not urls: return []

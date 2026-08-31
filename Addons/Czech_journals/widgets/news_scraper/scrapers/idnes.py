@@ -71,9 +71,8 @@ class IDnesScraper(AbstractScraper):
                 await page.goto(url, wait_until="domcontentloaded")
                 await _handle_consent(page)
                 
-                response = await context.request.get(url)
-                content_bytes = await response.body()
-                soup = BeautifulSoup(content_bytes, 'html.parser', from_encoding="windows-1250")
+                content_str = await page.content()
+                soup = BeautifulSoup(content_str, 'html.parser')
 
             # TITUL
             title_el = soup.find('h1')
@@ -86,7 +85,7 @@ class IDnesScraper(AbstractScraper):
                 soup.select_one(".authors a")
             )
             
-            author = "iDnes.cz"
+            author = "iDnes"
             if author_el:
                 author = author_el.get_text(strip=True)
                 if not author and author_el.has_attr('href'):
@@ -94,7 +93,7 @@ class IDnesScraper(AbstractScraper):
             else:
                 author_meta = soup.find("meta", attrs={"name": "author"})
                 if author_meta:
-                    author = author_meta.get("content", "iDnes.cz").strip()
+                    author = author_meta.get("content", "iDnes").strip()
 
             # --- DATE LOGIC (STANDARDIZED) ---
             now = datetime.now()
@@ -139,6 +138,25 @@ class IDnesScraper(AbstractScraper):
             # Unified content logic (merging perex into full_content)
             full_content = f"{opener_text}\n\n{body_text}".strip()
 
+
+            # --- GENERIC AUTHOR FALLBACK ---
+            if not author or author == SCRAPER_CONFIG.get("name", author) or author.lower() in ["redakce", "neznámý", "neznámý autor"]:
+                # Try robust meta tags
+                meta_auth = soup.select_one("meta[name='author'], meta[property='article:author'], meta[name='twitter:creator'], meta[name='cxenseparse:ubt-authors']")
+                if meta_auth and meta_auth.get("content"):
+                    author = meta_auth.get("content").strip()
+                    # Parse iDnes-style URL authors
+                    if 'http' in author and 'novinari' in author:
+                        author = author.split('/')[-1].split('.')[0].replace('-', ' ').title()
+                else:
+                    # Try generic classes
+                    gen_el = soup.select_one(".author, .article-author, .author-name, [rel='author'], [itemprop='author'], #zprautor")
+                    if gen_el:
+                        author = gen_el.get_text(separator=' ', strip=True)
+                        
+            # Clean up empty
+            if not author:
+                author = SCRAPER_CONFIG.get("name", "Redakce").replace(".cz", "")
             return {
                 "title": title,
                 "url": url,

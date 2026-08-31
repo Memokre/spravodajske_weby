@@ -73,12 +73,12 @@ class OWTopicMatrix(OWWidget):
     def process_corpus(self):
         topics_json_idx = -1
         for i, meta in enumerate(self.corpus.domain.metas):
-            if meta.name == "topics_json":
+            if meta.name in ("TOPICS", "topics_json", "topics"):
                 topics_json_idx = i
                 break
                 
         if topics_json_idx == -1:
-            self.lbl_empty.setText("Corpus is missing 'topics_json' metadata. Run it through Topic Labeler first.")
+            self.lbl_empty.setText("Corpus is missing 'TOPICS' metadata. Run it through Topic Labeler first.")
             self.stacked.setCurrentWidget(self.lbl_empty)
             return
             

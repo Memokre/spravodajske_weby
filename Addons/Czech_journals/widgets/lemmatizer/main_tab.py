@@ -101,15 +101,16 @@ class LemmatizerLogic:
                             w = tok.get("w", "")
                             l = tok.get("l", w)
                             p = tok.get("p", "")
+                            n = tok.get("n", "O")
                             target = l if do_lemma else w
-                            final_tokens.append({"t": target, "p": p})
+                            final_tokens.append({"t": target, "p": p, "n": n})
                 except Exception:
                     is_valid = False
                 
                 if not is_valid:
                     uncached.append({"id": i, "text": original_text, "url": url, "row_dict": row_dict})
                 else:
-                    row_dict['tagged_content'] = json.dumps(final_tokens)
+                    row_dict['tagged_content'] = json.dumps(final_tokens, ensure_ascii=False)
                     new_data_list[i] = row_dict
                 
         self.logger(f"Found {total - len(uncached)} cached articles. {len(uncached)} remaining.")
@@ -187,7 +188,7 @@ class LemmatizerLogic:
                                     url = target_item["url"]
                                     row_dict = target_item["row_dict"]
                                     
-                                    original_tags_json = json.dumps(tags)
+                                    original_tags_json = json.dumps(tags, ensure_ascii=False)
                                     if url:
                                         database.update_article_tags(url, original_tags_json)
                                         
@@ -197,10 +198,11 @@ class LemmatizerLogic:
                                         w = tok.get("w", "")
                                         l = tok.get("l", w)
                                         p = tok.get("p", "")
+                                        n = tok.get("n", "O")
                                         target = l if do_lemma else w
-                                        final_tokens.append({"t": target, "p": p})
+                                        final_tokens.append({"t": target, "p": p, "n": n})
                                         
-                                    row_dict['tagged_content'] = json.dumps(final_tokens)
+                                    row_dict['tagged_content'] = json.dumps(final_tokens, ensure_ascii=False)
                                     new_data_list[row_idx] = row_dict
                                     
                                     count += 1

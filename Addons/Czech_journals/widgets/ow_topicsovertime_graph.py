@@ -28,7 +28,7 @@ class OWTopicsOvertimeGraph(OWWidget):
     normalize_days = Setting(True)
     
     class Warning(OWWidget.Warning):
-        no_topics = Msg("Input Corpus lacks 'topics_json' metadata.")
+        no_topics = Msg("Input Corpus lacks 'TOPICS' metadata.")
         no_date = Msg("Input Corpus lacks a recognizable date metadata (e.g., 'published', 'date').")
 
     class Inputs:
@@ -136,9 +136,9 @@ class OWTopicsOvertimeGraph(OWWidget):
             
         all_vars = self.corpus.domain.variables + self.corpus.domain.metas
         
-        topics_var = next((v for v in all_vars if v.name == "topics_json"), None)
+        topics_var = next((v for v in all_vars if v.name in ("TOPICS", "topics_json", "topics")), None)
         if not topics_var:
-            self.Warning.add_message("Missing 'topics_json' variable in corpus.")
+            self.Warning.add_message("Missing 'TOPICS' variable in corpus.")
             self.chart_data = {"topics": [], "hourly": [], "daily": [], "weekly": []}
             self._update_chart()
             return

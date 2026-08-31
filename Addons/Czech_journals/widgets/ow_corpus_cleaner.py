@@ -79,6 +79,30 @@ class CleanerWorker(QThread):
                 else:
                     final_words = original_text.split()
                     
+                if self.settings.get("apply_bigrams"):
+                    import os
+                    bigrams_path = os.path.join(os.path.dirname(__file__), "..", "DATA", "known_bigrams.json")
+                    if not hasattr(self, 'known_bigrams'):
+                        self.known_bigrams = set()
+                        if os.path.exists(bigrams_path):
+                            with open(bigrams_path, 'r', encoding='utf-8') as f:
+                                self.known_bigrams = set(json.load(f))
+                    
+                    if self.known_bigrams:
+                        res = []
+                        idx = 0
+                        n = len(final_words)
+                        while idx < n:
+                            if idx < n - 1:
+                                bg = final_words[idx] + "_" + final_words[idx+1]
+                                if bg in self.known_bigrams:
+                                    res.append(bg)
+                                    idx += 2
+                                    continue
+                            res.append(final_words[idx])
+                            idx += 1
+                        final_words = res
+                        
                 filtered_text = " ".join(final_words)
                     
                 row_dict['filtered_content'] = filtered_text
@@ -98,7 +122,7 @@ class CleanerWorker(QThread):
 
 
 class OWCorpusCleaner(CzechJournalsBaseWidget):
-    name = "Czech Corpus Cleaner"
+    name = "Corpus Cleaner"
     help = "widgets/corpus_cleaner"
     description = "A visual interface for cleaning text, applying POS filters, and lemmatization."
     icon = "icons/corpus_cleaner.svg"
@@ -115,6 +139,8 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
     keep_adj = Setting(True)
     keep_propn = Setting(True)
     keep_adv = Setting(False)
+    keep_ner = Setting(True)
+    apply_bigrams = Setting(False)
     
     use_min_len = Setting(True)
     min_len = Setting(3) 
@@ -126,14 +152,12 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
 
     class Outputs:
         corpus = Output("Corpus", Corpus) if TRY_CORPUS else None
-        data = Output("Data", Table) if TRY_CORPUS else None
 
     def __init__(self):
         super().__init__()
         self.corpus = None
         self.worker = None
 
-        # Build UI
         box_text = gui.widgetBox(self.controls_panel, "Word Length")
         gui.checkBox(box_text, self, "use_min_len", "Min Word Length", callback=self.on_settings_changed)
         gui.spin(box_text, self, "min_len", 1, 20, callback=self.on_settings_changed)
@@ -141,6 +165,7 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
         gui.spin(box_text, self, "max_len", 1, 100, callback=self.on_settings_changed)
 
         box_filter = gui.widgetBox(self.controls_panel, "Filter Words (POS)")
+        gui.checkBox(box_filter, self, "apply_bigrams", "Apply Known Bigrams (Model Match)", callback=self.on_settings_changed)
         gui.checkBox(box_filter, self, "keep_nouns", "Nouns (NOUN)", callback=self.on_settings_changed)
         gui.checkBox(box_filter, self, "keep_verbs", "Verbs (VERB)", callback=self.on_settings_changed)
         gui.checkBox(box_filter, self, "keep_adj", "Adjectives (ADJ)", callback=self.on_settings_changed)
@@ -149,6 +174,7 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
 
         self.controls_layout.addSpacing(20)
         self.apply_btn = self.build_action_button("APPLY FILTER")
+        self.apply_btn.setEnabled(False)
         self.apply_btn.clicked.connect(self.commit)
         self.controls_layout.addWidget(self.apply_btn)
         self.controls_layout.addStretch()
@@ -164,17 +190,40 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
         else:
             self.log_activity("Data disconnected.")
             self.Outputs.corpus.send(None)
-            self.Outputs.data.send(None)
 
     def on_settings_changed(self):
-        if self.corpus:
-            self.commit()
+        if not self.corpus:
+            return
+            
+        current_settings = self.get_current_settings()
+        if not hasattr(self, '_last_applied_settings') or self._last_applied_settings != current_settings:
+            self.apply_btn.setEnabled(True)
+            self.apply_btn.setText("APPLY FILTER (Unsaved Changes)")
+        else:
+            self.apply_btn.setEnabled(False)
+            self.apply_btn.setText("APPLY FILTER (Applied)")
+
+    def get_current_settings(self):
+        return {
+            "use_min_len": self.use_min_len,
+            "min_len": self.min_len,
+            "use_max_len": self.use_max_len,
+            "max_len": self.max_len,
+            "keep_nouns": self.keep_nouns,
+            "keep_verbs": self.keep_verbs,
+            "keep_adj": self.keep_adj,
+            "keep_adv": self.keep_adv,
+            "keep_propn": self.keep_propn
+        }
 
     def commit(self):
         if self.corpus is None:
             self.Outputs.corpus.send(None)
-            self.Outputs.data.send(None)
             return
+
+        self._last_applied_settings = self.get_current_settings()
+        self.apply_btn.setEnabled(False)
+        self.apply_btn.setText("APPLY FILTER (Applied)")
 
         if self.worker and self.worker.isRunning():
             self.worker.terminate()
@@ -186,6 +235,7 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
             "keep_adj": self.keep_adj,
             "keep_adv": self.keep_adv,
             "keep_propn": self.keep_propn,
+            "keep_ner": self.keep_ner,
             "use_min_len": self.use_min_len,
             "min_len": self.min_len,
             "use_max_len": self.use_max_len,
@@ -202,7 +252,6 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
     def on_cleaning_finished(self, cleaned_corpus):
         self.progressBarFinished()
         self.Outputs.corpus.send(cleaned_corpus)
-        self.Outputs.data.send(cleaned_corpus)
 
     def on_cleaning_error(self, message):
         self.progressBarFinished()

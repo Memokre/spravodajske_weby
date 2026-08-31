@@ -29,6 +29,8 @@ def main():
             model = tp.CTModel.load(model_file)
         elif "PAM" in model_type:
             model = tp.PAModel.load(model_file)
+        elif "LDA" in model_type:
+            model = tp.LDAModel.load(model_file)
         else:
             raise ValueError(f"Unsupported model type {model_type}")
 

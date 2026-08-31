@@ -3,6 +3,7 @@ Orange3-Text
 requests
 beautifulsoup4
 pandas
+numpy
 playwright
 playwright-stealth
 tenacity
@@ -15,3 +16,8 @@ lxml
 html5lib
 stanza
 torch==2.8.0
+transformers
+huggingface_hub
+gensim
+tomotopy
+ufal.nametag

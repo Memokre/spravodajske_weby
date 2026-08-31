@@ -1,6 +1,7 @@
 import os
 import sys
 import json
+import hashlib
 import ast
 import traceback
 import numpy as np
@@ -11,7 +12,7 @@ from AnyQt.QtWidgets import QMessageBox
 from Orange.widgets import gui
 from Orange.widgets.widget import OWWidget, Input, Output
 from Orange.widgets.settings import Setting
-from Orange.data import StringVariable, DiscreteVariable, Domain, Table
+from Orange.data import StringVariable, ContinuousVariable, DiscreteVariable, Domain, Table
 
 try:
     from orangecontrib.text.corpus import Corpus
@@ -29,40 +30,31 @@ class LabelerWorker(QThread):
     finished = pyqtSignal(object)
     error = pyqtSignal(str)
 
-    def __init__(self, corpus, model_name, threshold, include_sidetopics, filter_noise, use_topic_map):
+    def __init__(self, corpus, model_name, threshold, include_sidetopics, topic_map_mode, raw_cache=None):
         super().__init__()
         self.corpus = corpus
         self.model_name = model_name
         self.threshold = threshold / 100.0
         self.include_sidetopics = include_sidetopics
-        self.filter_noise = filter_noise
-        self.use_topic_map = use_topic_map
+        self.topic_map_mode = topic_map_mode
+        self.raw_cache = raw_cache
 
     def load_topic_map(self):
         # Find the matching JSON map in topicmaps folder
         if not os.path.exists(DATA_MAPS_DIR):
             return {}
         
-        prefix = self.model_name + "_"
-        for fname in os.listdir(DATA_MAPS_DIR):
-            if fname.startswith(prefix) and fname.endswith(".json"):
-                path = os.path.join(DATA_MAPS_DIR, fname)
-                with open(path, 'r', encoding='utf-8') as f:
-                    return json.load(f)
-        
-        # fallback to exact name or PAM special
-        if self.model_name == "PAM_MODEL":
-            path = os.path.join(DATA_MAPS_DIR, "PAM_K25_100_Merged.json")
-            if os.path.exists(path):
-                with open(path, 'r', encoding='utf-8') as f:
-                    return json.load(f)
+        path = os.path.join(DATA_MAPS_DIR, "LDA.json")
+        if os.path.exists(path):
+            with open(path, 'r', encoding='utf-8') as f:
+                return json.load(f)
         return {}
 
     def get_model_file(self):
-        mdir = os.path.join(DATA_MODELS_DIR, self.model_name)
+        mdir = os.path.join(DATA_MODELS_DIR, "TOPIC_MODELING", self.model_name)
         if not os.path.exists(mdir): return None
         for fname in os.listdir(mdir):
-            if fname.endswith(".model") or fname.endswith(".bin"):
+            if fname.endswith(".bin"):
                 return os.path.join(mdir, fname)
         return None
 
@@ -75,7 +67,7 @@ class LabelerWorker(QThread):
             self.progress.emit(10)
             
             # 1. Load Topic Map
-            if self.use_topic_map:
+            if self.topic_map_mode in [0, 1]:
                 topic_map = self.load_topic_map()
             else:
                 topic_map = {}
@@ -84,23 +76,27 @@ class LabelerWorker(QThread):
             if not model_file:
                 raise ValueError(f"No .model or .bin file found for {self.model_name}")
 
-            # Prepare new variables
-            maintopic_var = StringVariable("maintopic")
-            topics_json_var = StringVariable("topics_json")
-            
+            topics_var = StringVariable("TOPICS")
+
+            existing_metas = list(self.corpus.domain.metas)
+            existing_metas = [m for m in existing_metas if m.name not in ("maintopic", "topics_json")]
+
+            if topics_var not in existing_metas:
+                existing_metas.append(topics_var)
+
             new_domain = Domain(
                 self.corpus.domain.attributes,
                 self.corpus.domain.class_vars,
-                self.corpus.domain.metas + (maintopic_var, topics_json_var)
+                tuple(existing_metas)
             )
-            
+
             new_metas = np.zeros((len(self.corpus), len(new_domain.metas)), dtype=object)
             for i, meta in enumerate(self.corpus.domain.metas):
-                idx = new_domain.metas.index(meta)
-                new_metas[:, idx] = self.corpus.metas[:, i]
+                if meta in new_domain.metas:
+                    idx = new_domain.metas.index(meta)
+                    new_metas[:, idx] = self.corpus.metas[:, i]
 
-            maintopic_idx = new_domain.metas.index(maintopic_var)
-            topics_json_idx = new_domain.metas.index(topics_json_var)
+            topics_idx = new_domain.metas.index(topics_var)
 
             tokens_list = getattr(self.corpus, 'tokens', None)
             total = len(self.corpus)
@@ -169,6 +165,13 @@ class LabelerWorker(QThread):
             
             # This completely avoids GIL locks and OpenMP thread clashes!
             process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            import time
+            current_progress = 40.0
+            while process.poll() is None:
+                time.sleep(0.5)
+                if current_progress < 69.0:
+                    current_progress += 0.1
+                    self.progress.emit(current_progress)
             stdout, stderr = process.communicate()
             
             if process.returncode != 0:
@@ -192,43 +195,31 @@ class LabelerWorker(QThread):
                 filtered = result["topics"]
                 
                 if not filtered:
-                    new_metas[i, maintopic_idx] = ""
-                    new_metas[i, topics_json_idx] = "[]"
+                    new_metas[i, topics_idx] = "[]"
                 else:
-                    # Calculate aggregated weights
                     aggregated = {}
-                    primary_label_name = f"Topic {filtered[0][0]}" # default
+                    primary_label_name = f"Topic {filtered[0][0]}"
                     
                     for t_id, prob in filtered:
                         t_id_str = str(t_id)
                         t_spread = {}
                         
-                        # PAM_MODEL has Super_Topics
-                        if "Super_Topics" in topic_map and t_id_str in topic_map["Super_Topics"]:
-                            spread_raw = topic_map["Super_Topics"][t_id_str]
-                            if isinstance(spread_raw, str):
-                                try:
-                                    t_spread = ast.literal_eval(spread_raw)
-                                except: pass
-                            else:
-                                t_spread = spread_raw
+                        t_key = f"Topic_{t_id}"
+                        if t_key in topic_map:
+                            if self.topic_map_mode == 0:
+                                t_spread = topic_map[t_key].get("general", {})
+                            elif self.topic_map_mode == 1:
+                                t_spread = topic_map[t_key].get("narrow", {})
                         elif t_id_str in topic_map:
                             t_spread = topic_map[t_id_str]
                         
                         if not t_spread:
                             aggregated[f"Topic {t_id}"] = aggregated.get(f"Topic {t_id}", 0) + prob
                         else:
-                            # t_spread is dict like {"Sport": 1.0}
                             for label, weight in t_spread.items():
                                 aggregated[label] = aggregated.get(label, 0) + (prob * float(weight))
                     
-                    # Apply noise filtering if requested
-                    if self.filter_noise:
-                        keys_to_delete = [k for k in aggregated.keys() if k.lower() == "datový šum"]
-                        for k in keys_to_delete:
-                            del aggregated[k]
 
-                    # Convert to JSON format, normalize to 1.0, and round
                     raw_labels = [{"name": k, "value": float(v)} for k, v in aggregated.items() if v > 0]
                     total_weight = sum(item["value"] for item in raw_labels)
                     
@@ -244,19 +235,15 @@ class LabelerWorker(QThread):
                     if final_labels:
                         primary_label_name = final_labels[0]["name"]
                     
-                    new_metas[i, maintopic_idx] = primary_label_name
-                    
                     if self.include_sidetopics:
-                        new_metas[i, topics_json_idx] = json.dumps(final_labels, ensure_ascii=False)
+                        new_metas[i, topics_idx] = json.dumps(final_labels, ensure_ascii=False)
                     else:
-                        # Even if they only want the main topic, we still create a valid JSON array for it
                         single_label = [{"name": primary_label_name, "value": 1.0}] if final_labels else []
-                        new_metas[i, topics_json_idx] = json.dumps(single_label, ensure_ascii=False)
+                        new_metas[i, topics_idx] = json.dumps(single_label, ensure_ascii=False)
 
                 if i % max(1, total // 10) == 0:
                     self.progress.emit(30 + (i / total) * 60)
             
-            # --- DEBUG DUMP ---
             try:
                 from datetime import datetime
                 project_root = os.path.abspath(os.path.join(ADDON_ROOT, '..', '..'))
@@ -279,8 +266,7 @@ class LabelerWorker(QThread):
                         dump_data.append({
                             "id": i,
                             "url": url, 
-                            "maintopic": str(new_metas[i, maintopic_idx]),
-                            "topics_json": new_metas[i, topics_json_idx]
+                            "TOPICS": new_metas[i, topics_idx]
                         })
                     
                     with open(dump_file, 'w', encoding='utf-8') as f:
@@ -309,7 +295,7 @@ class LabelerWorker(QThread):
                     pass
 
             self.progress.emit(100)
-            self.finished.emit(new_corpus)
+            self.finished.emit((new_corpus, results))
 
         except Exception as e:
             traceback.print_exc()
@@ -334,49 +320,39 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
     model_idx = Setting(0)
     threshold = Setting(15)
     include_sidetopics = Setting(True)
-    filter_noise = Setting(True)
-    use_topic_map = Setting(True)
+
+    topic_map_mode = Setting(0)
 
     class Inputs:
         data = Input("Corpus", Corpus) if Corpus else None
 
     class Outputs:
         corpus = Output("Corpus", Corpus) if Corpus else None
-        data = Output("Data", Table)
+        topic_labels_data = Output("Topic Labels Data", Table)
         model_config = Output("Model Config", dict, auto_summary=False)
 
     def __init__(self):
         super().__init__()
         self.corpus = None
         self.worker = None
+        self.cached_corpus_id = None
+        self.cached_model_name = None
+        self.cached_raw_results = None
         
-        self.available_models = []
-        if os.path.exists(DATA_MODELS_DIR):
-            self.available_models = [d for d in os.listdir(DATA_MODELS_DIR) if os.path.isdir(os.path.join(DATA_MODELS_DIR, d))]
-            self.available_models.sort()
-            
-            if not (0 <= self.model_idx < len(self.available_models)):
-                if "LDA_NARROW" in self.available_models:
-                    self.model_idx = self.available_models.index("LDA_NARROW")
-                else:
-                    self.model_idx = 0
+        self.available_models = ["LDA"]
+        self.model_idx = 0
 
         # UI Setup using left panel
         box = gui.widgetBox(self.controls_panel, "Model Settings")
-        
-        self.model_combo = gui.comboBox(
-            box, self, "model_idx", items=self.available_models,
-            label="Topic Model:", sendSelectedValue=False, callback=self.on_setting_changed
-        )
         
         gui.spin(
             box, self, "threshold", 0, 100, step=1,
             label="Probability Threshold (%):", callback=self.on_setting_changed
         )
         
-        gui.checkBox(
-            box, self, "use_topic_map", "Use Topic Map (rename IDs)",
-            callback=self.on_setting_changed
+        gui.radioButtonsInBox(
+            box, self, "topic_map_mode", btnLabels=["General", "Narrow", "None"],
+            label="TOPIC MAP", callback=self.on_setting_changed
         )
         
         gui.checkBox(
@@ -384,11 +360,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
             callback=self.on_setting_changed
         )
         
-        gui.checkBox(
-            box, self, "filter_noise", "Filter out noise (Datový šum)",
-            callback=self.on_setting_changed
-        )
-        
+
         # Add spacing
         self.controls_layout.addSpacing(20)
 
@@ -401,8 +373,25 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
 
         self.log_activity("Component initialized. Ready for data.")
 
+    def _compute_corpus_hash(self, data):
+        if not data: return None
+        meta_names = [m.name for m in data.domain.metas]
+        if "url" in meta_names:
+            idx = meta_names.index("url")
+            try:
+                urls = "".join(str(data.metas[i, idx]) for i in range(len(data)))
+                return hashlib.md5(urls.encode('utf-8')).hexdigest() + "_" + str(len(data))
+            except:
+                pass
+        return id(data)
+
     @Inputs.data
     def set_data(self, data):
+        new_hash = self._compute_corpus_hash(data)
+        if getattr(self, "cached_corpus_id", None) != new_hash:
+            self.cached_corpus_id = new_hash
+            self.cached_raw_results = None
+            
         self.corpus = data
         if self.corpus:
             self.log_activity(f"Received {len(self.corpus)} articles.")
@@ -410,7 +399,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         else:
             self.log_activity("Data disconnected.")
             self.Outputs.corpus.send(None)
-            self.Outputs.data.send(None)
+            self.Outputs.topic_labels_data.send(None)
 
     def on_setting_changed(self):
         self.commit()
@@ -418,13 +407,11 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
     def commit(self):
         selected_model = self.available_models[self.model_idx] if self.available_models else None
         if selected_model:
-            # We determine the files like the worker does, so Insights doesn't have to duplicate
-            mdir = os.path.join(DATA_MODELS_DIR, selected_model)
+            mdir = os.path.join(DATA_MODELS_DIR, "TOPIC_MODELING", selected_model)
             model_file = None
             if os.path.exists(mdir):
-                ext = ".model" if "LDA" in selected_model else ".bin"
                 for fname in os.listdir(mdir):
-                    if fname.endswith(ext):
+                    if fname.endswith(".bin"):
                         model_file = os.path.join(mdir, fname)
                         break
             
@@ -440,7 +427,8 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
             self.Outputs.model_config.send({
                 "model_name": selected_model,
                 "model_file": model_file,
-                "map_file": map_file
+                "map_file": map_file,
+                "map_mode": self.topic_map_mode
             })
         else:
             self.Outputs.model_config.send(None)
@@ -448,7 +436,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         if self.corpus is None:
             self.log_activity("No data to process.")
             self.Outputs.corpus.send(None)
-            self.Outputs.data.send(None)
+            self.Outputs.topic_labels_data.send(None)
             return
 
         if self.worker and self.worker.isRunning():
@@ -461,25 +449,80 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
             self.log_activity("ERROR: No model selected.")
             return
 
-        self.log_activity(f"Starting inference using {selected_model}...")
+        self.log_activity(f"Loading {selected_model} model into memory (can take 1-3 mins)...")
         self.apply_btn.setEnabled(False)
         self.progressBarInit()
         
-        self.worker = LabelerWorker(self.corpus, selected_model, self.threshold, self.include_sidetopics, self.filter_noise, self.use_topic_map)
+        
+        if getattr(self, "cached_model_name", None) != selected_model:
+            self.cached_raw_results = None
+            self.cached_model_name = selected_model
+        
+        self.worker = LabelerWorker(self.corpus, selected_model, self.threshold, self.include_sidetopics, self.topic_map_mode, getattr(self, "cached_raw_results", None))
         self.worker.progress.connect(self.progressBarSet)
         self.worker.finished.connect(self.on_worker_finished)
         self.worker.error.connect(self.on_worker_error)
         self.worker.start()
 
-    def on_worker_finished(self, new_corpus):
+    def on_worker_finished(self, result_tuple):
+        if result_tuple and isinstance(result_tuple, tuple):
+            new_corpus, raw_results = result_tuple
+            self.cached_raw_results = raw_results
+        else:
+            new_corpus = result_tuple
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
         if new_corpus:
             self.log_activity("Inference complete! Outputting mapped data.")
             self.Outputs.corpus.send(new_corpus)
-            self.Outputs.data.send(new_corpus)
+
+            meta_names = [m.name for m in new_corpus.domain.metas]
+            url_idx = meta_names.index("url") if "url" in meta_names else -1
+            topics_idx = meta_names.index("TOPICS") if "TOPICS" in meta_names else -1
+
+            all_parsed = []
+            topic_names = []
+            N = len(new_corpus)
+
+            for i in range(N):
+                raw_json = str(new_corpus.metas[i, topics_idx]) if topics_idx >= 0 else "[]"
+                try:
+                    parsed = json.loads(raw_json)
+                except Exception:
+                    parsed = []
+                if not isinstance(parsed, list):
+                    parsed = []
+                all_parsed.append(parsed)
+                for item in parsed:
+                    if isinstance(item, dict):
+                        t_name = item.get("name")
+                        if t_name and t_name not in topic_names:
+                            topic_names.append(t_name)
+
+            topic_names.sort()
+            topic_vars = [ContinuousVariable(t) for t in topic_names]
+            var_url = StringVariable("url")
+            table_domain = Domain(attributes=topic_vars, metas=[var_url])
+
+            X = np.zeros((N, len(topic_vars)), dtype=float)
+            M = np.empty((N, 1), dtype=object)
+
+            topic_idx_map = {name: idx for idx, name in enumerate(topic_names)}
+
+            for i in range(N):
+                M[i, 0] = str(new_corpus.metas[i, url_idx]) if url_idx >= 0 else ""
+                for item in all_parsed[i]:
+                    if isinstance(item, dict):
+                        t_name = item.get("name")
+                        t_val = item.get("value", 0.0)
+                        if t_name in topic_idx_map:
+                            X[i, topic_idx_map[t_name]] = float(t_val)
+
+            topics_table = Table.from_numpy(table_domain, X=X, metas=M)
+            self.Outputs.topic_labels_data.send(topics_table)
         else:
             self.log_activity("Inference finished but no data returned.")
+            self.Outputs.topic_labels_data.send(None)
 
     def on_worker_error(self, message):
         self.progressBarFinished()

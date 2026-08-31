@@ -44,7 +44,7 @@ class LemmatizerWorker(QThread):
 
 
 class OWCzechLemmatizer(CzechJournalsBaseWidget):
-    name = "Czech Lemmatizer"
+    name = "Lemmatizer"
     help = "widgets/lemmatizer"
     description = "Runs Stanza NLP pipeline to extract lemmas and POS tags and caches them."
     icon = "icons/lemmatizer.svg"
@@ -57,6 +57,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
 
     do_lemma = Setting(True)
     is_multi = Setting(False)
+    clear_cache_on_start = Setting(False)
     num_threads = Setting(2)
 
     class Inputs:
@@ -74,6 +75,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         box = gui.widgetBox(self.controls_panel, "Lemmatization Settings")
         
         gui.checkBox(box, self, "do_lemma", "LEMMATIZATION", callback=self.on_settings_changed)
+        gui.checkBox(box, self, "clear_cache_on_start", "Clear cache on start", callback=self.on_settings_changed)
         gui.checkBox(box, self, "is_multi", "MULTITHREAD", callback=self.toggle_multithread)
         
         self.spin_threads = gui.spin(
@@ -84,6 +86,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
 
         self.controls_layout.addSpacing(20)
         self.apply_btn = self.build_action_button("START LEMMATIZATION")
+        self.apply_btn.setEnabled(False)
         self.apply_btn.clicked.connect(self.commit)
         self.controls_layout.addWidget(self.apply_btn)
         
@@ -96,8 +99,24 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         self.on_settings_changed()
 
     def on_settings_changed(self):
-        if self.corpus:
-            self.commit()
+        if not self.corpus:
+            return
+            
+        current_settings = self.get_current_settings()
+        if not hasattr(self, '_last_applied_settings') or self._last_applied_settings != current_settings:
+            self.apply_btn.setEnabled(True)
+            self.apply_btn.setText("START LEMMATIZATION (Unsaved Changes)")
+        else:
+            self.apply_btn.setEnabled(False)
+            self.apply_btn.setText("START LEMMATIZATION (Applied)")
+
+    def get_current_settings(self):
+        return {
+            "do_lemma": self.do_lemma,
+            "is_multi": self.is_multi,
+            "clear_cache_on_start": self.clear_cache_on_start,
+            "num_threads": self.num_threads
+        }
 
     @Inputs.corpus
     def set_corpus(self, corpus):
@@ -108,6 +127,8 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         else:
             self.log_activity("Data disconnected.")
             self.Outputs.corpus.send(None)
+            self.apply_btn.setEnabled(False)
+            self.apply_btn.setText("START LEMMATIZATION")
 
     def commit(self):
         if not self.corpus:
@@ -119,7 +140,26 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
             self.worker.terminate()
             self.worker.wait(1000)
 
+        # Clear Cache if checked
+        if self.clear_cache_on_start:
+            from Addons.Czech_journals.utils import database
+            try:
+                database.init_db()
+                conn = database.get_connection()
+                c = conn.cursor()
+                c.execute('UPDATE articles SET tagged_content = NULL')
+                conn.commit()
+                conn.close()
+                self.log_activity("Cache successfully wiped before starting.")
+            except Exception as e:
+                self.log_activity(f"Failed to clear cache: {e}")
+            
+            # Uncheck it so it doesn't wipe again on next auto-run
+            self.clear_cache_on_start = False
+
+        self._last_applied_settings = self.get_current_settings()
         self.apply_btn.setEnabled(False)
+        self.apply_btn.setText("START LEMMATIZATION (Applied)")
         self.progressBarInit()
         
         settings = {

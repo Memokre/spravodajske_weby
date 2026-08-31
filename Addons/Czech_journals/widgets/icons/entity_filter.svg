@@ -1,0 +1,13 @@
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+    <!-- Base Document -->
+    <rect x="30" y="14" width="60" height="80" rx="4" fill="#fff" stroke="#333" stroke-width="4"/>
+    <line x1="42" y1="32" x2="78" y2="32" stroke="#555" stroke-width="3"/>
+    <line x1="42" y1="44" x2="70" y2="44" stroke="#555" stroke-width="3"/>
+    <!-- Person Silhouette Inside Document -->
+    <circle cx="50" cy="62" r="7" fill="#6366f1"/>
+    <path d="M38 82 c0 -7 5 -11 12 -11 s12 4 12 11 Z" fill="#6366f1"/>
+    <!-- Magnifier / Filter Lens -->
+    <circle cx="86" cy="80" r="22" fill="#fff7ed" stroke="#ea580c" stroke-width="4"/>
+    <circle cx="86" cy="80" r="14" fill="#ffedd5" stroke="#f97316" stroke-width="2"/>
+    <line x1="102" y1="96" x2="118" y2="112" stroke="#ea580c" stroke-width="5" stroke-linecap="round"/>
+</svg>

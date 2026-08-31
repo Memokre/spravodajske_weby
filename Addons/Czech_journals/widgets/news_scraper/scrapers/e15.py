@@ -44,8 +44,8 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         title = title_el.get_text(strip=True) if title_el else soup.title.text if soup.title else ""
         if not title: return None
 
-        author_el = soup.select_one('.author, [rel="author"], span[itemprop="author"], .article-author, .article-meta__author')
-        author = author_el.get_text(strip=True) if author_el else "E15"
+        author_el = soup.select_one('.author__name') or soup.select_one('.author, [rel="author"], span[itemprop="author"], .article-author, .article-meta__author')
+        author = author_el.get_text(strip=True) if author_el else ""
 
         now = datetime.now()
         date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
@@ -67,6 +67,25 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
 
         if not full_content: return None
 
+
+        # --- GENERIC AUTHOR FALLBACK ---
+        if not author or author == SCRAPER_CONFIG.get("name", author) or author.lower() in ["redakce", "neznámý", "neznámý autor"]:
+            # Try robust meta tags
+            meta_auth = soup.select_one("meta[name='author'], meta[property='article:author'], meta[name='twitter:creator'], meta[name='cxenseparse:ubt-authors']")
+            if meta_auth and meta_auth.get("content"):
+                author = meta_auth.get("content").strip()
+                # Parse iDnes-style URL authors
+                if 'http' in author and 'novinari' in author:
+                    author = author.split('/')[-1].split('.')[0].replace('-', ' ').title()
+            else:
+                # Try generic classes
+                gen_el = soup.select_one(".author, .article-author, .author-name, [rel='author'], [itemprop='author'], #zprautor")
+                if gen_el:
+                    author = gen_el.get_text(separator=' ', strip=True)
+                    
+        # Clean up empty
+        if not author:
+            author = SCRAPER_CONFIG.get("name", "Redakce").replace(".cz", "")
         return {
             "title": title,
             "url": url,

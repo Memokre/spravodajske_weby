@@ -19,10 +19,12 @@ def to_unix_timestamp(val: Any) -> float:
     """
     if val is None:
         return float('nan')
-    if isinstance(val, (int, float)):
-        return float(val)
+    
+    # Handle datetime objects
     if isinstance(val, datetime):
         return val.timestamp()
+        
+    # Handle strings
     if isinstance(val, str):
         val = val.strip()
         if not val or val.lower() in ('none', 'nan', 'unknown', 'null'):
@@ -36,7 +38,12 @@ def to_unix_timestamp(val: Any) -> float:
             return dt.timestamp()
         except Exception:
             return float('nan')
-    return float('nan')
+            
+    # Fallback for ints, floats, numpy types, and Orange.data.Value
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return float('nan')
 
 def from_unix_timestamp(ts: float, default: str = "Unknown") -> str:
     """
@@ -62,15 +69,28 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
     tagged_var = StringVariable("tagged_content")
     filtered_var = StringVariable("filtered_content")
 
+    base_keys = {'title', 'source', 'author', 'full_content', 'url', 'date_published', 'date', 'tagged_content', 'filtered_content'}
     
-    meta_values = [] 
+    extra_keys = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        for k in row.keys():
+            if k not in base_keys and k not in extra_keys:
+                extra_keys.append(k)
+
+    extra_vars = [StringVariable(k) for k in extra_keys]
+    all_metas = [title_var, source_var, author_var, text_var, url_var, date_var, tagged_var, filtered_var] + extra_vars
+    domain = Domain(attributes=[], metas=all_metas)
+
+    meta_values = []
     for row in rows:
         if row is None:
             continue
         val = row.get('date_published') or row.get('date')
         time_val = to_unix_timestamp(val)
-            
-        meta_values.append([
+
+        row_vals = [
             str(row.get('title', 'Unknown')),
             str(row.get('source', 'Unknown')),
             str(row.get('author', 'Unknown')),
@@ -79,14 +99,17 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
             time_val,
             str(row.get('tagged_content', '')),
             str(row.get('filtered_content', ''))
-        ])
+        ]
+        for k in extra_keys:
+            extra_val = row.get(k, '')
+            row_vals.append("" if extra_val is None else str(extra_val))
 
-    domain = Domain(attributes=[], metas=[title_var, source_var, author_var, text_var, url_var, date_var, tagged_var, filtered_var])
+        meta_values.append(row_vals)
+
     X = np.empty((len(rows), 0))
     M = np.array(meta_values, dtype=object)
-    
+
     try:
-        # HIGHLIGHTING FIX: Instantiate the corpus first, set the text features, and then return it
         corpus = Corpus.from_numpy(domain, X, None, metas=M)
         corpus.set_text_features([text_var, filtered_var])
         return corpus

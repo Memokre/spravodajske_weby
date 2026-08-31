@@ -16,7 +16,7 @@ class VisContainer(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.layout = QVBoxLayout(self)
-        self.layout.setContentsMargins(0, 0, 0, 0)
+        self.layout.setContentsMargins(0, 0, 30, 0)
         
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -154,78 +154,9 @@ class OWTopicDistributionDiagram(OWWidget):
         self.vis_layout.addWidget(self.lbl_empty)
         
         # --- DRAWER OVERLAY ---
-        self.drawer = QFrame(self.vis_area)
+        from Addons.Czech_journals.widgets.universal_drawer import UniversalDrawer
+        self.drawer = UniversalDrawer(self.vis_area)
         self.vis_area.drawer = self.drawer
-        self.drawer.expanded = False
-        self.drawer.expanded_width = 400
-        self.drawer.collapsed_width = 30
-        self.drawer.setStyleSheet("background-color: white; border-left: 1px solid #cbd5e1;")
-        
-        self.drawer_layout = QHBoxLayout(self.drawer)
-        self.drawer_layout.setContentsMargins(0, 0, 0, 0)
-        self.drawer_layout.setSpacing(0)
-        
-        self.btn_drawer_toggle = QPushButton("S\nH\nO\nW\n \nA\nR\nT\nI\nC\nL\nE")
-        self.btn_drawer_toggle.setFixedWidth(30)
-        self.btn_drawer_toggle.setCursor(Qt.PointingHandCursor)
-        self.btn_drawer_toggle.setStyleSheet("""
-            QPushButton {
-                background-color: #f1f5f9;
-                border: none;
-                border-right: 1px solid #cbd5e1;
-                font-weight: bold;
-                color: #475569;
-                padding-top: 10px;
-            }
-            QPushButton:hover { background-color: #e2e8f0; }
-        """)
-        self.drawer_layout.addWidget(self.btn_drawer_toggle)
-        
-        self.drawer_content = QWidget()
-        self.drawer_content_layout = QVBoxLayout(self.drawer_content)
-        self.drawer_content_layout.setContentsMargins(15, 15, 15, 15)
-        
-        self.lbl_article_title = QLabel("Title")
-        self.lbl_article_title.setStyleSheet("font-size: 14pt; font-weight: bold; color: #1e293b; border: none;")
-        self.lbl_article_title.setWordWrap(True)
-        self.drawer_content_layout.addWidget(self.lbl_article_title)
-        
-        self.lbl_article_meta = QLabel("Source | Author | Date")
-        self.lbl_article_meta.setStyleSheet("font-size: 10pt; color: #64748b; margin-bottom: 10px; border: none;")
-        self.lbl_article_meta.setWordWrap(True)
-        self.drawer_content_layout.addWidget(self.lbl_article_meta)
-        
-        self.txt_article_body = QTextBrowser()
-        self.txt_article_body.setStyleSheet("""
-            QTextBrowser {
-                background-color: #f8fafc;
-                border: 1px solid #e2e8f0;
-                border-radius: 4px;
-                padding: 10px;
-                font-family: Arial, sans-serif;
-                font-size: 11pt;
-                color: #334155;
-            }
-        """)
-        self.drawer_content_layout.addWidget(self.txt_article_body)
-        
-        self.drawer_layout.addWidget(self.drawer_content)
-        self.drawer_content.hide()
-        
-        def toggle_drawer():
-            self.drawer.expanded = not self.drawer.expanded
-            if self.drawer.expanded:
-                self.drawer_content.show()
-                self.btn_drawer_toggle.setText("H\nI\nD\nE")
-            else:
-                self.drawer_content.hide()
-                self.btn_drawer_toggle.setText("S\nH\nO\nW\n \nA\nR\nT\nI\nC\nL\nE")
-            
-            w = self.drawer.expanded_width if self.drawer.expanded else self.drawer.collapsed_width
-            self.drawer.setGeometry(self.vis_area.width() - w, 0, w, self.vis_area.height())
-            self.drawer.raise_()
-
-        self.btn_drawer_toggle.clicked.connect(toggle_drawer)
         self.main_h_layout.addWidget(self.sidebar, stretch=1)
         self.main_h_layout.addWidget(self.vis_area, stretch=3)
         self.scroll_area.hide()
@@ -264,7 +195,7 @@ class OWTopicDistributionDiagram(OWWidget):
             return None
 
         self.var_title = find_var(['title', 'nadpis'])
-        self.var_topics_json = find_var(['topics_json'])
+        self.var_topics_json = find_var(['TOPICS', 'topics_json', 'topics'])
         self.var_source = find_var(['source', 'zdroj', 'domain'])
         self.var_author = find_var(['author', 'autor', 'by'])
         self.var_date = find_var(['date_published', 'date', 'datum', 'published', 'time'])
@@ -341,37 +272,27 @@ class OWTopicDistributionDiagram(OWWidget):
         
         title = item.text()
         
+        self.drawer.render_from_corpus(
+            inst,
+            self.var_title,
+            self.var_source,
+            self.var_author,
+            self.var_date,
+            self.var_body,
+            title
+        )
+        self.drawer.show()
+        self.drawer.update_geometry()
+        
         def get_val(var, fallback):
             if var:
                 val = inst[var]
                 if not (isinstance(val, float) and __import__('math').isnan(val)):
-                    if var == self.var_date:
-                        try:
-                            from Addons.Czech_journals.utils.funcs import from_unix_timestamp
-                            dt_str = from_unix_timestamp(float(val), default=fallback)
-                            if dt_str != fallback:
-                                return dt_str.replace("T", " ")
-                        except Exception:
-                            pass
                     str_val = var.str_val(val)
                     if str_val != "nan" and str_val != "Unknown":
                         return str_val
             return fallback
 
-        source = get_val(self.var_source, "Unknown Source")
-        author = get_val(self.var_author, "Unknown Author")
-        date = get_val(self.var_date, "Unknown Date")
-        body = get_val(self.var_body, "No text available.")
-        
-        self.lbl_article_title.setText(title)
-        self.lbl_article_meta.setText(f"{source} | {author} | {date}")
-        self.txt_article_body.setPlainText(body)
-        self.drawer.show()
-        
-        w = self.drawer.expanded_width if self.drawer.expanded else self.drawer.collapsed_width
-        self.drawer.setGeometry(self.vis_area.width() - w, 0, w, self.vis_area.height())
-        self.drawer.raise_()
-        
         topics_json_str = get_val(self.var_topics_json, "[]")
             
         if topics_json_str == "[]" or not topics_json_str:

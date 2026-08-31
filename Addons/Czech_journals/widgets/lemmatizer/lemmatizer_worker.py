@@ -41,7 +41,7 @@ def process_line(json_line):
         text = data.get("text", "")
         
         if not text:
-            return json.dumps({"id": row_id, "tags": []})
+            return json.dumps({"id": row_id, "tags": []}, ensure_ascii=False)
             
         words = text.split()
         chunk_size = 500
@@ -58,11 +58,11 @@ def process_line(json_line):
                         "p": word.upos
                     })
                     
-        return json.dumps({"id": row_id, "tags": tokens_data})
+        return json.dumps({"id": row_id, "tags": tokens_data}, ensure_ascii=False)
     except Exception as e:
         # On failure, return empty tags so the process doesn't completely fail
         try:
             row_id = json.loads(json_line).get("id", -1)
-            return json.dumps({"id": row_id, "tags": []})
+            return json.dumps({"id": row_id, "tags": []}, ensure_ascii=False)
         except:
             return None

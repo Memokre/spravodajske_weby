@@ -11,7 +11,7 @@ def extract_and_update_settings(corpus, current_settings):
     Returns: (updated_settings, new_topics_found, has_topics_var)
     """
     all_vars = corpus.domain.variables + corpus.domain.metas
-    topics_var = next((m for m in all_vars if m.name == "topics_json"), None)
+    topics_var = next((m for m in all_vars if m.name in ("TOPICS", "topics_json", "topics")), None)
     
     if not topics_var:
         return current_settings, False, False
@@ -76,7 +76,7 @@ def build_topic_ui_rows(widget):
             item.widget().deleteLater()
 
     if not widget.topic_settings:
-        lbl = QLabel("Waiting for annotated data...")
+        lbl = QLabel("Waiting for data")
         lbl.setStyleSheet("color: gray; font-style: italic; margin: 10px;")
         widget.topics_layout.addWidget(lbl)
         return

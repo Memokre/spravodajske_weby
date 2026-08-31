@@ -96,20 +96,41 @@ class AktualneScraper(AbstractScraper):
 
             # AUTHOR
             author_el = page.locator(".article__author, [rel='author'], .author").first
-            author = await author_el.inner_text() if await author_el.count() > 0 else "Aktualne.cz"
+            author = await author_el.inner_text() if await author_el.count() > 0 else ""
 
-            # CONTENT
             content_parts = []
-            paragraphs = await page.locator(".article__content p, article p").all()
+            paragraphs = await page.locator(".article__content p, article p, main p, p").all()
             for p in paragraphs:
                 text = (await p.inner_text()).strip()
-                if text and len(text) > 20: 
+                if text and len(text) > 20:
                     content_parts.append(text)
 
             full_content = "\n\n".join(content_parts)
             if not full_content:
                 return None
 
+
+            # --- GENERIC AUTHOR FALLBACK ---
+            if not author or author == SCRAPER_CONFIG.get("name", author) or author.lower() in ["redakce", "neznámý", "neznámý autor"]:
+                try:
+                    # Try robust meta tags
+                    meta_auth = page.locator("meta[name='author'], meta[property='article:author'], meta[name='twitter:creator'], meta[name='cxenseparse:ubt-authors']").first
+                    if await meta_auth.count() > 0:
+                        content_val = await meta_auth.get_attribute("content")
+                        if content_val:
+                            author = content_val.strip()
+                    
+                    if not author or author == SCRAPER_CONFIG.get("name", author):
+                        # Try generic classes
+                        gen_el = page.locator(".author, .article-author, .author-name, [rel='author'], [itemprop='author']").first
+                        if await gen_el.count() > 0:
+                            author = (await gen_el.inner_text()).strip()
+                except:
+                    pass
+                        
+            # Clean up empty
+            if not author:
+                author = SCRAPER_CONFIG.get("name", "Redakce").replace(".cz", "")
             return {
                 "title": title,
                 "url": url,
