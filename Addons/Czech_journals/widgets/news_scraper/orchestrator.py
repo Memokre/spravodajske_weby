@@ -55,12 +55,18 @@ BOILERPLATE_MARKERS = [
     r'(?m)V Irsku podle podniků gangy prohledávají koše',
     r'(?m)V oteplujícím se Baltském moři sílí pobřežní vlny chladu',
     r'(?m)Politiky rozzuřilo Juchelkovo chování',
-    r'(?m)Za tohle by se končilo i v Jižním Súdánu'
+    r'(?m)Za tohle by se končilo i v Jižním Súdánu',
+    r'Bez souhlasu Economia, a\.s\. je zapovězeno',
+    r'Jakékoliv užití obsahu, včetně převzetí článků, je bez souhlasu',
+    r'Vaše nastavení platí pro následující stránky: Aktuálně\.cz',
+    r'Chcete-li používat naše stránky bez reklamy'
 ]
 
 def clean_article_boilerplate(data: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    if not data or not data.get("full_content"): return data
+    if not data or not data.get("full_content"):
+        return data
     content = data["full_content"]
+    content = re.sub(r'(?i)beginning of dialog window\..*?end of dialog window\.\s*(this is a modal window\.)?', '', content, flags=re.DOTALL)
     cutoff = len(content)
     for marker in BOILERPLATE_MARKERS:
         match = re.search(marker, content)

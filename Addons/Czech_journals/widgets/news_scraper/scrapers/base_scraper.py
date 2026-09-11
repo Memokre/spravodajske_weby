@@ -53,7 +53,8 @@ class AbstractScraper(ABC):
             # 3. Exclude common non-article path patterns
             invalid_path_segments = [
                 '/foto', '/tag/', '/tagy/', '/temata/', '/profily/', 
-                '/arena/', '/prave-ted/', '/kalendar/', '/actions/'
+                '/arena/', '/prave-ted/', '/kalendar/', '/actions/',
+                '/nastaveni-souhlasu', '/predplatne'
             ]
             for segment in invalid_path_segments:
                 if segment in path:

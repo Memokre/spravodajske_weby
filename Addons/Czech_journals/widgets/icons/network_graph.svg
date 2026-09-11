@@ -1,16 +1,27 @@
 <svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
-                    <!-- Links -->
-                    <line x1="54" y1="64" x2="94" y2="34" stroke="#555" stroke-width="4"/>
-                    <line x1="54" y1="64" x2="84" y2="94" stroke="#555" stroke-width="4"/>
-                    <line x1="54" y1="64" x2="24" y2="74" stroke="#555" stroke-width="4"/>
-                    <!-- Tail -->
-                    <line x1="94" y1="34" x2="114" y2="14" stroke="#555" stroke-width="4"/>
-                    
-                    <!-- Nodes -->
-                    <circle cx="54" cy="64" r="16" fill="#e1f5fe" stroke="#0277bd" stroke-width="4"/>
-                    <circle cx="54" cy="64" r="6" fill="#ff9800"/>
-                    <circle cx="94" cy="34" r="12" fill="#fff" stroke="#333" stroke-width="4"/>
-                    <circle cx="84" cy="94" r="12" fill="#fff" stroke="#333" stroke-width="4"/>
-                    <circle cx="24" cy="74" r="12" fill="#fff" stroke="#333" stroke-width="4"/>
-                    <circle cx="114" cy="14" r="8" fill="#fff" stroke="#333" stroke-width="4"/>
-                </svg>
+  <defs>
+    <marker id="net-arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M 0 2 L 7 5 L 0 8 z" fill="#334155"/>
+    </marker>
+  </defs>
+
+  <rect x="14" y="18" width="100" height="92" rx="6" fill="#ffffff" stroke="#333333" stroke-width="4"/>
+  <line x1="14" y1="36" x2="114" y2="36" stroke="#333333" stroke-width="3"/>
+  <circle cx="24" cy="27" r="2.5" fill="#ef4444"/>
+  <circle cx="33" cy="27" r="2.5" fill="#f59e0b"/>
+  <circle cx="42" cy="27" r="2.5" fill="#10b981"/>
+
+  <line x1="52" y1="72" x2="78" y2="52" stroke="#334155" stroke-width="2.5" marker-end="url(#net-arrow)"/>
+  <line x1="52" y1="72" x2="74" y2="92" stroke="#334155" stroke-width="2.5" marker-end="url(#net-arrow)"/>
+  <line x1="30" y1="80" x2="44" y2="74" stroke="#334155" stroke-width="2.5" marker-end="url(#net-arrow)"/>
+  <line x1="84" y1="48" x2="98" y2="44" stroke="#334155" stroke-width="2" marker-end="url(#net-arrow)"/>
+  <line x1="82" y1="94" x2="88" y2="58" stroke="#94a3b8" stroke-width="1.8" stroke-dasharray="2,2"/>
+
+  <circle cx="52" cy="72" r="12" fill="#e0f2fe" stroke="#0284c7" stroke-width="3"/>
+  <circle cx="52" cy="72" r="4.5" fill="#f59e0b"/>
+
+  <circle cx="84" cy="48" r="9" fill="#f5f3ff" stroke="#6366f1" stroke-width="2.5"/>
+  <circle cx="78" cy="94" r="9" fill="#ecfdf5" stroke="#10b981" stroke-width="2.5"/>
+  <circle cx="26" cy="82" r="8" fill="#fff7ed" stroke="#ea580c" stroke-width="2.5"/>
+  <circle cx="102" cy="44" r="6" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+</svg>

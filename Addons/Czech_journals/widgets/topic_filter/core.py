@@ -1,21 +1,30 @@
 import json
 import numpy as np
-from AnyQt.QtWidgets import QWidget, QHBoxLayout, QLabel, QCheckBox, QSpinBox
+from AnyQt.QtWidgets import QWidget, QHBoxLayout, QLabel, QCheckBox, QSpinBox, QSlider, QPushButton
 from AnyQt.QtCore import Qt
-from AnyQt.QtWidgets import QSlider
 
-def extract_and_update_settings(corpus, current_settings):
+
+def extract_and_update_settings(corpus, current_settings, topic_memory=None):
     """
-    Parses the corpus for topics_json, calculates medians, 
+    Parses the corpus for topics_json, calculates medians,
     and updates the current_settings dictionary.
-    Returns: (updated_settings, new_topics_found, has_topics_var)
+
+    topic_memory: dict of {topic_name: {rule, top_x, ratio}} for every topic
+                  the user has ever explicitly activated. Topics absent from the
+                  current corpus but present in memory are restored when they
+                  reappear in a later corpus.
+
+    Returns: (updated_settings, updated_memory, is_changed, has_topics_var)
     """
+    if topic_memory is None:
+        topic_memory = {}
+
     all_vars = corpus.domain.variables + corpus.domain.metas
     topics_var = next((m for m in all_vars if m.name in ("TOPICS", "topics_json", "topics")), None)
-    
+
     if not topics_var:
-        return current_settings, False, False
-        
+        return current_settings, topic_memory, False, False
+
     values_per_topic = {}
     for row in corpus:
         val = row[topics_var]
@@ -34,20 +43,42 @@ def extract_and_update_settings(corpus, current_settings):
                 except Exception:
                     pass
 
+    updated_memory = dict(topic_memory)
+    for t_name, data in current_settings.items():
+        if data.get("rule", "none") != "none":
+            updated_memory[t_name] = {
+                "rule": data["rule"],
+                "top_x": data.get("top_x", 3),
+                "ratio": data.get("ratio", 0.50),
+            }
+
     new_topics_found = False
     settings_migrated = False
-    updated_settings = dict(current_settings)
-    
+    updated_settings = {
+        k: v for k, v in current_settings.items() if k in values_per_topic
+    }
+    stale_removed = len(updated_settings) < len(current_settings)
+
     for t_name, vals in values_per_topic.items():
+        med = float(np.median(vals)) if vals else 0.50
+
         if t_name not in updated_settings:
-            med = float(np.median(vals)) if vals else 0.50
-            updated_settings[t_name] = {
-                "rule": "none",
-                "top_x": 3,
-                "ratio": round(med, 2),
-                "avg": round(med, 2)
-            }
-            new_topics_found = True
+            if t_name in updated_memory:
+                saved = updated_memory[t_name]
+                updated_settings[t_name] = {
+                    "rule": saved.get("rule", "none"),
+                    "top_x": saved.get("top_x", 3),
+                    "ratio": saved.get("ratio", round(med, 2)),
+                    "avg": round(med, 2),
+                }
+            else:
+                updated_settings[t_name] = {
+                    "rule": "none",
+                    "top_x": 3,
+                    "ratio": round(med, 2),
+                    "avg": round(med, 2),
+                }
+                new_topics_found = True
         elif "rule" not in updated_settings[t_name]:
             old_active = updated_settings[t_name].get("active", False)
             old_thresh = updated_settings[t_name].get("threshold", 0.50)
@@ -55,15 +86,28 @@ def extract_and_update_settings(corpus, current_settings):
                 "rule": "ratio" if old_active else "none",
                 "top_x": 3,
                 "ratio": old_thresh,
-                "avg": old_thresh
+                "avg": old_thresh,
             }
             settings_migrated = True
         elif "avg" not in updated_settings[t_name]:
-            med = float(np.median(vals)) if vals else 0.50
             updated_settings[t_name]["avg"] = round(med, 2)
             settings_migrated = True
+        else:
+            updated_settings[t_name]["avg"] = round(med, 2)
 
-    return updated_settings, (new_topics_found or settings_migrated), True
+    for t_name, data in updated_settings.items():
+        if data.get("rule", "none") != "none":
+            updated_memory[t_name] = {
+                "rule": data["rule"],
+                "top_x": data.get("top_x", 3),
+                "ratio": data.get("ratio", 0.50),
+            }
+        elif t_name in updated_memory:
+            del updated_memory[t_name]
+
+    is_changed = new_topics_found or settings_migrated or stale_removed
+    return updated_settings, updated_memory, is_changed, True
+
 
 def build_topic_ui_rows(widget):
     """
@@ -76,15 +120,21 @@ def build_topic_ui_rows(widget):
             item.widget().deleteLater()
 
     if not widget.topic_settings:
-        lbl = QLabel("Waiting for data")
-        lbl.setStyleSheet("color: gray; font-style: italic; margin: 10px;")
-        widget.topics_layout.addWidget(lbl)
-        return
+        memory = getattr(widget, "topic_memory", {})
+        ghost_active = any(d.get("rule", "none") != "none" for d in memory.values())
+        if not ghost_active:
+            return
 
     topic_items = []
     for t_name, data in widget.topic_settings.items():
         topic_items.append((t_name, data.get("avg", 0.0)))
-        
+
+    if getattr(widget, "show_all_rules", False):
+        topic_items = [
+            (t, avg) for t, avg in topic_items
+            if widget.topic_settings[t].get("rule", "none") != "none"
+        ]
+
     if widget.sort_mode == 0:
         topic_items.sort(key=lambda x: x[0].lower())
     elif widget.sort_mode == 1:
@@ -93,6 +143,7 @@ def build_topic_ui_rows(widget):
         topic_items.sort(key=lambda x: x[1], reverse=True)
     elif widget.sort_mode == 3:
         topic_items.sort(key=lambda x: x[1])
+
 
     for topic, avg in topic_items:
         row_widget = QWidget()
@@ -149,6 +200,7 @@ def build_topic_ui_rows(widget):
                     st.setValue(3)
                     widget.topic_settings[t]["top_x"] = 3
                 widget.topic_settings = dict(widget.topic_settings)
+                widget._sync_memory()
                 widget.commit.deferred()
             return toggler
 
@@ -164,11 +216,14 @@ def build_topic_ui_rows(widget):
                     if not ct.isChecked():
                         widget.topic_settings[t]["rule"] = "none"
                     sr.setValue(int(avg_val * 100))
+
                     lbl.setText(f"{avg_val:.2f}")
                     widget.topic_settings[t]["ratio"] = avg_val
                 widget.topic_settings = dict(widget.topic_settings)
+                widget._sync_memory()
                 widget.commit.deferred()
             return toggler
+
 
         chk_top.toggled.connect(make_top_toggler(topic, chk_top, chk_ratio, spin_top, slider_ratio))
         chk_ratio.toggled.connect(make_ratio_toggler(topic, chk_top, chk_ratio, spin_top, slider_ratio, lbl_ratio_val, avg))
@@ -182,3 +237,66 @@ def build_topic_ui_rows(widget):
             
         slider_ratio.valueChanged.connect(on_slider_changed)
         widget.topics_layout.addWidget(row_widget)
+
+    memory = getattr(widget, "topic_memory", {})
+    ghost_topics = [
+        t for t, data in memory.items()
+        if t not in widget.topic_settings and data.get("rule", "none") != "none"
+    ]
+
+    if ghost_topics:
+        sep = QWidget()
+        sep_layout = QHBoxLayout(sep)
+        sep_layout.setContentsMargins(0, 8, 0, 2)
+        sep_lbl = QLabel("Saved rules, not in current data")
+
+        sep_lbl.setStyleSheet("color: #94a3b8; font-size: 10px; font-style: italic;")
+        sep_layout.addWidget(sep_lbl)
+        sep_layout.addStretch()
+        widget.topics_layout.addWidget(sep)
+
+        ghost_sorted = sorted(ghost_topics, key=lambda x: x.lower())
+
+        for topic in ghost_sorted:
+            saved = memory[topic]
+            rule = saved.get("rule", "none")
+            top_x = saved.get("top_x", 3)
+            ratio = saved.get("ratio", 0.50)
+
+            if rule == "top":
+                rule_desc = f"In Top {top_x}"
+            elif rule == "ratio":
+                rule_desc = f"Ratio >= {ratio:.2f}"
+            else:
+                rule_desc = "no rule"
+
+            ghost_row = QWidget()
+            ghost_row.setStyleSheet(
+                "QWidget { background: #f8fafc; border-left: 3px solid #f97316; border-radius: 2px; }"
+            )
+            ghost_layout = QHBoxLayout(ghost_row)
+            ghost_layout.setContentsMargins(8, 3, 4, 3)
+
+            lbl_name = QLabel(topic)
+            lbl_name.setFixedWidth(200)
+            lbl_name.setStyleSheet("color: #94a3b8; font-style: italic;")
+            ghost_layout.addWidget(lbl_name)
+
+            lbl_rule = QLabel(rule_desc)
+            lbl_rule.setStyleSheet("color: #64748b; font-size: 10px;")
+            ghost_layout.addWidget(lbl_rule)
+
+            ghost_layout.addStretch()
+
+            btn_forget = QPushButton("×")
+
+            btn_forget.setStyleSheet(
+                "font-size: 9px; padding: 2px 6px; border: 1px solid #e2e8f0; "
+                "border-radius: 3px; background: #fef2f2; color: #ef4444; border-left: 1px solid #e2e8f0;"
+            )
+            btn_forget.clicked.connect(lambda checked=False, t=topic: widget._forget_topic(t))
+            ghost_layout.addWidget(btn_forget)
+
+            widget.topics_layout.addWidget(ghost_row)
+
+

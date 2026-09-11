@@ -1,0 +1,71 @@
+from AnyQt.QtWidgets import QPushButton, QProgressBar, QLabel, QHBoxLayout
+from Orange.widgets import gui
+
+def build_entity_source_box(widget):
+    box = gui.widgetBox(widget.controls_panel, "Target Entities Source")
+
+    widget.cb_target_col = gui.comboBox(
+        box, widget, "target_col_name",
+        items=["Auto-detect"],
+        label="Entity Column:",
+        sendSelectedValue=True,
+        callback=widget.on_target_col_changed
+    )
+
+    widget.cb_mentions_format = gui.comboBox(
+        box, widget, "mentions_format_idx",
+        items=["Per sentence", "Per article"],
+        label="Mentions Data Format:",
+        callback=widget.on_settings_changed
+    )
+
+    widget.lbl_entity_stats = QLabel("Connect a Corpus and/or Entities Table.")
+    widget.lbl_entity_stats.setStyleSheet("color: #64748b; font-size: 10px; margin-top: 2px; margin-bottom: 4px;")
+    box.layout().addWidget(widget.lbl_entity_stats)
+    return box
+
+def build_model_status_box(widget):
+    box = gui.widgetBox(widget.controls_panel, "Sentiment Model Status")
+    widget.status_lbl = QLabel("Checking RobeCzech status...")
+    widget.status_lbl.setStyleSheet("color: #555; font-size: 11px; padding: 2px 0;")
+    box.layout().addWidget(widget.status_lbl)
+
+    widget.download_btn = QPushButton("Download RobeCzech Model")
+    widget.download_btn.setStyleSheet(
+        "background-color: #2b5797; color: white; padding: 6px; border-radius: 4px; font-weight: bold;"
+    )
+    widget.download_btn.clicked.connect(widget.start_manual_download)
+    widget.download_btn.setVisible(False)
+    box.layout().addWidget(widget.download_btn)
+
+    widget.download_progress = QProgressBar()
+    widget.download_progress.setRange(0, 100)
+    widget.download_progress.setValue(0)
+    widget.download_progress.setVisible(False)
+    box.layout().addWidget(widget.download_progress)
+    return box
+
+def build_performance_box(widget):
+    box = gui.widgetBox(widget.controls_panel, "Performance")
+    gui.checkBox(box, widget, "is_multi", "MULTITHREAD", callback=widget.toggle_multithread)
+    widget.spin_threads = gui.spin(
+        box, widget, "num_threads", 1, 16, step=1,
+        label="THREADS:",
+        callback=widget.on_settings_changed
+    )
+    widget.spin_threads.setEnabled(widget.is_multi)
+    return box
+
+def build_action_controls(widget):
+    widget.controls_layout.addSpacing(15)
+    widget.apply_btn = widget.build_action_button("ANALYZE ENTITY SENTIMENT")
+    widget.apply_btn.setEnabled(False)
+    widget.apply_btn.clicked.connect(widget.commit)
+    widget.controls_layout.addWidget(widget.apply_btn)
+    widget.controls_layout.addStretch()
+
+def setup_entity_sentiment_ui(widget):
+    build_entity_source_box(widget)
+    build_model_status_box(widget)
+    build_performance_box(widget)
+    build_action_controls(widget)

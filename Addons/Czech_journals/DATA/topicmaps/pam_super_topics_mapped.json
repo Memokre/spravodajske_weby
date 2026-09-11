@@ -1,0 +1,96 @@
+{
+    "SuperTopic_0": {
+        "Zahraniční politika a svět": 0.6,
+        "Věda a Vesmír": 0.2,
+        "Datový šum": 0.2
+    },
+    "SuperTopic_1": {
+        "Šport": 0.3,
+        "Náboženství a památky": 0.3,
+        "Věda a Vesmír": 0.2,
+        "Doprava a infrastruktura": 0.2
+    },
+    "SuperTopic_2": {
+        "Světová geografie": 0.7,
+        "Kultura a popkultura": 0.3
+    },
+    "SuperTopic_3": {
+        "Domácí politika": 0.4,
+        "Zahraniční politika a svět": 0.3,
+        "Šport": 0.3
+    },
+    "SuperTopic_4": {
+        "Zahraniční politika a svět": 0.4,
+        "Vojenství a bezpečnost": 0.3,
+        "Věda a Vesmír": 0.3
+    },
+    "SuperTopic_5": {
+        "Vojenství a bezpečnost": 0.5,
+        "Zahraniční politika a svět": 0.5
+    },
+    "SuperTopic_6": {
+        "Náboženství a památky": 0.4,
+        "Doprava a infrastruktura": 0.3,
+        "Geografie ČR": 0.3
+    },
+    "SuperTopic_7": {
+        "Náboženství a památky": 0.5,
+        "Šport": 0.5
+    },
+    "SuperTopic_8": {
+        "Zahraniční politika a svět": 0.5,
+        "Geografie ČR": 0.5
+    },
+    "SuperTopic_9": {
+        "Vojenství a bezpečnost": 0.4,
+        "Příroda a ekologie": 0.3,
+        "Datový šum": 0.3
+    },
+    "SuperTopic_10": {
+        "Zahraniční politika a svět": 0.6,
+        "Vojenství a bezpečnost": 0.3,
+        "Příroda a ekologie": 0.1
+    },
+    "SuperTopic_11": {
+        "Příroda a ekologie": 0.4,
+        "Geografie ČR": 0.3,
+        "Datový šum": 0.3
+    },
+    "SuperTopic_12": {
+        "Geografie ČR": 0.4,
+        "Vojenství a bezpečnost": 0.4,
+        "Kultura a popkultura": 0.2
+    },
+    "SuperTopic_13": {
+        "Světová geografie": 0.5,
+        "Šport": 0.3,
+        "Geografie ČR": 0.2
+    },
+    "SuperTopic_14": {
+        "Geografie ČR": 0.5,
+        "Kultura a popkultura": 0.5
+    },
+    "SuperTopic_15": {
+        "Příroda a ekologie": 0.4,
+        "Geografie ČR": 0.3,
+        "Šport": 0.3
+    },
+    "SuperTopic_16": {
+        "Šport": 0.4,
+        "Geografie ČR": 0.3,
+        "Světová geografie": 0.3
+    },
+    "SuperTopic_17": {
+        "Kultura a popkultura": 0.6,
+        "Geografie ČR": 0.4
+    },
+    "SuperTopic_18": {
+        "Šport": 0.4,
+        "Zahraniční politika a svět": 0.4,
+        "Kultura a popkultura": 0.2
+    },
+    "SuperTopic_19": {
+        "Zahraniční politika a svět": 0.6,
+        "Šport": 0.4
+    }
+}

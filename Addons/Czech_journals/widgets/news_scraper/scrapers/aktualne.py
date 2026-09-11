@@ -15,20 +15,20 @@ SCRAPER_CONFIG = {
 
 # --- 2. HELPER FUNCTIONS ---
 async def _handle_consent(page: Page):
-    """
-    Pomocná funkcia na kliknutie na súhlas s cookies.
-    """
     try:
-        btn = page.locator('button:has-text("Souhlasím"), #didomi-notice-agree-button').first
+        btn = page.locator('#didomi-notice-agree-button, button:has-text("Souhlasím"), a:has-text("Souhlasím"), .didomi-continue-without-agreeing').first
         if await btn.is_visible(timeout=3000):
             await btn.click()
-            await asyncio.sleep(1) 
+            await asyncio.sleep(1)
             return True
-    except:
+    except Exception:
+        pass
+    try:
+        await page.evaluate("if (window.Didomi && window.Didomi.setUserAgreeToAll) window.Didomi.setUserAgreeToAll()")
+    except Exception:
         pass
     return False
 
-# --- 3. IMPLEMENTATION ---
 class AktualneScraper(AbstractScraper):
     async def get_front_page_links(self, page: Page) -> Set[str]:
         unique_urls = set()
@@ -59,13 +59,11 @@ class AktualneScraper(AbstractScraper):
                 if not url:
                     continue
                 
-                # Normalize URL
                 if url.startswith('//'):
                     url = "https:" + url
                 elif url.startswith('/'):
                     url = "https://www.aktualne.cz" + url
                     
-                # Filter valid articles (contain /r~)
                 if "aktualne.cz" in url and "/r~" in url:
                     from .base_scraper import AbstractScraper
                     if AbstractScraper.is_valid_article_url(url, base_domain="aktualne.cz"):
@@ -81,56 +79,95 @@ class AktualneScraper(AbstractScraper):
             await page.goto(url, wait_until="domcontentloaded", timeout=45000)
             await _handle_consent(page)
             
-            # TITLE
             title_el = page.locator("h1").first
             title = await title_el.inner_text() if await title_el.count() > 0 else ""
             if not title:
                 return None
+            title = title.strip()
 
-            # DATE
-            now = datetime.now()
-            date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
-            date_el = page.locator(".article__date, time, .date").first
-            if await date_el.count() > 0:
-                date_str = await date_el.inner_text()
+            date_str = ""
+            time_el = page.locator("time.e-ui-authors-and-date__date, time[datetime], .article__date, time").first
+            if await time_el.count() > 0:
+                dt = await time_el.get_attribute("datetime")
+                if not dt:
+                    dt = await time_el.get_attribute("data-e-ui-timeago-datetime-value")
+                if dt:
+                    date_str = dt.strip()
+                else:
+                    date_str = (await time_el.inner_text()).strip()
+            if not date_str:
+                meta_date = page.locator("meta[property='article:published_time'], meta[name='publication_date']").first
+                if await meta_date.count() > 0:
+                    val = await meta_date.get_attribute("content")
+                    if val:
+                        date_str = val.strip()
+            if not date_str:
+                now = datetime.now()
+                date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
 
-            # AUTHOR
-            author_el = page.locator(".article__author, [rel='author'], .author").first
-            author = await author_el.inner_text() if await author_el.count() > 0 else ""
+            author_labels = await page.locator(".e-ui-authors-and-date__author-label").all()
+            author_list = []
+            for a in author_labels:
+                txt = (await a.inner_text()).strip().rstrip(",")
+                if txt and txt not in author_list:
+                    author_list.append(txt)
+            author = ", ".join(author_list)
+
+            if not author:
+                meta_auth = page.locator("meta[name='author'], meta[property='article:author'], meta[name='twitter:creator'], meta[name='cxenseparse:ubt-authors']").first
+                if await meta_auth.count() > 0:
+                    val = await meta_auth.get_attribute("content")
+                    if val:
+                        author = val.strip()
+
+            if not author:
+                author_el = page.locator(".e-ui-authors-and-date__author, .article__author, [rel='author'], .author").first
+                if await author_el.count() > 0:
+                    author = (await author_el.inner_text()).strip().split("\n")[0].rstrip(",")
+
+            if not author or author == SCRAPER_CONFIG.get("name", author) or author.lower() in ["redakce", "neznámý", "neznámý autor"]:
+                author = SCRAPER_CONFIG.get("name", "Redakce").replace(".cz", "")
+
+            noise_phrases = [
+                "beginning of dialog window",
+                "end of dialog window",
+                "this is a modal window",
+                "bez souhlasu economia",
+                "jakékoliv užití obsahu",
+                "zásadách ochrany osobních",
+                "chcete-li používat naše stránky bez reklamy",
+                "souhlas se zpracováním údajů",
+                "reklamu přizpůsobíme vašim zájmům"
+            ]
+
+            perex = ""
+            perex_el = page.locator(".e-web-aktualne-articles-show-header__perex, .article__perex, .perex").first
+            if await perex_el.count() > 0:
+                perex = (await perex_el.inner_text()).strip()
 
             content_parts = []
-            paragraphs = await page.locator(".article__content p, article p, main p, p").all()
-            for p in paragraphs:
-                text = (await p.inner_text()).strip()
-                if text and len(text) > 20:
-                    content_parts.append(text)
+            if perex and not any(p in perex.lower() for p in noise_phrases):
+                content_parts.append(perex)
+
+            body_loc = page.locator(".e-web-aktualne-articles-show-body .f-tiptap-content p, .e-articles-show-body-tiptap p, .article__content p, .article__body p")
+            p_count = await body_loc.count()
+            if p_count == 0:
+                body_loc = page.locator("article p, main .content p")
+                p_count = await body_loc.count()
+
+            for i in range(p_count):
+                elem = body_loc.nth(i)
+                is_related = await elem.evaluate("el => !!el.closest('.e-tiptap-node-contents-related-article, .e-web-aktualne-articles-show-recommended, .e-web-aktualne-articles-timeline, .e-web-aktualne-articles-card-horizontal, #didomi-host')")
+                if is_related:
+                    continue
+                txt = (await elem.inner_text()).strip()
+                if txt and len(txt) > 20 and not any(p in txt.lower() for p in noise_phrases):
+                    content_parts.append(txt)
 
             full_content = "\n\n".join(content_parts)
             if not full_content:
                 return None
 
-
-            # --- GENERIC AUTHOR FALLBACK ---
-            if not author or author == SCRAPER_CONFIG.get("name", author) or author.lower() in ["redakce", "neznámý", "neznámý autor"]:
-                try:
-                    # Try robust meta tags
-                    meta_auth = page.locator("meta[name='author'], meta[property='article:author'], meta[name='twitter:creator'], meta[name='cxenseparse:ubt-authors']").first
-                    if await meta_auth.count() > 0:
-                        content_val = await meta_auth.get_attribute("content")
-                        if content_val:
-                            author = content_val.strip()
-                    
-                    if not author or author == SCRAPER_CONFIG.get("name", author):
-                        # Try generic classes
-                        gen_el = page.locator(".author, .article-author, .author-name, [rel='author'], [itemprop='author']").first
-                        if await gen_el.count() > 0:
-                            author = (await gen_el.inner_text()).strip()
-                except:
-                    pass
-                        
-            # Clean up empty
-            if not author:
-                author = SCRAPER_CONFIG.get("name", "Redakce").replace(".cz", "")
             return {
                 "title": title,
                 "url": url,

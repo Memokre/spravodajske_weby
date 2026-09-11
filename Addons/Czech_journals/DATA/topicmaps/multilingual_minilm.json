@@ -1,0 +1,1614 @@
+{
+    "_meta": {
+        "orange_name": "multilingual_minilm (141 Topics)",
+        "model_name": "multilingual_minilm",
+        "hf_repo": "Memokre/spravodajske_weby",
+        "hf_folder": "TOPIC_MODELING/multilingual_minilm"
+    },
+    "Topic_0": {
+        "general": {
+            "Náboženství a památky": 0.53,
+            "Datový šum": 0.47
+        },
+        "narrow": {
+            "Architektonické památky": 0.53,
+            "Datový šum": 0.47
+        }
+    },
+    "Topic_1": {
+        "general": {
+            "Sport": 0.97,
+            "Datový šum": 0.03
+        },
+        "narrow": {
+            "Šachy": 0.97,
+            "Datový šum": 0.03
+        }
+    },
+    "Topic_2": {
+        "general": {
+            "Domácí politika": 0.47,
+            "Geografie ČR": 0.43,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Veřejná správa": 0.47,
+            "Sčítání lidu": 0.43,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_3": {
+        "general": {
+            "Zahraniční politika a svět": 0.47,
+            "Kultura a popkultura": 0.43,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Vexilologie": 0.5,
+            "Heraldika": 0.4,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_4": {
+        "general": {
+            "Sport": 1.0
+        },
+        "narrow": {
+            "Míčové hry": 0.6,
+            "Golf": 0.4
+        }
+    },
+    "Topic_5": {
+        "general": {
+            "Světová geografie": 0.93,
+            "Datový šum": 0.07
+        },
+        "narrow": {
+            "Britské ostrovy": 0.93,
+            "Datový šum": 0.07
+        }
+    },
+    "Topic_6": {
+        "general": {
+            "Doprava a infrastruktura": 0.57,
+            "Náboženství a památky": 0.37,
+            "Datový šum": 0.06
+        },
+        "narrow": {
+            "Mostní stavby": 0.94,
+            "Datový šum": 0.06
+        }
+    },
+    "Topic_7": {
+        "general": {
+            "Sport": 0.77,
+            "Kultura a popkultura": 0.17,
+            "Datový šum": 0.06
+        },
+        "narrow": {
+            "Stadiony": 0.77,
+            "Kulturní arény": 0.17,
+            "Datový šum": 0.06
+        }
+    },
+    "Topic_8": {
+        "general": {
+            "Domácí politika": 0.5,
+            "Geografie ČR": 0.4,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Územní členění ČR": 0.9,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_9": {
+        "general": {
+            "Sport": 0.63,
+            "Světová geografie": 0.33,
+            "Datový šum": 0.04
+        },
+        "narrow": {
+            "Mezinárodní turnaje": 0.96,
+            "Datový šum": 0.04
+        }
+    },
+    "Topic_10": {
+        "general": {
+            "Sport": 0.97,
+            "Datový šum": 0.03
+        },
+        "narrow": {
+            "Zámořské ligy": 0.97,
+            "Datový šum": 0.03
+        }
+    },
+    "Topic_11": {
+        "general": {
+            "Sport": 0.97,
+            "Datový šum": 0.03
+        },
+        "narrow": {
+            "Mezinárodní fotbal": 0.97,
+            "Datový šum": 0.03
+        }
+    },
+    "Topic_12": {
+        "general": {
+            "Sport": 0.97,
+            "Datový šum": 0.03
+        },
+        "narrow": {
+            "Silniční cyklistika": 0.97,
+            "Datový šum": 0.03
+        }
+    },
+    "Topic_13": {
+        "general": {
+            "Sport": 1.0
+        },
+        "narrow": {
+            "Formule 1": 1.0
+        }
+    },
+    "Topic_14": {
+        "general": {
+            "Sport": 1.0
+        },
+        "narrow": {
+            "Olympijské hry": 1.0
+        }
+    },
+    "Topic_15": {
+        "general": {
+            "Sport": 0.87,
+            "Datový šum": 0.13
+        },
+        "narrow": {
+            "Tenis": 0.87,
+            "Datový šum": 0.13
+        }
+    },
+    "Topic_16": {
+        "general": {
+            "Sport": 0.83,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Evropský fotbal": 0.83,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_17": {
+        "general": {
+            "Sport": 0.87,
+            "Datový šum": 0.13
+        },
+        "narrow": {
+            "Německý fotbal": 0.87,
+            "Datový šum": 0.13
+        }
+    },
+    "Topic_18": {
+        "general": {
+            "Sport": 0.8,
+            "Datový šum": 0.2
+        },
+        "narrow": {
+            "Český fotbal": 0.8,
+            "Datový šum": 0.2
+        }
+    },
+    "Topic_19": {
+        "general": {
+            "Sport": 0.83,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Regionální fotbalové soutěže": 0.83,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_20": {
+        "general": {
+            "Sport": 0.97,
+            "Datový šum": 0.03
+        },
+        "narrow": {
+            "Lední hokej": 0.97,
+            "Datový šum": 0.03
+        }
+    },
+    "Topic_21": {
+        "general": {
+            "Sport": 0.93,
+            "Datový šum": 0.07
+        },
+        "narrow": {
+            "Lehká atletika": 0.93,
+            "Datový šum": 0.07
+        }
+    },
+    "Topic_22": {
+        "general": {
+            "Sport": 0.9,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Zápas": 0.5,
+            "Úpolové sporty": 0.4,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_23": {
+        "general": {
+            "Kultura a popkultura": 0.9,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Videohry": 0.6,
+            "Karetní hry": 0.3,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_24": {
+        "general": {
+            "Kultura a popkultura": 0.97,
+            "Datový šum": 0.03
+        },
+        "narrow": {
+            "Knihovnictví": 0.97,
+            "Datový šum": 0.03
+        }
+    },
+    "Topic_25": {
+        "general": {
+            "Vojenství a bezpečnost": 0.47,
+            "Zahraniční politika a svět": 0.47,
+            "Datový šum": 0.06
+        },
+        "narrow": {
+            "Napoleonské války": 0.54,
+            "Francouzská historie": 0.4,
+            "Datový šum": 0.06
+        }
+    },
+    "Topic_26": {
+        "general": {
+            "Kultura a popkultura": 0.83,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Televizní vysílání": 0.53,
+            "Rozhlasové vysílání": 0.3,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_27": {
+        "general": {
+            "Světová geografie": 0.9,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Střední Asie": 0.5,
+            "Kavkaz": 0.4,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_28": {
+        "general": {
+            "Doprava a infrastruktura": 1.0
+        },
+        "narrow": {
+            "Silniční infrastruktura": 1.0
+        }
+    },
+    "Topic_29": {
+        "general": {
+            "Technologie a IT": 0.87,
+            "Datový šum": 0.13
+        },
+        "narrow": {
+            "Internetové domény": 0.87,
+            "Datový šum": 0.13
+        }
+    },
+    "Topic_30": {
+        "general": {
+            "Domácí politika": 0.47,
+            "Zahraniční politika a svět": 0.47,
+            "Datový šum": 0.06
+        },
+        "narrow": {
+            "Politické ideologie": 0.54,
+            "Volební systémy": 0.4,
+            "Datový šum": 0.06
+        }
+    },
+    "Topic_31": {
+        "general": {
+            "Domácí politika": 0.83,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Česká parlamentní politika": 0.83,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_32": {
+        "general": {
+            "Kultura a popkultura": 0.9,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Divadlo": 0.5,
+            "Kinematografie": 0.4,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_33": {
+        "general": {
+            "Kultura a popkultura": 0.9,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Hudební tvorba": 0.9,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_34": {
+        "general": {
+            "Příroda a ekologie": 0.93,
+            "Věda a Vesmír": 0.07
+        },
+        "narrow": {
+            "Vulkanologie": 1.0
+        }
+    },
+    "Topic_35": {
+        "general": {
+            "Světová geografie": 0.8,
+            "Zahraniční politika a svět": 0.1,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Kypr": 0.6,
+            "Blízký východ": 0.3,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_36": {
+        "general": {
+            "Zahraniční politika a svět": 0.9,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Britská monarchie": 0.5,
+            "Dějiny Spojeného království": 0.4,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_37": {
+        "general": {
+            "Náboženství a památky": 0.83,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Židovské hřbitovy": 0.5,
+            "Pohřební památky": 0.33,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_38": {
+        "general": {
+            "Věda a Vesmír": 0.67,
+            "Světová geografie": 0.23,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Dialektologie": 0.5,
+            "Jazykověda": 0.4,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_39": {
+        "general": {
+            "Vojenství a bezpečnost": 0.97,
+            "Datový šum": 0.03
+        },
+        "narrow": {
+            "Vojenská organizace": 0.97,
+            "Datový šum": 0.03
+        }
+    },
+    "Topic_40": {
+        "general": {
+            "Ekonomika a byznys": 0.47,
+            "Příroda a ekologie": 0.43,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Zemědělství": 0.5,
+            "Půdoznalství": 0.4,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_41": {
+        "general": {
+            "Věda a Vesmír": 0.77,
+            "Datový šum": 0.23
+        },
+        "narrow": {
+            "Farmakologie": 0.47,
+            "Lékařství": 0.3,
+            "Datový šum": 0.23
+        }
+    },
+    "Topic_42": {
+        "general": {
+            "Věda a Vesmír": 0.67,
+            "Kultura a popkultura": 0.27,
+            "Datový šum": 0.06
+        },
+        "narrow": {
+            "Sexuologie": 0.5,
+            "Genderová studia": 0.44,
+            "Datový šum": 0.06
+        }
+    },
+    "Topic_43": {
+        "general": {
+            "Věda a Vesmír": 0.77,
+            "Datový šum": 0.23
+        },
+        "narrow": {
+            "Molekulární biologie": 0.47,
+            "Genetika": 0.3,
+            "Datový šum": 0.23
+        }
+    },
+    "Topic_44": {
+        "general": {
+            "Kultura a popkultura": 0.8,
+            "Ekonomika a byznys": 0.2
+        },
+        "narrow": {
+            "Gastronomie": 0.6,
+            "Pivovarnictví": 0.4
+        }
+    },
+    "Topic_45": {
+        "general": {
+            "Příroda a ekologie": 0.73,
+            "Datový šum": 0.27
+        },
+        "narrow": {
+            "Zoologie bezobratlých": 0.73,
+            "Datový šum": 0.27
+        }
+    },
+    "Topic_46": {
+        "general": {
+            "Příroda a ekologie": 0.77,
+            "Datový šum": 0.23
+        },
+        "narrow": {
+            "Datový šum": 0.23,
+            "Zoologie": 0.77
+        }
+    },
+    "Topic_47": {
+        "general": {
+            "Příroda a ekologie": 0.9,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Botanika": 0.9,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_48": {
+        "general": {
+            "Technologie a IT": 1.0
+        },
+        "narrow": {
+            "Informatika": 0.6,
+            "Operační systémy": 0.4
+        }
+    },
+    "Topic_49": {
+        "general": {
+            "Věda a Vesmír": 1.0
+        },
+        "narrow": {
+            "Fonetika": 0.6,
+            "Fonologie": 0.4
+        }
+    },
+    "Topic_50": {
+        "general": {
+            "Věda a Vesmír": 1.0
+        },
+        "narrow": {
+            "Syntax": 0.4,
+            "Jazykověda": 0.6
+        }
+    },
+    "Topic_51": {
+        "general": {
+            "Vojenství a bezpečnost": 1.0
+        },
+        "narrow": {
+            "Vojenská technika": 0.6,
+            "Zbraně": 0.4
+        }
+    },
+    "Topic_52": {
+        "general": {
+            "Vojenství a bezpečnost": 0.57,
+            "Doprava a infrastruktura": 0.43
+        },
+        "narrow": {
+            "Vojenské letectví": 0.57,
+            "Civilní letectví": 0.43
+        }
+    },
+    "Topic_53": {
+        "general": {
+            "Doprava a infrastruktura": 0.87,
+            "Datový šum": 0.13
+        },
+        "narrow": {
+            "Letecká doprava": 0.87,
+            "Datový šum": 0.13
+        }
+    },
+    "Topic_54": {
+        "general": {
+            "Ekonomika a byznys": 0.8,
+            "Technologie a IT": 0.13,
+            "Datový šum": 0.07
+        },
+        "narrow": {
+            "Automobilový průmysl": 0.93,
+            "Datový šum": 0.07
+        }
+    },
+    "Topic_55": {
+        "general": {
+            "Doprava a infrastruktura": 0.93,
+            "Datový šum": 0.07
+        },
+        "narrow": {
+            "Železniční doprava": 0.93,
+            "Datový šum": 0.07
+        }
+    },
+    "Topic_56": {
+        "general": {
+            "Doprava a infrastruktura": 1.0
+        },
+        "narrow": {
+            "Železniční stanice": 0.7,
+            "Městská kolejová doprava": 0.3
+        }
+    },
+    "Topic_57": {
+        "general": {
+            "Kultura a popkultura": 0.9,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Fotografické umění": 0.9,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_58": {
+        "general": {
+            "Kultura a popkultura": 0.87,
+            "Datový šum": 0.13
+        },
+        "narrow": {
+            "Žurnalistika": 0.57,
+            "Tisková média": 0.3,
+            "Datový šum": 0.13
+        }
+    },
+    "Topic_59": {
+        "general": {
+            "Ekonomika a byznys": 0.57,
+            "Věda a Vesmír": 0.37,
+            "Datový šum": 0.06
+        },
+        "narrow": {
+            "Ekonomická teorie": 0.94,
+            "Datový šum": 0.06
+        }
+    },
+    "Topic_60": {
+        "general": {
+            "Věda a Vesmír": 0.87,
+            "Datový šum": 0.13
+        },
+        "narrow": {
+            "Sociologie": 0.5,
+            "Kulturní antropologie": 0.37,
+            "Datový šum": 0.13
+        }
+    },
+    "Topic_61": {
+        "general": {
+            "Věda a Vesmír": 1.0
+        },
+        "narrow": {
+            "Matematika": 0.6,
+            "Geometrie": 0.4
+        }
+    },
+    "Topic_62": {
+        "general": {
+            "Věda a Vesmír": 0.9,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Filozofie": 0.9,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_63": {
+        "general": {
+            "Věda a Vesmír": 0.93,
+            "Datový šum": 0.07
+        },
+        "narrow": {
+            "Psychologie": 0.53,
+            "Psychiatrie": 0.4,
+            "Datový šum": 0.07
+        }
+    },
+    "Topic_64": {
+        "general": {
+            "Technologie a IT": 0.57,
+            "Vojenství a bezpečnost": 0.33,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Jaderná energetika": 0.57,
+            "Jaderné zbraně": 0.33,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_65": {
+        "general": {
+            "Zahraniční politika a svět": 0.57,
+            "Vojenství a bezpečnost": 0.33,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Starověké Řecko": 0.57,
+            "Helénismus": 0.33,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_66": {
+        "general": {
+            "Světová geografie": 0.93,
+            "Datový šum": 0.07
+        },
+        "narrow": {
+            "Geografie Japonska": 0.93,
+            "Datový šum": 0.07
+        }
+    },
+    "Topic_67": {
+        "general": {
+            "Zahraniční politika a svět": 0.77,
+            "Datový šum": 0.23
+        },
+        "narrow": {
+            "Dějiny starověkých říší": 0.77,
+            "Datový šum": 0.23
+        }
+    },
+    "Topic_68": {
+        "general": {
+            "Datový šum": 0.6,
+            "Kultura a popkultura": 0.4
+        },
+        "narrow": {
+            "Kalendářní měsíce": 0.6,
+            "Biografie": 0.4
+        }
+    },
+    "Topic_69": {
+        "general": {
+            "Vojenství a bezpečnost": 0.87,
+            "Světová geografie": 0.07,
+            "Datový šum": 0.06
+        },
+        "narrow": {
+            "Válka v Pacifiku": 0.57,
+            "Japonské vojenské dějiny": 0.37,
+            "Datový šum": 0.06
+        }
+    },
+    "Topic_70": {
+        "general": {
+            "Zahraniční politika a svět": 0.83,
+            "Světová geografie": 0.14,
+            "Datový šum": 0.03
+        },
+        "narrow": {
+            "Korejský poloostrov": 0.53,
+            "Mezikorejské vztahy": 0.44,
+            "Datový šum": 0.03
+        }
+    },
+    "Topic_71": {
+        "general": {
+            "Náboženství a památky": 0.4,
+            "Geografie ČR": 0.27,
+            "Vojenství a bezpečnost": 0.13,
+            "Kultura a popkultura": 0.1,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Židovské památky": 0.53,
+            "Židovské osídlení v ČR": 0.37,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_72": {
+        "general": {
+            "Zahraniční politika a svět": 0.8,
+            "Vojenství a bezpečnost": 0.07,
+            "Datový šum": 0.13
+        },
+        "narrow": {
+            "Dějiny Číny": 0.5,
+            "Čínské dynastie": 0.37,
+            "Datový šum": 0.13
+        }
+    },
+    "Topic_73": {
+        "general": {
+            "Světová geografie": 0.47,
+            "Zahraniční politika a svět": 0.13,
+            "Kultura a popkultura": 0.13,
+            "Datový šum": 0.27
+        },
+        "narrow": {
+            "Geografie Číny": 0.53,
+            "Čínská lingvistika": 0.2,
+            "Datový šum": 0.27
+        }
+    },
+    "Topic_74": {
+        "general": {
+            "Vojenství a bezpečnost": 0.54,
+            "Zahraniční politika a svět": 0.43,
+            "Datový šum": 0.03
+        },
+        "narrow": {
+            "Vojenská historie": 0.54,
+            "Osmanská říše": 0.43,
+            "Datový šum": 0.03
+        }
+    },
+    "Topic_75": {
+        "general": {
+            "Světová geografie": 0.5,
+            "Zahraniční politika a svět": 0.33,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Geografie jižní Asie": 0.53,
+            "Himálajské státy": 0.3,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_76": {
+        "general": {
+            "Náboženství a památky": 0.63,
+            "Kultura a popkultura": 0.3,
+            "Datový šum": 0.07
+        },
+        "narrow": {
+            "Buddhismus": 0.5,
+            "Hinduismus": 0.43,
+            "Datový šum": 0.07
+        }
+    },
+    "Topic_77": {
+        "general": {
+            "Světová geografie": 0.43,
+            "Zahraniční politika a svět": 0.3,
+            "Náboženství a památky": 0.07,
+            "Datový šum": 0.2
+        },
+        "narrow": {
+            "Starověký Orient": 0.4,
+            "Arabský svět": 0.4,
+            "Datový šum": 0.2
+        }
+    },
+    "Topic_78": {
+        "general": {
+            "Světová geografie": 0.44,
+            "Zahraniční politika a svět": 0.3,
+            "Doprava a infrastruktura": 0.03,
+            "Datový šum": 0.23
+        },
+        "narrow": {
+            "Geografie Izraele": 0.47,
+            "Jeruzalém": 0.3,
+            "Datový šum": 0.23
+        }
+    },
+    "Topic_79": {
+        "general": {
+            "Ekonomika a byznys": 1.0
+        },
+        "narrow": {
+            "Měnový systém": 0.53,
+            "Numismatika": 0.47
+        }
+    },
+    "Topic_80": {
+        "general": {
+            "Světová geografie": 0.54,
+            "Zahraniční politika a svět": 0.23,
+            "Datový šum": 0.23
+        },
+        "narrow": {
+            "Severní Evropa": 0.57,
+            "Evropské státy": 0.2,
+            "Datový šum": 0.23
+        }
+    },
+    "Topic_81": {
+        "general": {
+            "Světová geografie": 0.5,
+            "Kultura a popkultura": 0.17,
+            "Zahraniční politika a svět": 0.13,
+            "Náboženství a památky": 0.03,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Paříž": 0.5,
+            "Evropské metropole": 0.33,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_82": {
+        "general": {
+            "Kultura a popkultura": 0.47,
+            "Náboženství a památky": 0.13,
+            "Datový šum": 0.4
+        },
+        "narrow": {
+            "Řecká mytologie": 0.6,
+            "Datový šum": 0.4
+        }
+    },
+    "Topic_83": {
+        "general": {
+            "Zahraniční politika a svět": 0.53,
+            "Vojenství a bezpečnost": 0.27,
+            "Světová geografie": 0.07,
+            "Datový šum": 0.13
+        },
+        "narrow": {
+            "Izraelsko-palestinský konflikt": 0.6,
+            "Blízký východ": 0.27,
+            "Datový šum": 0.13
+        }
+    },
+    "Topic_84": {
+        "general": {
+            "Náboženství a památky": 0.6,
+            "Zahraniční politika a svět": 0.27,
+            "Datový šum": 0.13
+        },
+        "narrow": {
+            "Islám": 0.6,
+            "Blízký východ": 0.27,
+            "Datový šum": 0.13
+        }
+    },
+    "Topic_85": {
+        "general": {
+            "Náboženství a památky": 0.7,
+            "Kultura a popkultura": 0.1,
+            "Datový šum": 0.2
+        },
+        "narrow": {
+            "Křesťanství": 0.47,
+            "Nový zákon": 0.33,
+            "Datový šum": 0.2
+        }
+    },
+    "Topic_86": {
+        "general": {
+            "Náboženství a památky": 0.56,
+            "Kultura a popkultura": 0.17,
+            "Zahraniční politika a svět": 0.07,
+            "Datový šum": 0.2
+        },
+        "narrow": {
+            "Judaismus": 0.47,
+            "Starý zákon": 0.33,
+            "Datový šum": 0.2
+        }
+    },
+    "Topic_87": {
+        "general": {
+            "Náboženství a památky": 0.46,
+            "Kultura a popkultura": 0.27,
+            "Geografie ČR": 0.1,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Katolická církev v ČR": 0.5,
+            "Křesťanské duchovenstvo": 0.33,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_88": {
+        "general": {
+            "Náboženství a památky": 0.8,
+            "Světová geografie": 0.1,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Katolická církev": 0.57,
+            "Církevní správa": 0.33,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_89": {
+        "general": {
+            "Náboženství a památky": 0.56,
+            "Kultura a popkultura": 0.27,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Sakrální architektura": 0.83,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_90": {
+        "general": {
+            "Zahraniční politika a svět": 0.46,
+            "Světová geografie": 0.27,
+            "Vojenství a bezpečnost": 0.07,
+            "Datový šum": 0.2
+        },
+        "narrow": {
+            "Latinská Amerika": 0.47,
+            "Iberský poloostrov": 0.33,
+            "Datový šum": 0.2
+        }
+    },
+    "Topic_91": {
+        "general": {
+            "Světová geografie": 0.54,
+            "Zahraniční politika a svět": 0.23,
+            "Datový šum": 0.23
+        },
+        "narrow": {
+            "Geografie Afriky": 0.5,
+            "Africké státy": 0.27,
+            "Datový šum": 0.23
+        }
+    },
+    "Topic_92": {
+        "general": {
+            "Zahraniční politika a svět": 0.53,
+            "Světová geografie": 0.17,
+            "Vojenství a bezpečnost": 0.1,
+            "Datový šum": 0.2
+        },
+        "narrow": {
+            "Politika v Africe": 0.47,
+            "Africké ozbrojené konflikty": 0.33,
+            "Datový šum": 0.2
+        }
+    },
+    "Topic_93": {
+        "general": {
+            "Zahraniční politika a svět": 0.4,
+            "Světová geografie": 0.3,
+            "Ekonomika a byznys": 0.03,
+            "Datový šum": 0.27
+        },
+        "narrow": {
+            "Demografie USA": 0.43,
+            "Geografie USA": 0.3,
+            "Datový šum": 0.27
+        }
+    },
+    "Topic_94": {
+        "general": {
+            "Světová geografie": 0.6,
+            "Zahraniční politika a svět": 0.13,
+            "Datový šum": 0.27
+        },
+        "narrow": {
+            "Světová geografie": 0.46,
+            "Ostrovy": 0.27,
+            "Datový šum": 0.27
+        }
+    },
+    "Topic_95": {
+        "general": {
+            "Ekonomika a byznys": 0.83,
+            "Domácí politika": 0.07,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Makroekonomie": 0.53,
+            "Finance": 0.37,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_96": {
+        "general": {
+            "Světová geografie": 0.37,
+            "Zahraniční politika a svět": 0.23,
+            "Datový šum": 0.4
+        },
+        "narrow": {
+            "Geografie Albánie": 0.47,
+            "Správní členění ČR": 0.13,
+            "Datový šum": 0.4
+        }
+    },
+    "Topic_97": {
+        "general": {
+            "Zahraniční politika a svět": 0.54,
+            "Vojenství a bezpečnost": 0.33,
+            "Datový šum": 0.13
+        },
+        "narrow": {
+            "Ruská agrese na Ukrajině": 0.47,
+            "Vojenské konflikty": 0.4,
+            "Datový šum": 0.13
+        }
+    },
+    "Topic_98": {
+        "general": {
+            "Zahraniční politika a svět": 0.63,
+            "Vojenství a bezpečnost": 0.17,
+            "Datový šum": 0.2
+        },
+        "narrow": {
+            "Sovětští státníci": 0.47,
+            "Ruská politika": 0.33,
+            "Datový šum": 0.2
+        }
+    },
+    "Topic_99": {
+        "general": {
+            "Geografie ČR": 0.37,
+            "Kultura a popkultura": 0.27,
+            "Technologie a IT": 0.1,
+            "Světová geografie": 0.03,
+            "Datový šum": 0.23
+        },
+        "narrow": {
+            "Architektura v Česku": 0.5,
+            "Stavitelství": 0.27,
+            "Datový šum": 0.23
+        }
+    },
+    "Topic_100": {
+        "general": {
+            "Kultura a popkultura": 0.7,
+            "Světová geografie": 0.13,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Španělská literatura": 0.5,
+            "Latinskoamerická literatura": 0.33,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_101": {
+        "general": {
+            "Geografie ČR": 0.3,
+            "Domácí politika": 0.27,
+            "Datový šum": 0.43
+        },
+        "narrow": {
+            "Katastr nemovitostí": 0.34,
+            "Územní identifikace": 0.23,
+            "Datový šum": 0.43
+        }
+    },
+    "Topic_102": {
+        "general": {
+            "Domácí politika": 0.77,
+            "Zahraniční politika a svět": 0.06,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Právní systém ČR": 0.5,
+            "Soudnictví": 0.33,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_103": {
+        "general": {
+            "Světová geografie": 0.47,
+            "Zahraniční politika a svět": 0.43,
+            "Datový šum": 0.1
+        },
+        "narrow": {
+            "Geografie Moldavska": 0.47,
+            "Rumunsko": 0.43,
+            "Datový šum": 0.1
+        }
+    },
+    "Topic_104": {
+        "general": {
+            "Věda a Vesmír": 0.4,
+            "Kultura a popkultura": 0.33,
+            "Domácí politika": 0.1,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Vysokoškolské vzdělávání": 0.46,
+            "Univerzity": 0.37,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_105": {
+        "general": {
+            "Kultura a popkultura": 0.83,
+            "Geografie ČR": 0.07,
+            "Domácí politika": 0.03,
+            "Datový šum": 0.07
+        },
+        "narrow": {
+            "Střední školství": 0.5,
+            "Základní školství": 0.43,
+            "Datový šum": 0.07
+        }
+    },
+    "Topic_106": {
+        "general": {
+            "Domácí politika": 0.93,
+            "Zahraniční politika a svět": 0.07
+        },
+        "narrow": {
+            "Ústavní systémy": 0.53,
+            "Parlamentní systémy": 0.47
+        }
+    },
+    "Topic_107": {
+        "general": {
+            "Vojenství a bezpečnost": 0.54,
+            "Domácí politika": 0.07,
+            "Geografie ČR": 0.03,
+            "Zahraniční politika a svět": 0.03,
+            "Datový šum": 0.33
+        },
+        "narrow": {
+            "Československé vojenství": 0.44,
+            "Druhá světová válka": 0.23,
+            "Datový šum": 0.33
+        }
+    },
+    "Topic_108": {
+        "general": {
+            "Kultura a popkultura": 0.6,
+            "Zahraniční politika a svět": 0.13,
+            "Světová geografie": 0.1,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Ruská literatura": 0.66,
+            "Ruský realismus": 0.17,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_109": {
+        "general": {
+            "Věda a Vesmír": 0.6,
+            "Technologie a IT": 0.13,
+            "Datový šum": 0.27
+        },
+        "narrow": {
+            "Fyzika částic": 0.4,
+            "Elektřina": 0.33,
+            "Datový šum": 0.27
+        }
+    },
+    "Topic_110": {
+        "general": {
+            "Ekonomika a byznys": 0.53,
+            "Kultura a popkultura": 0.23,
+            "Technologie a IT": 0.07,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Textilní výroba": 0.5,
+            "Oděvní průmysl": 0.33,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_111": {
+        "general": {
+            "Příroda a ekologie": 0.5,
+            "Věda a Vesmír": 0.13,
+            "Datový šum": 0.37
+        },
+        "narrow": {
+            "Klimatické změny": 0.46,
+            "Meteorologie": 0.17,
+            "Datový šum": 0.37
+        }
+    },
+    "Topic_112": {
+        "general": {
+            "Věda a Vesmír": 0.43,
+            "Příroda a ekologie": 0.17,
+            "Technologie a IT": 0.17,
+            "Datový šum": 0.23
+        },
+        "narrow": {
+            "Anorganická chemie": 0.47,
+            "Mineralogie": 0.3,
+            "Datový šum": 0.23
+        }
+    },
+    "Topic_113": {
+        "general": {
+            "Věda a Vesmír": 0.6,
+            "Světová geografie": 0.07,
+            "Datový šum": 0.33
+        },
+        "narrow": {
+            "Astronomie": 0.47,
+            "Sluneční soustava": 0.2,
+            "Datový šum": 0.33
+        }
+    },
+    "Topic_114": {
+        "general": {
+            "Věda a Vesmír": 0.43,
+            "Technologie a IT": 0.2,
+            "Doprava a infrastruktura": 0.13,
+            "Světová geografie": 0.07,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Kosmonautika": 0.53,
+            "Průzkum vesmíru": 0.3,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_115": {
+        "general": {
+            "Domácí politika": 0.7,
+            "Geografie ČR": 0.07,
+            "Datový šum": 0.23
+        },
+        "narrow": {
+            "Volby v Česku": 0.47,
+            "Politické strany": 0.3,
+            "Datový šum": 0.23
+        }
+    },
+    "Topic_116": {
+        "general": {
+            "Věda a Vesmír": 0.6,
+            "Kultura a popkultura": 0.17,
+            "Datový šum": 0.23
+        },
+        "narrow": {
+            "Nobelovy ceny": 0.47,
+            "Vědecký výzkum": 0.3,
+            "Datový šum": 0.23
+        }
+    },
+    "Topic_117": {
+        "general": {
+            "Věda a Vesmír": 0.67,
+            "Datový šum": 0.33
+        },
+        "narrow": {
+            "Matematika": 0.67,
+            "Datový šum": 0.33
+        }
+    },
+    "Topic_118": {
+        "general": {
+            "Věda a Vesmír": 0.37,
+            "Příroda a ekologie": 0.2,
+            "Geografie ČR": 0.1,
+            "Datový šum": 0.33
+        },
+        "narrow": {
+            "Botanika": 0.4,
+            "Přírodní vědy": 0.27,
+            "Datový šum": 0.33
+        }
+    },
+    "Topic_119": {
+        "general": {
+            "Věda a Vesmír": 0.6,
+            "Geografie ČR": 0.14,
+            "Světová geografie": 0.03,
+            "Datový šum": 0.23
+        },
+        "narrow": {
+            "Medicína": 0.44,
+            "Chirurgie": 0.33,
+            "Datový šum": 0.23
+        }
+    },
+    "Topic_120": {
+        "general": {
+            "Datový šum": 0.4,
+            "Kultura a popkultura": 0.27,
+            "Zahraniční politika a svět": 0.23,
+            "Domácí politika": 0.1
+        },
+        "narrow": {
+            "Biografie osobností": 0.6,
+            "Datový šum": 0.4
+        }
+    },
+    "Topic_121": {
+        "general": {
+            "Kultura a popkultura": 0.54,
+            "Domácí politika": 0.13,
+            "Světová geografie": 0.03,
+            "Datový šum": 0.3
+        },
+        "narrow": {
+            "Česká panovnická historie": 0.43,
+            "Středoevropská šlechta": 0.27,
+            "Datový šum": 0.3
+        }
+    },
+    "Topic_122": {
+        "general": {
+            "Kultura a popkultura": 0.4,
+            "Zahraniční politika a svět": 0.36,
+            "Vojenství a bezpečnost": 0.07,
+            "Datový šum": 0.17
+        },
+        "narrow": {
+            "Starověký Řím": 0.5,
+            "Římští císaři": 0.33,
+            "Datový šum": 0.17
+        }
+    },
+    "Topic_123": {
+        "general": {
+            "Datový šum": 0.6,
+            "Kultura a popkultura": 0.4
+        },
+        "narrow": {
+            "Středověká evropská historie": 0.4,
+            "Datový šum": 0.6
+        }
+    },
+    "Topic_124": {
+        "general": {
+            "Datový šum": 0.53,
+            "Kultura a popkultura": 0.23,
+            "Zahraniční politika a svět": 0.17,
+            "Domácí politika": 0.07
+        },
+        "narrow": {
+            "Osobnosti kultury": 0.47,
+            "Datový šum": 0.53
+        }
+    },
+    "Topic_125": {
+        "general": {
+            "Světová geografie": 0.6,
+            "Zahraniční politika a svět": 0.14,
+            "Vojenství a bezpečnost": 0.03,
+            "Datový šum": 0.23
+        },
+        "narrow": {
+            "Geografie Balkánu": 0.5,
+            "Jihovýchodní Evropa": 0.27,
+            "Datový šum": 0.23
+        }
+    },
+    "Topic_126": {
+        "general": {
+            "Příroda a ekologie": 0.6,
+            "Geografie ČR": 0.2,
+            "Datový šum": 0.2
+        },
+        "narrow": {
+            "Ochrana přírody v ČR": 0.53,
+            "Chráněná území": 0.27,
+            "Datový šum": 0.2
+        }
+    },
+    "Topic_127": {
+        "general": {
+            "Geografie ČR": 0.43,
+            "Datový šum": 0.43,
+            "Světová geografie": 0.07,
+            "Příroda a ekologie": 0.07
+        },
+        "narrow": {
+            "Geomorfologie Česka": 0.4,
+            "Česká pohoří": 0.17,
+            "Datový šum": 0.43
+        }
+    },
+    "Topic_128": {
+        "general": {
+            "Domácí politika": 0.4,
+            "Datový šum": 0.37,
+            "Geografie ČR": 0.23
+        },
+        "narrow": {
+            "Historická demografie ČR": 0.4,
+            "Osídlení Sudet": 0.23,
+            "Datový šum": 0.37
+        }
+    },
+    "Topic_129": {
+        "general": {
+            "Kultura a popkultura": 0.63,
+            "Datový šum": 0.27,
+            "Geografie ČR": 0.07,
+            "Světová geografie": 0.03
+        },
+        "narrow": {
+            "Výtvarné umění": 0.73,
+            "Datový šum": 0.27
+        }
+    },
+    "Topic_130": {
+        "general": {
+            "Kultura a popkultura": 0.57,
+            "Datový šum": 0.36,
+            "Geografie ČR": 0.07
+        },
+        "narrow": {
+            "Česká literatura": 0.4,
+            "Literární tvorba": 0.24,
+            "Datový šum": 0.36
+        }
+    },
+    "Topic_131": {
+        "general": {
+            "Datový šum": 0.3,
+            "Věda a Vesmír": 0.27,
+            "Kultura a popkultura": 0.23,
+            "Geografie ČR": 0.2
+        },
+        "narrow": {
+            "Česká historiografie": 0.47,
+            "Historický výzkum": 0.23,
+            "Datový šum": 0.3
+        }
+    },
+    "Topic_132": {
+        "general": {
+            "Datový šum": 0.47,
+            "Příroda a ekologie": 0.43,
+            "Geografie ČR": 0.1
+        },
+        "narrow": {
+            "Hydrologie": 0.4,
+            "Vodní toky v Česku": 0.13,
+            "Datový šum": 0.47
+        }
+    },
+    "Topic_133": {
+        "general": {
+            "Doprava a infrastruktura": 0.4,
+            "Datový šum": 0.34,
+            "Příroda a ekologie": 0.23,
+            "Geografie ČR": 0.03
+        },
+        "narrow": {
+            "Vodohospodářské stavby": 0.43,
+            "Přehrady v Česku": 0.23,
+            "Datový šum": 0.34
+        }
+    },
+    "Topic_134": {
+        "general": {
+            "Datový šum": 0.4,
+            "Geografie ČR": 0.37,
+            "Domácí politika": 0.13,
+            "Světová geografie": 0.07,
+            "Zahraniční politika a svět": 0.03
+        },
+        "narrow": {
+            "Česká města": 0.4,
+            "Pohraničí": 0.2,
+            "Datový šum": 0.4
+        }
+    },
+    "Topic_135": {
+        "general": {
+            "Datový šum": 0.56,
+            "Geografie ČR": 0.2,
+            "Domácí politika": 0.17,
+            "Kultura a popkultura": 0.07
+        },
+        "narrow": {
+            "Místopis Česka": 0.3,
+            "Historie obcí": 0.14,
+            "Datový šum": 0.56
+        }
+    },
+    "Topic_136": {
+        "general": {
+            "Datový šum": 0.47,
+            "Geografie ČR": 0.37,
+            "Domácí politika": 0.13,
+            "Kultura a popkultura": 0.03
+        },
+        "narrow": {
+            "České obce": 0.36,
+            "Historická panství": 0.17,
+            "Datový šum": 0.47
+        }
+    },
+    "Topic_137": {
+        "general": {
+            "Geografie ČR": 0.37,
+            "Datový šum": 0.33,
+            "Náboženství a památky": 0.2,
+            "Kultura a popkultura": 0.1
+        },
+        "narrow": {
+            "Památky v Česku": 0.4,
+            "Historické stavby": 0.27,
+            "Datový šum": 0.33
+        }
+    },
+    "Topic_138": {
+        "general": {
+            "Kultura a popkultura": 0.6,
+            "Datový šum": 0.33,
+            "Geografie ČR": 0.07
+        },
+        "narrow": {
+            "Muzejnictví": 0.44,
+            "Galerijní expozice": 0.23,
+            "Datový šum": 0.33
+        }
+    },
+    "Topic_139": {
+        "general": {
+            "Datový šum": 0.56,
+            "Domácí politika": 0.27,
+            "Geografie ČR": 0.17
+        },
+        "narrow": {
+            "Správní členění Česka": 0.27,
+            "Sčítání lidu": 0.17,
+            "Datový šum": 0.56
+        }
+    },
+    "Topic_140": {
+        "general": {
+            "Datový šum": 0.5,
+            "Domácí politika": 0.34,
+            "Kultura a popkultura": 0.13,
+            "Geografie ČR": 0.03
+        },
+        "narrow": {
+            "Komunální heraldika": 0.3,
+            "Obecní správa": 0.2,
+            "Datový šum": 0.5
+        }
+    }
+}

@@ -1,0 +1,107 @@
+from AnyQt.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
+    QPushButton, QTableWidget, QTableWidgetItem, QHeaderView
+)
+from AnyQt.QtCore import Qt, QThread, pyqtSignal
+from Addons.Czech_journals.utils import database
+from Orange.widgets import gui
+
+class StatsWorker(QThread):
+    sig_done = pyqtSignal(dict)
+
+    def run(self):
+        stats = database.get_database_stats()
+        self.sig_done.emit(stats)
+
+class StatsTab(QWidget):
+    def __init__(self, parent_tab, main_widget):
+        super().__init__(parent_tab)
+        self.main = main_widget
+        self.worker = None
+        self.loaded = False
+        
+        layout = QVBoxLayout()
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(10)
+        self.setLayout(layout)
+
+        box_summary = gui.widgetBox(self, "Database Overview")
+
+        row1_layout = QHBoxLayout()
+        self.lbl_articles_total = QLabel("Total Articles: 0")
+        self.lbl_articles_total.setStyleSheet("font-size: 13px; font-weight: bold;")
+        self.lbl_articles_cached = QLabel("Cached: 0 (0.0%)")
+        self.lbl_articles_cached.setStyleSheet("font-size: 13px; font-weight: bold; color: #2e7d32;")
+        row1_layout.addWidget(self.lbl_articles_total)
+        row1_layout.addWidget(self.lbl_articles_cached)
+        box_summary.layout().addLayout(row1_layout)
+
+        row2_layout = QHBoxLayout()
+        self.lbl_words_total = QLabel("Total Words: 0")
+        self.lbl_words_total.setStyleSheet("font-size: 13px; font-weight: bold;")
+        self.lbl_models_total = QLabel("Model Cache Entries: 0")
+        self.lbl_models_total.setStyleSheet("font-size: 13px; font-weight: bold; color: #1565c0;")
+        row2_layout.addWidget(self.lbl_words_total)
+        row2_layout.addWidget(self.lbl_models_total)
+        box_summary.layout().addLayout(row2_layout)
+
+        layout.addWidget(box_summary)
+
+        box_domains = gui.widgetBox(self, "Domain Breakdown")
+        self.table_domains = QTableWidget()
+        self.table_domains.setColumnCount(3)
+        self.table_domains.setHorizontalHeaderLabels(["Domain", "Total Articles", "Lemmatized"])
+        self.table_domains.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.table_domains.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.table_domains.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.table_domains.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table_domains.setSelectionBehavior(QTableWidget.SelectRows)
+        box_domains.layout().addWidget(self.table_domains)
+        layout.addWidget(box_domains)
+
+        self.btn_refresh = QPushButton("REFRESH STATS")
+        self.btn_refresh.setFixedHeight(36)
+        self.btn_refresh.setStyleSheet("QPushButton { font-weight: bold; background-color: #2196F3; color: white; border-radius: 4px; } QPushButton:hover { background-color: #1976D2; }")
+        self.btn_refresh.clicked.connect(self.refresh_stats)
+        layout.addWidget(self.btn_refresh)
+
+    def refresh_stats(self):
+        if self.worker is not None and self.worker.isRunning():
+            return
+        self.btn_refresh.setEnabled(False)
+        self.btn_refresh.setText("CALCULATING STATS...")
+        self.worker = StatsWorker()
+        self.worker.sig_done.connect(self.on_stats_ready)
+        self.worker.start()
+
+    def on_stats_ready(self, stats):
+        self.loaded = True
+        self.btn_refresh.setEnabled(True)
+        self.btn_refresh.setText("REFRESH STATS")
+        total_arts = stats.get("total_articles", 0)
+        cached_arts = stats.get("cached_articles", 0)
+        cached_words = stats.get("cached_words", 0)
+        model_entries = stats.get("model_cache_entries", 0)
+
+        pct = (cached_arts / total_arts * 100.0) if total_arts > 0 else 0.0
+
+        self.lbl_articles_total.setText(f"Total Articles: {total_arts}")
+        self.lbl_articles_cached.setText(f"Cached: {cached_arts} ({pct:.1f}%)")
+        self.lbl_words_total.setText(f"Total Words: {cached_words}")
+        self.lbl_models_total.setText(f"Model Cache: {model_entries}")
+
+        breakdown = stats.get("domain_breakdown", [])
+        self.table_domains.setRowCount(len(breakdown))
+        for row_idx, item in enumerate(breakdown):
+            dom_item = QTableWidgetItem(str(item.get("domain", "")))
+            tot_item = QTableWidgetItem(str(item.get("total", 0)))
+            tot_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            c_val = item.get("cached", 0)
+            t_val = item.get("total", 0)
+            d_pct = (c_val / t_val * 100.0) if t_val > 0 else 0.0
+            cach_item = QTableWidgetItem(f"{c_val} ({d_pct:.1f}%)")
+            cach_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+
+            self.table_domains.setItem(row_idx, 0, dom_item)
+            self.table_domains.setItem(row_idx, 1, tot_item)
+            self.table_domains.setItem(row_idx, 2, cach_item)

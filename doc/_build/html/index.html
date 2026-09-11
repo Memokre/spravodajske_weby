@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Developing Orange3 Add-ons &#8212; Orange3 Example Add-on 0.1 documentation</title>
+    <title>Developing Orange3 Add-ons &#8212; Orange3 Czech Journals Add-on 0.1 documentation</title>
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="_static/nature.css?v=279e0f84" />
     <script src="_static/documentation_options.js?v=2709fde1"></script>
@@ -13,7 +13,7 @@
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
-    <link rel="next" title="Czech Corpus Cleaner" href="widgets/corpus_cleaner.html" /> 
+    <link rel="next" title="News Scraper" href="widgets/news_scraper.html" /> 
   </head><body>
     <div class="related" role="navigation" aria-label="Related">
       <h3>Navigation</h3>
@@ -22,9 +22,9 @@
           <a href="genindex.html" title="General Index"
              accesskey="I">index</a></li>
         <li class="right" >
-          <a href="widgets/corpus_cleaner.html" title="Czech Corpus Cleaner"
+          <a href="widgets/news_scraper.html" title="News Scraper"
              accesskey="N">next</a> |</li>
-        <li class="nav-item nav-item-0"><a href="#">Orange3 Example Add-on 0.1 documentation</a> &#187;</li>
+        <li class="nav-item nav-item-0"><a href="#">Orange3 Czech Journals Add-on 0.1 documentation</a> &#187;</li>
         <li class="nav-item nav-item-this"><a href="">Developing Orange3 Add-ons</a></li> 
       </ul>
     </div>  
@@ -39,46 +39,21 @@
 <p>Orange add-on is an ordinary python package, installed by running setup.py install and
 distributed via pypi. Widgets, tutorials and help are registered in setup.py file using
 entry points. When Orange Canvas starts, it reads this entry points, registers all the
-widgets and adds them to the menu. This containts one widget (Hello World), which is
-contained in a new category (My Category). The widget also displays help when you press F1.</p>
+widgets and adds them to the menu. The widget also displays help when you press F1.</p>
 <section id="registering-widgets">
 <h2>Registering widgets<a class="headerlink" href="#registering-widgets" title="Link to this heading">¶</a></h2>
-<p>The My Category category is registered using “orange.widgets” entry point in setup.py,
-which contains category name (My Category) and package that contains the widgets
-(orangecontrib.example.widgets). The packages __init__.py contains category metadata,
-including category ICON, BACKGROUD color and WIDGET_HELP_PATH. The latter can be either
-a local path or a url to a server which hosts the add-on documentation.</p>
+<p>The Czech Journals category is registered using “orange.widgets” entry point in setup.py,
+which contains category name (Czech Journals) and package that contains the widgets
+(Addons.Czech_journals.widgets). The package __init__.py contains category metadata,
+including category ICON, BACKGROUND color and WIDGET_HELP_PATH.</p>
 <p>Orange Canvas will automatically discover all widget modules that are placed inside
-the category package and put found widgets into the category. Widget is a class extending
-Orange.widgets.widget.OWWidget and has an attribute name. Each widget should be placed in
-a separate directory.</p>
+the category package and put found widgets into the category.</p>
 </section>
 <section id="providing-help-files">
 <h2>Providing Help files<a class="headerlink" href="#providing-help-files" title="Link to this heading">¶</a></h2>
-<p>When F1 is press on open widget or on a selected widget icon, a help file is shown. Help
-files are ordinary documentation pages, written in rst and placed into doc/widgets folder.</p>
-<p>Help pages can be written in markdown or in rst. The only requirement is that the title of
-the page is the same as the widget name. To allow automatic discovery of help pages, all
-widget help pages should be listed on a documentation page inside a section named Widget.</p>
-<p>The location of the documentation is set using the “orange.canvas.help” entrypoint. It
-usually points to the constant WIDGET_HELP_PATH in the package containing widgets. The
-constant should list the possible locations of the master page (the one that links to
-all widgets). This example add-on includes three different locations:</p>
-<blockquote>
-<div><ul class="simple">
-<li><p>Development documentation is available for developers that manually build documentation
-using sphinx</p></li>
-<li><p>Locally installed documentation, which is available if the add-on was installed using
-a wheel package. Local installation has to be enabled in setup.py by calling function
-include_documentation.</p></li>
-<li><p>Online documentation points to the hosted documentation such as read the docs or
-python hosted.</p></li>
-</ul>
-</div></blockquote>
-<p>The locations are tried in order they are listed, the first one available will be used.</p>
-<p>Beside widgets, add-on can also include tutorial schemas, that are shown in the Welcome
-dialog. Tutorials are ordinary ows files, but often include annotations that guide the user.
-Tutorial packages are registered in setup.py using “orange.widgets.tutorials” entry point.</p>
+<p>When F1 is pressed on an open widget or on a selected widget icon, a help file is shown.
+Help pages can be written in markdown or in rst. The title of the page corresponds to the
+widget name. All widget help pages are listed inside the Widgets section below.</p>
 <p>Contents:</p>
 <div class="toctree-wrapper compound">
 </div>
@@ -87,16 +62,24 @@ Tutorial packages are registered in setup.py using “orange.widgets.tutorials�
 <h2>Widgets<a class="headerlink" href="#widgets" title="Link to this heading">¶</a></h2>
 <div class="toctree-wrapper compound">
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="widgets/corpus_cleaner.html">Czech Corpus Cleaner</a></li>
-<li class="toctree-l1"><a class="reference internal" href="widgets/lemmatizer.html">Czech Lemmatizer</a></li>
-<li class="toctree-l1"><a class="reference internal" href="widgets/news_scraper.html">Czech News Scraper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/news_scraper.html">News Scraper</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/corpus_cleaner.html">Corpus Cleaner</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/lemmatizer.html">Lemmatizer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/corpus_attribute_extractor.html">Corpus Attribute Extractor</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/ner_labeler.html">NER Labeler</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/ner_cleaner.html">NER Cleaner</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/entity_filter.html">Entity Filter</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/sentiment_labeler.html">Sentiment Labeler</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/sentiment_filter.html">Sentiment Filter</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/entity_sentiment_labeler.html">Entity Sentiment Labeler</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/topicm_labeler.html">Topic Map Labeler</a></li>
 <li class="toctree-l1"><a class="reference internal" href="widgets/topic_filter.html">Topic Filter</a></li>
 <li class="toctree-l1"><a class="reference internal" href="widgets/topic_insights.html">Topic Insights</a></li>
-<li class="toctree-l1"><a class="reference internal" href="widgets/topic_matrix.html">Topic Co-occurrence Matrix</a></li>
-<li class="toctree-l1"><a class="reference internal" href="widgets/topic_network.html">Topic Network Graph</a></li>
-<li class="toctree-l1"><a class="reference internal" href="widgets/topic_visualisation_distribution.html">Topic Distribution Diagram</a></li>
-<li class="toctree-l1"><a class="reference internal" href="widgets/topicm_labeler.html">Topic Map Labeler</a></li>
-<li class="toctree-l1"><a class="reference internal" href="widgets/topicsovertime_graph.html">Topics Over Time Visual</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/relationship_explorer.html">Relationship Explorer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/relationship_visualizer.html">Relationship Visualizer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/universal_distribution_diagram.html">Universal Distribution Diagram</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/universal_matrix.html">Universal Co-occurrence Matrix</a></li>
+<li class="toctree-l1"><a class="reference internal" href="widgets/universal_overtime_graph.html">Universal Over Time Visual</a></li>
 </ul>
 </div>
 </section>
@@ -132,8 +115,8 @@ Tutorial packages are registered in setup.py using “orange.widgets.tutorials�
   </div>
   <div>
     <h4>Next topic</h4>
-    <p class="topless"><a href="widgets/corpus_cleaner.html"
-                          title="next chapter">Czech Corpus Cleaner</a></p>
+    <p class="topless"><a href="widgets/news_scraper.html"
+                          title="next chapter">News Scraper</a></p>
   </div>
   <div role="note" aria-label="source link">
     <h3>This Page</h3>
@@ -163,9 +146,9 @@ Tutorial packages are registered in setup.py using “orange.widgets.tutorials�
           <a href="genindex.html" title="General Index"
              >index</a></li>
         <li class="right" >
-          <a href="widgets/corpus_cleaner.html" title="Czech Corpus Cleaner"
+          <a href="widgets/news_scraper.html" title="News Scraper"
              >next</a> |</li>
-        <li class="nav-item nav-item-0"><a href="#">Orange3 Example Add-on 0.1 documentation</a> &#187;</li>
+        <li class="nav-item nav-item-0"><a href="#">Orange3 Czech Journals Add-on 0.1 documentation</a> &#187;</li>
         <li class="nav-item nav-item-this"><a href="">Developing Orange3 Add-ons</a></li> 
       </ul>
     </div>

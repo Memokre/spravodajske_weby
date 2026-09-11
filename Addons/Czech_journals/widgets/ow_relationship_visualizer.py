@@ -1,0 +1,344 @@
+import os
+import networkx as nx
+from AnyQt.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QSpinBox, QSlider, QCheckBox, QFileDialog, QFrame, QDialog
+)
+from AnyQt.QtCore import Qt
+from AnyQt.QtGui import QPixmap
+
+from Orange.widgets.widget import OWWidget, Input, Msg
+from Orange.widgets.settings import Setting
+from Orange.widgets import gui
+from Orange.data import Table, Domain, ContinuousVariable, StringVariable
+
+from .relationship_visualizer.svg_generator import (
+    parse_relationships_table,
+    filter_subgraph,
+    compute_positions,
+    generate_svg_graph,
+    NODE_COLORS
+)
+from .relationship_visualizer.canvas_widget import InteractiveGraphCanvas
+from .relationship_visualizer.type_dropdown import HighlightTypeDropdown
+from .relationship_visualizer.export_dialog import ExportDialog
+
+class OWRelationshipVisualizer(OWWidget):
+    name = "Relationship Visualizer"
+    help = "widgets/relationship_visualizer"
+    description = "Interactive vector graph visualizer with layout controls, tree sparsifier, and SVG/PNG export."
+    icon = "icons/network_graph.svg"
+    priority = 77
+    category = "Czech Journals"
+
+    want_main_area = False
+    resizing_enabled = True
+
+    max_nodes = Setting(60)
+    density_pct = Setting(35)
+    display_all_nodes = Setting(False)
+    show_labels = Setting(True)
+    show_arrows = Setting(True)
+    dark_mode = Setting(False)
+    highlighted_types = Setting(["Topic", "Person", "Organization", "Location", "Misc", "Source", "Article", "Entity"])
+
+    class Inputs:
+        visualizer_table = Input("Visualizer Table", Table)
+
+    class Warning(OWWidget.Warning):
+        no_data = Msg("Input table contains no graph edges or valid nodes.")
+
+    def __init__(self):
+        super().__init__()
+        self.rel_table = None
+
+        self.full_graph = nx.DiGraph()
+        self.active_graph = nx.DiGraph()
+        self.positions = {}
+        self.node_meta = {}
+        self._is_dirty = False
+
+        self.resize(1150, 720)
+        self.controlArea.layout().setContentsMargins(8, 8, 8, 8)
+
+        self.main_h_layout = QHBoxLayout()
+        self.controlArea.layout().addLayout(self.main_h_layout)
+
+        self.sidebar = QWidget()
+        self.sidebar_layout = QVBoxLayout()
+        self.sidebar_layout.setContentsMargins(0, 0, 8, 0)
+        self.sidebar.setLayout(self.sidebar_layout)
+        self.sidebar.setMinimumWidth(260)
+        self.sidebar.setMaximumWidth(320)
+
+        box_filters = gui.widgetBox(self.sidebar, "Topology & Complexity")
+        gui.spin(
+            box_filters, self, "max_nodes",
+            minv=10, maxv=300, step=10,
+            label="Max Visible Nodes:",
+            callback=self._mark_dirty
+        )
+
+        self.box_density = gui.widgetBox(box_filters)
+        self.lbl_density = QLabel("Connection Density (Tree ↔ Dense):")
+        self.lbl_density.setStyleSheet("font-size: 11px; color: #334155; font-weight: bold;")
+        self.box_density.layout().addWidget(self.lbl_density)
+
+        density_row = QHBoxLayout()
+        density_row.setContentsMargins(0, 0, 0, 0)
+        density_row.setSpacing(6)
+
+        self.slider_density = QSlider(Qt.Horizontal)
+        self.slider_density.setRange(0, 100)
+        self.slider_density.setValue(self.density_pct)
+        self.slider_density.valueChanged.connect(self._on_density_slider_changed)
+        density_row.addWidget(self.slider_density)
+
+        btn_rebalance = QPushButton("Rebalance")
+        btn_rebalance.setToolTip("Revert density slider to default balanced state (35%)")
+        btn_rebalance.setStyleSheet("""
+            QPushButton {
+                padding: 3px 8px;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+                background-color: #f1f5f9;
+                color: #334155;
+                font-size: 11px;
+                font-weight: bold;
+            }
+            QPushButton:hover {
+                background-color: #e2e8f0;
+            }
+        """)
+        btn_rebalance.clicked.connect(self._rebalance_density)
+        density_row.addWidget(btn_rebalance)
+
+        self.box_density.layout().addLayout(density_row)
+
+        self.lbl_mode_info = QLabel("")
+        self.lbl_mode_info.setStyleSheet("font-size: 11px; color: #0284c7; font-weight: 600; margin-bottom: 4px;")
+        self.lbl_mode_info.hide()
+        box_filters.layout().addWidget(self.lbl_mode_info)
+
+        gui.checkBox(
+            box_filters, self, "display_all_nodes",
+            "Display all nodes (include isolated)",
+            callback=self._mark_dirty
+        )
+
+        box_visual = gui.widgetBox(self.sidebar, "Styling & Toggles")
+        gui.checkBox(box_visual, self, "show_labels", "Show Node Labels", callback=self._update_canvas_styling)
+        gui.checkBox(box_visual, self, "show_arrows", "Show Directed Arrows", callback=self._update_canvas_styling)
+        gui.checkBox(box_visual, self, "dark_mode", "Dark Background", callback=self._update_canvas_styling)
+
+        box_highlight = gui.widgetBox(self.sidebar, "Node Highlight")
+        self.dropdown_highlight = HighlightTypeDropdown(
+            list(NODE_COLORS.keys()),
+            self.highlighted_types,
+            self
+        )
+        self.dropdown_highlight.selectionChanged.connect(self._on_highlight_types_changed)
+        box_highlight.layout().addWidget(self.dropdown_highlight)
+
+        box_generate = gui.widgetBox(self.sidebar, "Layout & Rendering")
+        self.btn_generate = QPushButton("Generate Graph")
+        self.btn_generate.setStyleSheet("""
+            QPushButton {
+                padding: 10px;
+                background-color: #f97316;
+                border: 1px solid #ea580c;
+                border-radius: 6px;
+                font-weight: bold;
+                font-size: 13px;
+                color: white;
+            }
+            QPushButton:hover { background-color: #ea580c; }
+            QPushButton:disabled {
+                background-color: #e2e8f0;
+                border: 1px solid #cbd5e1;
+                color: #94a3b8;
+            }
+        """)
+        self.btn_generate.clicked.connect(self._on_generate_clicked)
+        self.btn_generate.setEnabled(False)
+        box_generate.layout().addWidget(self.btn_generate)
+
+        box_actions = gui.widgetBox(self.sidebar, "Controls & Export")
+        btn_reset = QPushButton("Reset Zoom / Center")
+        btn_reset.setStyleSheet("""
+            QPushButton {
+                padding: 6px;
+                background-color: #f1f5f9;
+                border: 1px solid #cbd5e1;
+                border-radius: 4px;
+                font-weight: 600;
+                color: #334155;
+            }
+            QPushButton:hover { background-color: #e2e8f0; }
+        """)
+        btn_reset.clicked.connect(self._reset_canvas_view)
+        box_actions.layout().addWidget(btn_reset)
+
+        btn_export = QPushButton("Export Graph...")
+        btn_export.setStyleSheet("""
+            QPushButton {
+                padding: 7px;
+                background-color: #3b82f6;
+                border: 1px solid #2563eb;
+                border-radius: 4px;
+                font-weight: 600;
+                color: white;
+            }
+            QPushButton:hover { background-color: #2563eb; }
+        """)
+        btn_export.clicked.connect(self._open_export_dialog)
+        box_actions.layout().addWidget(btn_export)
+
+        self.sidebar_layout.addStretch()
+
+        self.main_h_layout.addWidget(self.sidebar)
+
+        self.canvas = InteractiveGraphCanvas()
+        self.canvas.set_highlighted_types(self.highlighted_types)
+        self.canvas.selectionChanged.connect(self._on_selection_changed)
+        self.main_h_layout.addWidget(self.canvas, 1)
+
+    @Inputs.visualizer_table
+    def set_visualizer_table(self, table):
+        self.rel_table = table
+        self._rebuild_graph()
+
+    def _on_density_slider_changed(self, val):
+        self.density_pct = val
+        self._mark_dirty()
+
+    def _rebalance_density(self):
+        self.density_pct = 35
+        self.slider_density.setValue(35)
+        self._mark_dirty()
+
+    def _mark_dirty(self):
+        self._is_dirty = True
+        self.btn_generate.setEnabled(True)
+
+    def _on_generate_clicked(self):
+        self._is_dirty = False
+        self.btn_generate.setEnabled(False)
+        self._recalculate_graph()
+
+    def _rebuild_graph(self):
+        self.Warning.clear()
+        if self.rel_table is None or len(self.rel_table) == 0:
+            self.full_graph = nx.DiGraph()
+            self.active_graph = nx.DiGraph()
+            self.positions = {}
+            self.canvas.set_graph_data(None, {})
+            self.btn_generate.setEnabled(False)
+            return
+
+        self.full_graph, self.node_meta = parse_relationships_table(self.rel_table)
+        if self.full_graph.number_of_nodes() == 0:
+            self.Warning.no_data()
+            self.canvas.set_graph_data(None, {})
+            self.dropdown_highlight.set_available_types([])
+            self.btn_generate.setEnabled(False)
+            return
+
+        present_types = sorted(list({d.get("type", "Entity") for _, d in self.full_graph.nodes(data=True)}))
+        self.dropdown_highlight.set_available_types(present_types)
+        self.highlighted_types = list(self.dropdown_highlight.selected)
+        self.canvas.set_highlighted_types(self.highlighted_types)
+
+        is_path = self.full_graph.graph.get("is_shortest_path", False)
+        if is_path:
+            self.box_density.hide()
+            self.lbl_mode_info.setText("Mode: Shortest Paths (All connections displayed)")
+            self.lbl_mode_info.show()
+        else:
+            self.box_density.show()
+            self.lbl_mode_info.hide()
+
+        self._recalculate_graph()
+
+    def _recalculate_graph(self):
+        if not self.full_graph or self.full_graph.number_of_nodes() == 0:
+            return
+
+        self.active_graph = filter_subgraph(
+            self.full_graph,
+            max_nodes=self.max_nodes,
+            min_weight=1.0,
+            density_pct=self.density_pct,
+            display_all_nodes=self.display_all_nodes
+        )
+        self._recalculate_positions()
+
+    def _recalculate_positions(self):
+        if not self.active_graph or self.active_graph.number_of_nodes() == 0:
+            self.positions = {}
+            self.canvas.set_graph_data(None, {})
+            return
+
+        n_nodes = self.active_graph.number_of_nodes()
+        n_edges = self.active_graph.number_of_edges()
+        self.positions = compute_positions(self.active_graph, width=1200, height=800)
+
+        self.canvas.set_graph_data(
+            self.active_graph,
+            self.positions,
+            dark_mode=self.dark_mode,
+            show_labels=self.show_labels,
+            show_arrows=self.show_arrows
+        )
+
+    def _update_canvas_styling(self):
+        self.canvas.dark_mode = self.dark_mode
+        self.canvas.show_labels = self.show_labels
+        self.canvas.show_arrows = self.show_arrows
+        self.canvas.update()
+
+    def _reset_canvas_view(self):
+        self.canvas.reset_view()
+
+    def _on_selection_changed(self, selected_nodes):
+        pass
+
+    def _on_highlight_types_changed(self, active_types):
+        self.highlighted_types = active_types
+        self.canvas.set_highlighted_types(active_types)
+
+    def _open_export_dialog(self):
+        if not self.active_graph or not self.positions:
+            return
+        dlg = ExportDialog(self)
+        if dlg.exec_() == QDialog.Accepted:
+            if dlg.selected_format == "SVG":
+                self._export_svg()
+            elif dlg.selected_format == "PNG":
+                self._export_png()
+
+    def _export_svg(self):
+        if not self.active_graph or not self.positions:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Export Vector SVG", "graph.svg", "SVG Files (*.svg)")
+        if path:
+            svg_str = generate_svg_graph(
+                self.active_graph,
+                self.positions,
+                width=1600,
+                height=1100,
+                show_labels=self.show_labels,
+                show_arrows=self.show_arrows,
+                dark_mode=self.dark_mode
+            )
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(svg_str)
+
+    def _export_png(self):
+        if not self.active_graph or not self.positions:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Export Graph PNG", "graph.png", "PNG Files (*.png)")
+        if path:
+            pixmap = QPixmap(self.canvas.size())
+            self.canvas.render(pixmap)
+            pixmap.save(path, "PNG")

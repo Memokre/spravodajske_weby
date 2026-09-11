@@ -60,17 +60,21 @@ class ScraperTab(QWidget):
         # Row 2: Configuration
         box_settings = gui.widgetBox(self, "Settings")
         
-        gui.checkBox(box_settings, self.main, "match_urls_from_db", 
-                     label="Match Article URLs from DB",
+        chk_box = gui.hBox(box_settings)
+        gui.checkBox(chk_box, self.main, "match_urls_from_db", 
+                     label="Match URLs from DB",
                      tooltip="If activated, already scraped articles found again will be returned from the database.")
+        
+        gui.checkBox(chk_box, self.main, "fill_from_db", 
+                     label="Fill missing from DB",
+                     tooltip="If the scraper finds fewer new articles than the limit, fill the rest with the newest articles from the DB.")
         
         gui.separator(box_settings, height=10)
         
         limit_box = gui.hBox(box_settings)
         gui.label(limit_box, self, "Article Limit (per source):")
-        self.spin_limit = QSpinBox()
-        self.spin_limit.setRange(1, 1000)
-        self.spin_limit.setValue(10)
+        self.spin_limit = gui.spin(limit_box, self.main, "scraper_article_limit", 1, 1000)
+        self.spin_limit.setValue(self.main.scraper_article_limit)
         limit_box.layout().addWidget(self.spin_limit)
         self.main_layout.addWidget(box_settings)
 
@@ -96,14 +100,15 @@ class ScraperTab(QWidget):
 
     def refresh_sources(self):
         self.source_list.clear()
-        
-        # 1. Hardcoded sources (Locked)
         hardcoded_sources = news_orchestrator.get_available_sources()
         for src in hardcoded_sources:
             item = QListWidgetItem(f"🔒 {src}")
             item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-            item.setCheckState(Qt.Unchecked)
-            # data holds a tuple: (type, identifier). type is 'hardcoded' or 'smart'
+            identifier = src
+            if identifier in self.main.scraper_selected_sources:
+                item.setCheckState(Qt.Checked)
+            else:
+                item.setCheckState(Qt.Unchecked)
             item.setData(Qt.UserRole, ("hardcoded", src))
             item.setIcon(self.create_dot_icon("gray"))
             self.source_list.addItem(item)
@@ -213,7 +218,7 @@ class ScraperTab(QWidget):
             "sources": selected,
             "limit": self.spin_limit.value()
         }
-        self.main.log("Saved Scraper startup action.")
+        self.main.log_activity("Saved Scraper startup action.")
         self.main.switch_to_startup_tab()
 
     def toggle_scraping(self):
@@ -280,6 +285,13 @@ class ScraperTab(QWidget):
         all_checked = all(self.source_list.item(i).checkState() == Qt.Checked for i in range(self.source_list.count()))
         self.chk_all.setChecked(all_checked)
         self._updating = False
+        
+        selected = []
+        for i in range(self.source_list.count()):
+            it = self.source_list.item(i)
+            if it.checkState() == Qt.Checked:
+                selected.append(it.data(Qt.UserRole)[1])
+        self.main.scraper_selected_sources = selected
 
     def get_selected_sources(self):
         # Returns a list of tuples (type, identifier)

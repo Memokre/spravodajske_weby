@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 import calendar
 from AnyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
@@ -26,11 +26,7 @@ class DatabaseTab(QWidget):
         # --- SECTION 1: TIMEFRAME FILTER ---
         box_filter = gui.widgetBox(self, "Timeframe Filter")
         
-        self.combo_mode = QComboBox()
-        self.combo_mode.addItems(["All Data", "By Month", "Newer Than", "Older Than", "Custom Range"])
-        self.combo_mode.setCurrentIndex(0)
-        self.combo_mode.currentIndexChanged.connect(self.on_mode_changed)
-        box_filter.layout().addWidget(self.combo_mode)
+        self.combo_mode = gui.comboBox(box_filter, self.main, "db_timeframe_mode", items=["All Data", "By Month", "Newer Than", "Older Than", "Custom Range", "Last X Days"], callback=self.on_mode_changed)
 
         self.stack = QStackedWidget()
         box_filter.layout().addWidget(self.stack)
@@ -39,13 +35,9 @@ class DatabaseTab(QWidget):
         # Index 1: By Month
         p_month = QWidget()
         l_month = QHBoxLayout(p_month)
-        self.spin_year = QSpinBox()
-        self.spin_year.setRange(2020, 2030)
-        self.spin_year.setValue(datetime.now().year)
+        self.spin_year = gui.spin(None, self.main, "db_spin_year", 2020, 2030)
         self.spin_year.valueChanged.connect(self.refresh_ui)
-        self.combo_month = QComboBox()
-        self.combo_month.addItems([calendar.month_name[i] for i in range(1, 13)])
-        self.combo_month.setCurrentIndex(datetime.now().month - 1)
+        self.combo_month = gui.comboBox(None, self.main, "db_combo_month", items=[calendar.month_name[i] for i in range(1, 13)])
         self.combo_month.currentIndexChanged.connect(self.refresh_ui)
         l_month.addWidget(QLabel("Year:"))
         l_month.addWidget(self.spin_year)
@@ -57,8 +49,11 @@ class DatabaseTab(QWidget):
         p_newer = QWidget()
         l_newer = QHBoxLayout(p_newer)
         self.date_newer = QDateEdit(calendarPopup=True)
-        self.date_newer.setDate(QDate.currentDate().addDays(-30))
-        self.date_newer.dateChanged.connect(self.refresh_ui)
+        if self.main.db_date_newer:
+            self.date_newer.setDate(QDate.fromString(self.main.db_date_newer, Qt.ISODate))
+        else:
+            self.date_newer.setDate(QDate.currentDate().addDays(-30))
+        self.date_newer.dateChanged.connect(self.on_date_newer_changed)
         l_newer.addWidget(QLabel("Articles from:"))
         l_newer.addWidget(self.date_newer)
         self.stack.addWidget(p_newer)
@@ -67,8 +62,11 @@ class DatabaseTab(QWidget):
         p_older = QWidget()
         l_older = QHBoxLayout(p_older)
         self.date_older = QDateEdit(calendarPopup=True)
-        self.date_older.setDate(QDate.currentDate())
-        self.date_older.dateChanged.connect(self.refresh_ui)
+        if self.main.db_date_older:
+            self.date_older.setDate(QDate.fromString(self.main.db_date_older, Qt.ISODate))
+        else:
+            self.date_older.setDate(QDate.currentDate())
+        self.date_older.dateChanged.connect(self.on_date_older_changed)
         l_older.addWidget(QLabel("Articles until:"))
         l_older.addWidget(self.date_older)
         self.stack.addWidget(p_older)
@@ -78,15 +76,31 @@ class DatabaseTab(QWidget):
         l_range = QHBoxLayout(p_range)
         self.date_from = QDateEdit(calendarPopup=True)
         self.date_to = QDateEdit(calendarPopup=True)
-        self.date_from.setDate(QDate.currentDate().addDays(-7))
-        self.date_to.setDate(QDate.currentDate())
-        self.date_from.dateChanged.connect(self.refresh_ui)
-        self.date_to.dateChanged.connect(self.refresh_ui)
+        if self.main.db_date_from:
+            self.date_from.setDate(QDate.fromString(self.main.db_date_from, Qt.ISODate))
+        else:
+            self.date_from.setDate(QDate.currentDate().addDays(-7))
+            
+        if self.main.db_date_to:
+            self.date_to.setDate(QDate.fromString(self.main.db_date_to, Qt.ISODate))
+        else:
+            self.date_to.setDate(QDate.currentDate())
+            
+        self.date_from.dateChanged.connect(self.on_date_from_changed)
+        self.date_to.dateChanged.connect(self.on_date_to_changed)
         l_range.addWidget(QLabel("From:"))
         l_range.addWidget(self.date_from)
         l_range.addWidget(QLabel("To:"))
         l_range.addWidget(self.date_to)
         self.stack.addWidget(p_range)
+        p_last_days = QWidget()
+        l_last_days = QHBoxLayout(p_last_days)
+        self.spin_last_days = gui.spin(None, self.main, "db_last_n_days", 1, 3650)
+        self.spin_last_days.valueChanged.connect(self.refresh_ui)
+        l_last_days.addWidget(QLabel("Articles from last:"))
+        l_last_days.addWidget(self.spin_last_days)
+        l_last_days.addWidget(QLabel("days"))
+        self.stack.addWidget(p_last_days)
 
         layout.addWidget(box_filter)
 
@@ -116,19 +130,31 @@ class DatabaseTab(QWidget):
 
         # --- SECTION 3: EXPORT CONFIGURATION ---
         box_export = gui.widgetBox(self, "Export Configuration")
+        h_layout = QHBoxLayout()
+        
+        col_left = QWidget()
+        col_left_layout = QVBoxLayout(col_left)
+        col_left_layout.setContentsMargins(0, 0, 0, 0)
+        
         row1 = QHBoxLayout()
         row1.addWidget(QLabel("Limit per Domain:"))
-        self.spin_limit = QSpinBox()
-        self.spin_limit.setRange(1, 10000)
-        self.spin_limit.setValue(10)
+        self.spin_limit = gui.spin(None, self.main, "db_limit", 1, 10000)
         row1.addWidget(self.spin_limit)
+        col_left_layout.addLayout(row1)
         
-        self.rb_newest = QRadioButton("Newest First")
-        self.rb_oldest = QRadioButton("Oldest First")
-        self.rb_newest.setChecked(True)
-        row1.addWidget(self.rb_newest)
-        row1.addWidget(self.rb_oldest)
-        box_export.layout().addLayout(row1)
+        gui.radioButtonsInBox(col_left, self.main, "db_sort_newest", btnLabels=["Oldest First", "Newest First"])
+        col_left_layout.addStretch()
+        h_layout.addWidget(col_left)
+        
+        col_right = QWidget()
+        col_right_layout = QVBoxLayout(col_right)
+        col_right_layout.setContentsMargins(0, 0, 0, 0)
+        
+        gui.radioButtonsInBox(col_right, self.main, "db_cache_filter", btnLabels=["Cached", "Uncached", "All"])
+        col_right_layout.addStretch()
+        h_layout.addWidget(col_right)
+        
+        box_export.layout().addLayout(h_layout)
 
         # Action Buttons Row
         btn_row = QHBoxLayout()
@@ -153,9 +179,28 @@ class DatabaseTab(QWidget):
 
         layout.addWidget(box_export)
 
-        self.on_mode_changed(0)
+        self.on_mode_changed()
 
-    def on_mode_changed(self, index):
+
+    def on_date_newer_changed(self, date):
+        self.main.db_date_newer = date.toString(Qt.ISODate)
+        self.refresh_ui()
+
+    def on_date_older_changed(self, date):
+        self.main.db_date_older = date.toString(Qt.ISODate)
+        self.refresh_ui()
+
+    def on_date_from_changed(self, date):
+        self.main.db_date_from = date.toString(Qt.ISODate)
+        self.refresh_ui()
+
+    def on_date_to_changed(self, date):
+        self.main.db_date_to = date.toString(Qt.ISODate)
+        self.refresh_ui()
+
+    def on_mode_changed(self, index=None):
+        if index is None:
+            index = self.combo_mode.currentIndex()
         self.stack.setCurrentIndex(index)
         self.refresh_ui()
 
@@ -173,15 +218,50 @@ class DatabaseTab(QWidget):
             return
             
         start, end = self.get_dates()
+        mode_idx = self.combo_mode.currentIndex()
+
+        timeframe_desc = "All Data"
+        if mode_idx == 1:
+            timeframe_desc = f"Month: {self.combo_month.currentText()} {self.spin_year.value()}"
+        elif mode_idx == 2:
+            timeframe_desc = f"Newer than {self.date_newer.date().toString(Qt.ISODate)}"
+        elif mode_idx == 3:
+            timeframe_desc = f"Older than {self.date_older.date().toString(Qt.ISODate)}"
+        elif mode_idx == 4:
+            timeframe_desc = f"From {self.date_from.date().toString(Qt.ISODate)} to {self.date_to.date().toString(Qt.ISODate)}"
+        elif mode_idx == 5:
+            days = self.spin_last_days.value()
+            timeframe_desc = f"Last {days} Days"
+
+        all_domains = (len(selected_doms) == len(self.checkboxes)) and (len(self.checkboxes) > 0)
+
         self.main.startup_action = "export"
-        self.main.startup_settings = {
+        settings = {
             "start": start,
             "end": end,
+            "timeframe_mode": mode_idx,
+            "timeframe_desc": timeframe_desc,
             "limit": self.spin_limit.value(),
-            "sort_newest": self.rb_newest.isChecked(),
+            "sort_newest": bool(self.main.db_sort_newest),
+            "cache_filter": getattr(self.main, "db_cache_filter", 2),
+            "all_domains": all_domains,
             "domains": selected_doms
         }
-        self.main.log("Saved Database Export startup action.")
+        if mode_idx == 1:
+            settings["month"] = self.combo_month.currentIndex() + 1
+            settings["year"] = self.spin_year.value()
+        elif mode_idx == 2:
+            settings["date_newer"] = self.date_newer.date().toString(Qt.ISODate)
+        elif mode_idx == 3:
+            settings["date_older"] = self.date_older.date().toString(Qt.ISODate)
+        elif mode_idx == 4:
+            settings["date_from"] = self.date_from.date().toString(Qt.ISODate)
+            settings["date_to"] = self.date_to.date().toString(Qt.ISODate)
+        elif mode_idx == 5:
+            settings["last_n_days"] = self.spin_last_days.value()
+
+        self.main.startup_settings = settings
+        self.main.log_activity("Saved Database Export startup action.")
         self.main.switch_to_startup_tab()
 
     def get_dates(self):
@@ -198,6 +278,11 @@ class DatabaseTab(QWidget):
         elif mode == 4:
             df, dt = self.date_from.date(), self.date_to.date()
             return datetime(df.year(), df.month(), df.day()), datetime(dt.year(), dt.month(), dt.day(), 23, 59, 59)
+        elif mode == 5:
+            now = datetime.now()
+            days = self.spin_last_days.value()
+            start_date = now - timedelta(days=days)
+            return datetime(start_date.year, start_date.month, start_date.day), None
         return None, None
 
     def select_all(self):
@@ -209,7 +294,8 @@ class DatabaseTab(QWidget):
             cb.setChecked(False)
 
     def refresh_ui(self):
-        if self._updating: return
+        if self._updating:
+            return
         self._updating = True
         
         start, end = self.get_dates()
@@ -237,12 +323,20 @@ class DatabaseTab(QWidget):
             sorted_items = sorted(counts.items())
             for i, (dom, count) in enumerate(sorted_items):
                 cb = QCheckBox(f"{dom} ({count})")
-                cb.setChecked(True)
+                is_checked = (not self.main.db_selected_domains) or (dom in self.main.db_selected_domains)
+                cb.setChecked(is_checked)
                 cb.setProperty("domain", dom)
+                cb.stateChanged.connect(self.on_checkbox_changed)
                 self.grid_layout.addWidget(cb, i // 2, i % 2)
                 self.checkboxes.append(cb)
         
         self._updating = False
+
+    def on_checkbox_changed(self):
+        if self._updating:
+            return
+        selected = [cb.property("domain") for cb in self.checkboxes if cb.isChecked()]
+        self.main.db_selected_domains = selected
 
     def get_selected_domains(self):
         return [cb.property("domain") for cb in self.checkboxes if cb.isChecked()]
@@ -258,8 +352,9 @@ class DatabaseTab(QWidget):
         rows = database.fetch_articles_filtered(
             start, end, 
             limit=self.spin_limit.value(), 
-            sort_newest=self.rb_newest.isChecked(),
-            domains=selected_doms
+            sort_newest=bool(self.main.db_sort_newest),
+            domains=selected_doms,
+            cache_filter=getattr(self.main, "db_cache_filter", 2)
         )
         
         if rows:
@@ -267,7 +362,7 @@ class DatabaseTab(QWidget):
             for r in rows:
                 r['source'] = r.get('domain', r.get('source'))
                 
-            self.main.log(f"Exported {len(rows)} articles from DB.")
+            self.main.log_activity(f"Exported {len(rows)} articles from DB.")
             self.main.process_output(pd.DataFrame(rows))
             
             from AnyQt.QtCore import QTimer
@@ -289,5 +384,5 @@ class DatabaseTab(QWidget):
         if confirm == QMessageBox.Yes:
             start, end = self.get_dates()
             database.delete_articles_by_domain(selected_doms, start, end)
-            self.main.log(f"Deleted articles for domains: {', '.join(selected_doms)}")
+            self.main.log_activity(f"Deleted articles for domains: {', '.join(selected_doms)}")
             self.refresh_ui()

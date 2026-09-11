@@ -12,12 +12,17 @@ SCRAPER_CONFIG = {
 
 async def _handle_consent(page):
     try:
-        btn = page.locator('button:has-text("Souhlas\u00edm"), .didomi-continue-without-agreeing').first
-        if await btn.is_visible(timeout=5000):
+        btn = page.locator('.contentwall_ok, a:has-text("Souhlasím"), button:has-text("Souhlasím"), #didomi-notice-agree-button, .didomi-continue-without-agreeing').first
+        if await btn.is_visible(timeout=3000):
             await btn.click()
-            await asyncio.sleep(1.5)
+            await asyncio.sleep(1)
             return True
-    except: pass
+    except Exception:
+        pass
+    try:
+        await page.evaluate("if (typeof Didomi !== 'undefined' && Didomi.setUserAgreeToAll) Didomi.setUserAgreeToAll()")
+    except Exception:
+        pass
     return False
 
 async def get_front_page_links(page) -> Set[str]:
@@ -40,16 +45,36 @@ async def get_front_page_links(page) -> Set[str]:
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
     try:
         context = page.context
-        response = await context.request.get(url)
-        content_bytes = await response.body()
         
-        from bs4 import BeautifulSoup
-        soup = BeautifulSoup(content_bytes, 'html.parser', from_encoding="windows-1250")
-        
-        if not soup.find('h1') or "nastaveni-souhlasu" in response.url:
-            await page.goto(url, wait_until="domcontentloaded")
+        use_fallback = False
+        soup = None
+        try:
+            response = await context.request.get(url, timeout=30000)
+            content_bytes = await response.body()
+            from bs4 import BeautifulSoup
+            soup = BeautifulSoup(content_bytes, 'html.parser', from_encoding="windows-1250")
+            if not soup.find('h1') or "nastaveni-souhlasu" in response.url:
+                use_fallback = True
+        except Exception as req_e:
+            from bs4 import BeautifulSoup
+            print(f"[{SCRAPER_CONFIG['name']}] Request.get failed, trying fallback: {req_e}")
+            use_fallback = True
+            
+        if use_fallback:
+            await page.goto(url, wait_until="domcontentloaded", timeout=60000)
             await _handle_consent(page)
             
+            if "nastaveni-souhlasu" in page.url:
+                try:
+                    await page.wait_for_url(lambda u: "nastaveni-souhlasu" not in u, timeout=15000)
+                except Exception:
+                    await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+            
+            try:
+                await page.wait_for_load_state("domcontentloaded", timeout=10000)
+            except Exception:
+                pass
+
             content_str = await page.content()
             soup = BeautifulSoup(content_str, 'html.parser')
 

@@ -16,18 +16,30 @@ async def get_front_page_links(page) -> Set[str]:
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
         
-        
-        for _ in range(3):
-            await page.evaluate("window.scrollBy(0, document.body.scrollHeight)")
-            await asyncio.sleep(1.0)
+        # 1. Handle consent first (might trigger page reload)
         try:
-            consent_btn = page.locator("button#c-p-bn, button.didomi-continue-without-agreeing")
-            if await consent_btn.is_visible(timeout=2000):
+            consent_btn = page.locator("button#c-p-bn, button.didomi-continue-without-agreeing, button:has-text('Souhlasím')").first
+            if await consent_btn.is_visible(timeout=3000):
                 await consent_btn.click()
-        except:
+                await asyncio.sleep(2.0) # Wait for page to reload or settle
+        except Exception:
             pass
 
-        links = await page.eval_on_selector_all("a", "els => els.map(e => e.href)")
+        # 2. Scroll to load lazy content
+        for _ in range(3):
+            try:
+                await page.evaluate("window.scrollBy(0, document.body.scrollHeight)")
+            except Exception:
+                pass # Ignore context destruction during scroll
+            await asyncio.sleep(1.0)
+
+        # 3. Extract links (with retry if context gets destroyed late)
+        try:
+            links = await page.eval_on_selector_all("a", "els => els.map(e => e.href)")
+        except Exception:
+            await asyncio.sleep(2.0)
+            links = await page.eval_on_selector_all("a", "els => els.map(e => e.href)")
+
         article_links = [l for l in links if "parlamentnilisty.cz" in l and ("-" in l or "clanek" in l) and "/galerie/" not in l and "kodex" not in l]
         from .base_scraper import AbstractScraper
         unique_urls.update([l for l in article_links if AbstractScraper.is_valid_article_url(l, base_domain="parlamentnilisty.cz")])

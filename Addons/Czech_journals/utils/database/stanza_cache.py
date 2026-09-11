@@ -1,0 +1,81 @@
+from .core import init_db, get_connection
+
+def get_lemmas_batch(raw_texts):
+    if not raw_texts:
+        return {}
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        unique_texts = list(set(raw_texts))
+        results = {}
+        # SQLite max variables is usually 999, so we chunk in 500s
+        for chunk_start in range(0, len(unique_texts), 500):
+            chunk = unique_texts[chunk_start:chunk_start + 500]
+            placeholders = ','.join(['?'] * len(chunk))
+            
+            c.execute(f"SELECT raw_text, lemma_text, pos_tag FROM stanza_cache WHERE raw_text IN ({placeholders})", chunk)
+            rows = c.fetchall()
+            
+            if rows:
+                hit_texts = []
+                for row in rows:
+                    results[row['raw_text']] = {'lemma': row['lemma_text'], 'pos': row['pos_tag']}
+                    hit_texts.append(row['raw_text'])
+                
+                # Update last_accessed for hits (only if older than 24 hours to save write wear)
+                hit_placeholders = ','.join(['?'] * len(hit_texts))
+                c.execute(f"UPDATE stanza_cache SET last_accessed = CURRENT_TIMESTAMP WHERE raw_text IN ({hit_placeholders}) AND (julianday(CURRENT_TIMESTAMP) - julianday(last_accessed)) > 1.0", hit_texts)
+        
+        conn.commit()
+        return results
+    except Exception as e:
+        print(f"Cache read error: {e}")
+        return {}
+    finally:
+        conn.close()
+
+def save_lemmas_batch(mapping_data):
+    if not mapping_data:
+        return
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        to_insert = []
+        for raw, data in mapping_data.items():
+            to_insert.append((raw, data.get('lemma', ''), data.get('pos', '')))
+            
+        c.executemany('''
+            INSERT OR REPLACE INTO stanza_cache (raw_text, lemma_text, pos_tag, last_accessed)
+            VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+        ''', to_insert)
+        conn.commit()
+    except Exception as e:
+        print(f"Cache write error: {e}")
+    finally:
+        conn.close()
+        prune_lemmas_cache()
+
+def prune_lemmas_cache(limit=500000):
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        c.execute("SELECT COUNT(*) FROM stanza_cache")
+        count = c.fetchone()[0]
+        if count > limit:
+            # Delete everything not in the top 100000 most recently accessed
+            c.execute(f'''
+                DELETE FROM stanza_cache 
+                WHERE raw_text NOT IN (
+                    SELECT raw_text FROM stanza_cache 
+                    ORDER BY last_accessed DESC, LENGTH(raw_text) ASC 
+                    LIMIT {limit}
+                )
+            ''')
+            conn.commit()
+    except Exception:
+        pass
+    finally:
+        conn.close()

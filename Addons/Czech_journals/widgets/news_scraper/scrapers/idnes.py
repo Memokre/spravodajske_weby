@@ -17,16 +17,17 @@ SCRAPER_CONFIG = {
 # --- 2. HELPER FUNCTIONS ---
 
 async def _handle_consent(page: Page):
-    """
-    Pomocná funkcia na kliknutie na súhlas s cookies.
-    """
     try:
-        btn = page.locator('button:has-text("Souhlasím"), .didomi-continue-without-agreeing').first
+        btn = page.locator('.contentwall_ok, a:has-text("Souhlasím"), button:has-text("Souhlasím"), #didomi-notice-agree-button, .didomi-continue-without-agreeing').first
         if await btn.is_visible(timeout=3000):
             await btn.click()
-            await asyncio.sleep(1) 
+            await asyncio.sleep(1)
             return True
-    except:
+    except Exception:
+        pass
+    try:
+        await page.evaluate("if (typeof Didomi !== 'undefined' && Didomi.setUserAgreeToAll) Didomi.setUserAgreeToAll()")
+    except Exception:
         pass
     return False
 
@@ -62,15 +63,35 @@ class IDnesScraper(AbstractScraper):
         """
         try:
             context = page.context
-            response = await context.request.get(url)
-            content_bytes = await response.body()
-            # iDnes uses windows-1250 encoding for older articles
-            soup = BeautifulSoup(content_bytes, 'html.parser', from_encoding="windows-1250")
+            
+            use_fallback = False
+            soup = None
+            try:
+                response = await context.request.get(url, timeout=30000)
+                content_bytes = await response.body()
+                # iDnes uses windows-1250 encoding for older articles
+                soup = BeautifulSoup(content_bytes, 'html.parser', from_encoding="windows-1250")
+                if not soup.find('h1') or "nastaveni-souhlasu" in response.url:
+                    use_fallback = True
+            except Exception as req_e:
+                print(f"[{SCRAPER_CONFIG['name']}] Request.get failed, trying fallback: {req_e}")
+                use_fallback = True
 
-            if not soup.find('h1') or "nastaveni-souhlasu" in response.url:
-                await page.goto(url, wait_until="domcontentloaded")
+            if use_fallback:
+                await page.goto(url, wait_until="domcontentloaded", timeout=60000)
                 await _handle_consent(page)
                 
+                if "nastaveni-souhlasu" in page.url:
+                    try:
+                        await page.wait_for_url(lambda u: "nastaveni-souhlasu" not in u, timeout=15000)
+                    except Exception:
+                        await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                
+                try:
+                    await page.wait_for_load_state("domcontentloaded", timeout=10000)
+                except Exception:
+                    pass
+
                 content_str = await page.content()
                 soup = BeautifulSoup(content_str, 'html.parser')
 

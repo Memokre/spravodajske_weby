@@ -24,10 +24,10 @@ This add-on suite allows you to fetch news from various Czech sources (including
 4. **Advanced Topic Modeling Visualizations**:
    - **Topic Map Labeler:** Seamlessly load and map Gensim (LDA) or Tomotopy (CTM/PAM) models. Name your topics, group them mathematically, and broadcast the map downstream.
    - **Topic Insights:** Dive deep into the anatomy of your topics. Instantly view top keywords globally or break them down at the individual article level using pastel color-coded badges.
-   - **Topic Co-occurrence Matrix:** Visualize how frequently topics appear together within the same articles using an interactive heatmap.
-   - **Topic Distribution Diagram:** See the spread of topics across your corpus using customizable bar charts and violin plots.
+   - **Universal Co-occurrence Matrix:** Cross-tabulate interactions across topics, entities, sentiment, sources, and dates.
+   - **Universal Distribution Diagram:** Visualizes topic, sentiment, emotion, and entity distributions as stylish stacked bars.
    - **Topic Network Graph:** Explore the relational web of topics as a node-link diagram to uncover structural communities.
-   - **Topic Trends Over Time:** Map topic prominence against publishing dates to track how narratives evolve over time.
+   - **Universal Over Time Visual:** Visualize trends over time across topics, sentiment, entities, and sources.
    - **Topic Filter:** Isolate and extract specific articles based on their dominant topics for focused downstream analysis.
 
 ## 🤖 Standalone Automation

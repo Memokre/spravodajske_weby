@@ -4,13 +4,13 @@ import multiprocessing
 
 nlp = None
 
-def init_worker(log_queue=None):
-    """Initialize a separate Stanza pipeline inside each worker process."""
+def init_worker(log_queue=None, worker_id=None):
     global nlp
     pid = os.getpid()
+    prefix = f"Worker #{worker_id}" if worker_id is not None else f"Worker (PID {pid})"
     
     if log_queue:
-        log_queue.put({"pid": pid, "msg": "Loading Stanza model..."})
+        log_queue.put({"pid": pid, "msg": f"{prefix}: loading Stanza pipeline..."})
         
     try:
         import stanza
@@ -22,15 +22,37 @@ def init_worker(log_queue=None):
         nlp = stanza.Pipeline('cs', dir=res_dir, processors='tokenize,lemma,pos', use_gpu=False, verbose=False)
     except Exception as e:
         if log_queue:
-            log_queue.put({"pid": pid, "msg": f"Init failed: {e}"})
-        print(f"Worker init failed: {e}")
+            log_queue.put({"pid": pid, "msg": f"{prefix} failed to load: {e}"})
+        print(f"{prefix} init failed: {e}")
         pass
         
     if log_queue and nlp is not None:
-        log_queue.put({"pid": pid, "msg": "Model loaded. Ready to process."})
+        log_queue.put({"pid": pid, "msg": f"{prefix}: ready to process."})
+
+def process_words_batch(words):
+    """Worker function to lemmatize a list of words."""
+    global nlp
+    results = {}
+    for w in words:
+        if not w.strip():
+            continue
+        try:
+            doc = nlp(w)
+            lemmas = []
+            pos_tags = []
+            for s in doc.sentences:
+                for wd in s.words:
+                    lemmas.append(wd.lemma if wd.lemma else wd.text)
+                    pos_tags.append(wd.upos if wd.upos else "X")
+            l_str = " ".join(lemmas) if lemmas else w
+            p_str = " ".join(pos_tags) if pos_tags else "X"
+            results[w] = {"lemma": l_str, "pos": p_str}
+        except Exception:
+            results[w] = {"lemma": w, "pos": "X"}
+    return results
 
 def process_line(json_line):
-    """Worker function to lemmatize a single article from a JSON line."""
+    """Deprecated"""
     global nlp
     if not json_line.strip():
         return None

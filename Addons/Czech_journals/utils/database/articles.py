@@ -1,0 +1,294 @@
+from typing import Dict, Any, List, Tuple
+from datetime import datetime
+from .core import init_db, get_connection, get_root_domain
+
+# --- SCRAPER & ORCHESTRATOR SUPPORT FUNCTIONS ---
+
+def save_article(article_data: Dict[str, Any]) -> bool:
+    init_db()
+    
+    title = (article_data.get('title') or "").strip()
+    body = (article_data.get('full_content') or article_data.get('body') or "").strip()
+    
+    # VALIDATION: Reject incomplete or junk data
+    if len(title) <= 20 or title.upper() == "N/A":
+        return False
+    if len(body) < 200:
+        return False
+        
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        domain = get_root_domain(article_data['url'])
+        # If tagged_content is passed in during save_article, we can save it, else ignore
+        has_tags = 'tagged_content' in article_data
+        
+        if has_tags:
+            c.execute('''
+                INSERT OR REPLACE INTO articles (url, domain, title, date_published, author, source, full_content, tagged_content)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                article_data['url'], domain, title,
+                article_data.get('date') or article_data.get('date_published'),
+                article_data.get('author'), domain, body,
+                article_data['tagged_content']
+            ))
+        else:
+            c.execute('''
+                INSERT OR REPLACE INTO articles (url, domain, title, date_published, author, source, full_content)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                article_data['url'], domain, title,
+                article_data.get('date') or article_data.get('date_published'),
+                article_data.get('author'), domain, body
+            ))
+        conn.commit()
+        return True
+    except Exception:
+        return False
+    finally:
+        conn.close()
+
+def update_article_tags(url: str, tagged_content: str) -> bool:
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        c.execute('''
+            UPDATE articles 
+            SET tagged_content = ? 
+            WHERE url = ?
+        ''', (tagged_content, url))
+        conn.commit()
+        return c.rowcount > 0
+    except Exception:
+        return False
+    finally:
+        conn.close()
+
+def update_article_tags_batch(records: List[Tuple[str, str]]) -> bool:
+    if not records:
+        return True
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        c.executemany(
+            'UPDATE articles SET tagged_content = ? WHERE url = ?',
+            records
+        )
+        conn.commit()
+        return True
+    except Exception:
+        return False
+    finally:
+        conn.close()
+
+def update_article_ner(url: str, ner_per: str, ner_org: str, ner_loc: str, ner_misc: str, ner_config: str) -> bool:
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        c.execute('''
+            UPDATE articles 
+            SET ner_per = ?, ner_org = ?, ner_loc = ?, ner_misc = ?, ner_config = ?
+            WHERE url = ?
+        ''', (ner_per, ner_org, ner_loc, ner_misc, ner_config, url))
+        conn.commit()
+        return c.rowcount > 0
+    except Exception:
+        return False
+    finally:
+        conn.close()
+
+def update_articles_ner_batch(records: list) -> bool:
+    if not records:
+        return True
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        c.executemany('''
+            UPDATE articles 
+            SET ner_per = ?, ner_org = ?, ner_loc = ?, ner_misc = ?, ner_config = ?
+            WHERE url = ?
+        ''', [(r.get("ner_per", ""), r.get("ner_org", ""), r.get("ner_loc", ""), r.get("ner_misc", ""), r.get("ner_config", ""), r.get("url", "")) for r in records])
+        conn.commit()
+        return True
+    except Exception:
+        return False
+    finally:
+        conn.close()
+
+
+
+def filter_new_urls(urls: List[str]) -> List[str]:
+    if not urls: return []
+    unique_candidates = list(set(urls))
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        placeholders = ','.join(['?'] * len(unique_candidates))
+        query = f"SELECT url FROM articles WHERE url IN ({placeholders})"
+        c.execute(query, unique_candidates)
+        existing_urls = {row[0] for row in c.fetchall()}
+        return [u for u in unique_candidates if u not in existing_urls]
+    except Exception:
+        return unique_candidates
+    finally:
+        conn.close()
+
+def classify_urls(urls: List[str]) -> Tuple[List[Dict[str, Any]], List[str]]:
+    if not urls: return [], []
+    unique_candidates = list(set(urls))
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        placeholders = ','.join(['?'] * len(unique_candidates))
+        query = f"SELECT * FROM articles WHERE url IN ({placeholders})"
+        c.execute(query, unique_candidates)
+        found_articles = [dict(row) for row in c.fetchall()]
+        found_urls = {a['url'] for a in found_articles}
+        missing_urls = [u for u in unique_candidates if u not in found_urls]
+        return found_articles, missing_urls
+    except Exception:
+        return [], unique_candidates
+    finally:
+        conn.close()
+
+# --- DB TAB & UI SUPPORT FUNCTIONS ---
+
+def get_unique_domains() -> List[str]:
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        c.execute("SELECT DISTINCT domain FROM articles WHERE domain IS NOT NULL")
+        return [row[0] for row in c.fetchall()]
+    except: return []
+    finally: conn.close()
+
+def get_domain_counts_filtered(start_date: datetime = None, end_date: datetime = None) -> Dict[str, int]:
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    where_sql, params = _build_query_parts(start_date, end_date)
+    try:
+        c.execute(f"SELECT domain, COUNT(*) FROM articles {where_sql} GROUP BY domain", params)
+        return {row[0]: row[1] for row in c.fetchall() if row[0]}
+    except: return {}
+    finally: conn.close()
+
+def get_source_counts_filtered(start_date: datetime = None, end_date: datetime = None) -> Dict[str, int]:
+    """Compatibility function for news_scraper. Returns counts by source (now domain)."""
+    return get_domain_counts_filtered(start_date, end_date)
+
+def _build_query_parts(start_date=None, end_date=None, sources=None, domain=None, domains=None, cache_filter=2):
+    where_clauses = []
+    params = []
+    if start_date:
+        where_clauses.append("date_published >= ?")
+        params.append(start_date.strftime("%Y-%m-%d"))
+    if end_date:
+        where_clauses.append("date_published <= ?")
+        params.append(end_date.strftime("%Y-%m-%d") + "T23:59:59")
+    if sources:
+        # Compatibility: treat sources as domains
+        placeholders = ','.join(['?'] * len(sources))
+        where_clauses.append(f"domain IN ({placeholders})")
+        params.extend(sources)
+    if domain:
+        where_clauses.append("domain = ?")
+        params.append(domain)
+    if domains:
+        placeholders = ','.join(['?'] * len(domains))
+        where_clauses.append(f"domain IN ({placeholders})")
+        params.extend(domains)
+    if cache_filter == 0:
+        where_clauses.append("tagged_content IS NOT NULL")
+    elif cache_filter == 1:
+        where_clauses.append("tagged_content IS NULL")
+    where_sql = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
+    return where_sql, params
+
+def fetch_articles_filtered(start_date=None, end_date=None, sources=None, limit=None, sort_newest=True, domain=None, domains=None, cache_filter=2):
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    where_sql, params = _build_query_parts(start_date, end_date, sources, domain=domain, domains=domains, cache_filter=cache_filter)
+    order = "DESC" if sort_newest else "ASC"
+    
+    if limit:
+        query = f"SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY domain ORDER BY date_published {order}) as rn FROM articles {where_sql}) WHERE rn <= ?"
+        params.append(limit)
+    else:
+        query = f"SELECT * FROM articles {where_sql} ORDER BY date_published {order}"
+    try:
+        c.execute(query, params)
+        return [dict(row) for row in c.fetchall()]
+    except: return []
+    finally: conn.close()
+
+def delete_articles_by_domain(domains: List[str], start_date: datetime = None, end_date: datetime = None):
+    """Deletes articles belonging to the specified domains (optionally within a timeframe)."""
+    if not domains: return
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    where_sql, params = _build_query_parts(start_date, end_date, domains=domains)
+    try:
+        c.execute(f"DELETE FROM articles {where_sql}", params)
+        conn.commit()
+    except Exception as e:
+        print(f"Delete error: {e}")
+    finally:
+        conn.close()
+
+def get_database_stats() -> Dict[str, Any]:
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    stats = {
+        "total_articles": 0,
+        "cached_articles": 0,
+        "cached_words": 0,
+        "model_cache_entries": 0,
+        "domain_breakdown": []
+    }
+    try:
+        c.execute("SELECT COUNT(*) FROM articles")
+        stats["total_articles"] = c.fetchone()[0] or 0
+
+        c.execute("SELECT COUNT(*) FROM stanza_cache")
+        stats["cached_words"] = c.fetchone()[0] or 0
+
+        c.execute("SELECT COUNT(*) FROM model_cache")
+        stats["model_cache_entries"] = c.fetchone()[0] or 0
+
+        c.execute("""
+            SELECT domain,
+                   COUNT(*) as total_count,
+                   SUM(CASE WHEN tagged_content IS NOT NULL AND LENGTH(tagged_content) > 10 THEN 1 ELSE 0 END) as cached_count
+            FROM articles
+            WHERE domain IS NOT NULL
+            GROUP BY domain
+            ORDER BY total_count DESC
+        """)
+        total_cached = 0
+        for row in c.fetchall():
+            cached_count = row["cached_count"] or 0
+            total_cached += cached_count
+            stats["domain_breakdown"].append({
+                "domain": row["domain"],
+                "total": row["total_count"],
+                "cached": cached_count
+            })
+        stats["cached_articles"] = total_cached
+    except Exception as e:
+        print(f"Stats query error: {e}")
+    finally:
+        conn.close()
+    return stats
+

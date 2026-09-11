@@ -1,0 +1,118 @@
+import os
+import sys
+
+CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.abspath(os.path.join(CURRENT_DIR, "..", "..", ".."))
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
+
+from Addons.Czech_journals.utils.models import get_sentiment_model_path, is_sentiment_model_available
+
+HF_OFFICIAL_REPO = "Memokre/spravodajske_weby"
+
+MODEL_SPECS = {
+    "robeczech": {
+        "hf_repo": HF_OFFICIAL_REPO,
+        "subfolder": "SENTIMENT/polarity_robeczech_int8",
+        "fallback_repo": "cardiffnlp/twitter-xlm-roberta-base-sentiment-multilingual"
+    },
+    "czert": {
+        "hf_repo": "UWB-AIR/Czert-B-base-cased",
+        "subfolder": None,
+        "fallback_repo": "UWB-AIR/Czert-B-base-cased"
+    },
+    "emotion_roberta": {
+        "hf_repo": HF_OFFICIAL_REPO,
+        "subfolder": "SENTIMENT/emotion_roberta_czech_int8",
+        "fallback_repo": "visegradmedia-emotion/Emotion_RoBERTa_czech6"
+    }
+}
+
+def check_model(model_key):
+    try:
+        import torch
+        import transformers
+    except ImportError as e:
+        print(f"ERROR_IMPORT:Missing dependencies: {e}. Please install torch and transformers")
+        return False
+    if is_sentiment_model_available(model_key):
+        print("EXISTS")
+        return True
+    print("NOT_FOUND")
+    return False
+
+def download_model(model_key):
+    try:
+        import torch
+        import transformers
+        from huggingface_hub import snapshot_download
+    except ImportError as e:
+        print(f"ERROR_IMPORT:{e}")
+        return False
+
+    spec = MODEL_SPECS.get(model_key)
+    if not spec:
+        print(f"ERROR_UNKNOWN_MODEL:{model_key}")
+        return False
+
+    target_dir = get_sentiment_model_path(model_key)
+    try:
+        os.makedirs(target_dir, exist_ok=True)
+        print("DOWNLOADING")
+        print("PROGRESS:15", flush=True)
+
+        download_success = False
+        if spec.get("subfolder"):
+            try:
+                sub = spec["subfolder"]
+                snapshot_download(
+                    repo_id=spec["hf_repo"],
+                    allow_patterns=f"{sub}/*",
+                    local_dir=os.path.dirname(target_dir)
+                )
+                source_sub = os.path.join(os.path.dirname(target_dir), sub)
+                if os.path.isdir(source_sub):
+                    for item_name in os.listdir(source_sub):
+                        src_item = os.path.join(source_sub, item_name)
+                        dst_item = os.path.join(target_dir, item_name)
+                        if not os.path.exists(dst_item):
+                            if os.path.isdir(src_item):
+                                import shutil
+                                shutil.copytree(src_item, dst_item)
+                            else:
+                                import shutil
+                                shutil.copy2(src_item, dst_item)
+                download_success = is_sentiment_model_available(model_key)
+            except Exception:
+                download_success = False
+
+        if not download_success and spec.get("fallback_repo"):
+            snapshot_download(
+                repo_id=spec["fallback_repo"],
+                local_dir=target_dir
+            )
+
+        print("PROGRESS:100", flush=True)
+        print("SUCCESS")
+        return True
+    except Exception as e:
+        print(f"ERROR_DOWNLOAD:{e}")
+        return False
+
+def main():
+    if len(sys.argv) < 3:
+        print("Usage: python sentiment_model_checker.py [check|download] [model_key]")
+        sys.exit(1)
+
+    action = sys.argv[1].lower()
+    model_key = sys.argv[2].lower()
+
+    if action == "check":
+        check_model(model_key)
+    elif action == "download":
+        download_model(model_key)
+    else:
+        print("UNKNOWN_ACTION")
+
+if __name__ == "__main__":
+    main()

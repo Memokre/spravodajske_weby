@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Czech Corpus Cleaner &#8212; Orange3 Example Add-on 0.1 documentation</title>
+    <title>Corpus Cleaner &#8212; Orange3 Czech Journals Add-on 0.1 documentation</title>
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../_static/nature.css?v=279e0f84" />
     <script src="../_static/documentation_options.js?v=2709fde1"></script>
@@ -13,8 +13,8 @@
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Czech News Scraper" href="news_scraper.html" />
-    <link rel="prev" title="Developing Orange3 Add-ons" href="../index.html" /> 
+    <link rel="next" title="Lemmatizer" href="lemmatizer.html" />
+    <link rel="prev" title="News Scraper" href="news_scraper.html" /> 
   </head><body>
     <div class="related" role="navigation" aria-label="Related">
       <h3>Navigation</h3>
@@ -23,13 +23,13 @@
           <a href="../genindex.html" title="General Index"
              accesskey="I">index</a></li>
         <li class="right" >
-          <a href="news_scraper.html" title="Czech News Scraper"
+          <a href="lemmatizer.html" title="Lemmatizer"
              accesskey="N">next</a> |</li>
         <li class="right" >
-          <a href="../index.html" title="Developing Orange3 Add-ons"
+          <a href="news_scraper.html" title="News Scraper"
              accesskey="P">previous</a> |</li>
-        <li class="nav-item nav-item-0"><a href="../index.html">Orange3 Example Add-on 0.1 documentation</a> &#187;</li>
-        <li class="nav-item nav-item-this"><a href="">Czech Corpus Cleaner</a></li> 
+        <li class="nav-item nav-item-0"><a href="../index.html">Orange3 Czech Journals Add-on 0.1 documentation</a> &#187;</li>
+        <li class="nav-item nav-item-this"><a href="">Corpus Cleaner</a></li> 
       </ul>
     </div>  
 
@@ -38,48 +38,44 @@
         <div class="bodywrapper">
           <div class="body" role="main">
             
-  <section id="czech-corpus-cleaner">
-<h1>Czech Corpus Cleaner<a class="headerlink" href="#czech-corpus-cleaner" title="Link to this heading">¶</a></h1>
-<p>A widget that cleans Czech text using Stanza lemmatization and POS filtering.</p>
+  <section id="corpus-cleaner">
+<h1>Corpus Cleaner<a class="headerlink" href="#corpus-cleaner" title="Link to this heading">¶</a></h1>
+<p>A visual interface for cleaning text, applying POS filters, and lemmatization.</p>
 <section id="signals">
 <h2>Signals<a class="headerlink" href="#signals" title="Link to this heading">¶</a></h2>
-<p><strong>Inputs</strong>:
-- <strong>Corpus</strong></p>
-<blockquote>
-<div><p>An Orange Corpus object containing the text data to be processed.</p>
-</div></blockquote>
-<p><strong>Outputs</strong>:
-- <strong>Corpus</strong></p>
-<blockquote>
-<div><p>The processed Corpus with lemmatized and filtered text.</p>
-</div></blockquote>
+<p><strong>Inputs</strong>:</p>
+<ul class="simple">
+<li><p><strong>Corpus</strong>: An Orange Corpus object containing the text data to be processed.</p></li>
+</ul>
+<p><strong>Outputs</strong>:</p>
+<ul class="simple">
+<li><p><strong>Corpus</strong>: The processed Corpus with lemmatized and filtered text.</p></li>
+</ul>
 </section>
 <section id="description">
 <h2>Description<a class="headerlink" href="#description" title="Link to this heading">¶</a></h2>
-<p>The <strong>Czech Corpus Cleaner</strong> utilizes the [Stanza](<a class="reference external" href="https://stanfordnlp.github.io/stanza/">https://stanfordnlp.github.io/stanza/</a>) NLP library to process Czech text. It performs tokenization, lemmatization, and Part-of-Speech (POS) filtering.</p>
-<p><strong>Text Processing</strong>
-- <strong>Enable Lemmatization</strong>: If checked, words are converted to their dictionary base form (e.g., “psali” -&gt; “psát”).
-- <strong>Case Transformation</strong>:</p>
-<blockquote>
-<div><ul class="simple">
-<li><p><em>lowercase</em>: Converts all text to lowercase.</p></li>
-<li><p><em>UPPERCASE</em>: Converts all text to uppercase.</p></li>
-</ul>
-</div></blockquote>
+<p>The <strong>Corpus Cleaner</strong> utilizes the Stanza NLP library to process Czech text. It performs tokenization, lemmatization, and Part-of-Speech (POS) filtering.</p>
+<p>### Text Processing</p>
 <ul class="simple">
-<li><p><strong>Redownload Models</strong>: If you encounter missing models or permission errors, you can redownload the Stanza models using this button.</p></li>
+<li><p><strong>Enable Lemmatization</strong>: If checked, words are converted to their dictionary base form (e.g., “psali” -&gt; “psát”).</p></li>
+<li><p><strong>Case Transformation</strong>:
+- <em>lowercase</em>: Converts all text to lowercase.
+- <em>UPPERCASE</em>: Converts all text to uppercase.</p></li>
+<li><p><strong>Redownload Models</strong>: Redownloads the Stanza models if models are missing or corrupted.</p></li>
 </ul>
-<p><strong>Filter Words (POS)</strong>
-Select which parts of speech to keep. Unchecked categories will be removed from the text.
+<p>### Filter Words (POS)</p>
+<p>Select which parts of speech to keep. Unchecked categories will be removed from the text:
 - <strong>Nouns (NOUN)</strong>: Keep nouns.
 - <strong>Verbs (VERB)</strong>: Keep verbs.
 - <strong>Adjectives (ADJ)</strong>: Keep adjectives.
 - <strong>Adverbs (ADV)</strong>: Keep adverbs.
 - <strong>Proper Nouns (PROPN)</strong>: Keep proper nouns.</p>
-<p><strong>Constraints &amp; Control</strong>
-- <strong>Min Word Length</strong>: If enabled, removes words shorter than the specified character count.
-- <strong>Max Word Length</strong>: If enabled, removes words longer than the specified character count.
-- <strong>Apply Changes</strong>: After making any configuration adjustments, click the <strong>Apply Changes</strong> button to run the cleaner and output the new corpus. When no new changes are pending, the button reads <strong>Applied</strong>.</p>
+<p>### Constraints &amp; Control</p>
+<ul class="simple">
+<li><p><strong>Min Word Length</strong>: If enabled, removes words shorter than the specified character count.</p></li>
+<li><p><strong>Max Word Length</strong>: If enabled, removes words longer than the specified character count.</p></li>
+<li><p><strong>Apply Changes</strong>: Runs the cleaner worker on background threads and outputs the filtered corpus. When no changes are pending, the button indicates Applied.</p></li>
+</ul>
 </section>
 </section>
 
@@ -93,7 +89,7 @@ Select which parts of speech to keep. Unchecked categories will be removed from 
   <div>
     <h3><a href="../index.html">Table of Contents</a></h3>
     <ul>
-<li><a class="reference internal" href="#">Czech Corpus Cleaner</a><ul>
+<li><a class="reference internal" href="#">Corpus Cleaner</a><ul>
 <li><a class="reference internal" href="#signals">Signals</a></li>
 <li><a class="reference internal" href="#description">Description</a></li>
 </ul>
@@ -103,13 +99,13 @@ Select which parts of speech to keep. Unchecked categories will be removed from 
   </div>
   <div>
     <h4>Previous topic</h4>
-    <p class="topless"><a href="../index.html"
-                          title="previous chapter">Developing Orange3 Add-ons</a></p>
+    <p class="topless"><a href="news_scraper.html"
+                          title="previous chapter">News Scraper</a></p>
   </div>
   <div>
     <h4>Next topic</h4>
-    <p class="topless"><a href="news_scraper.html"
-                          title="next chapter">Czech News Scraper</a></p>
+    <p class="topless"><a href="lemmatizer.html"
+                          title="next chapter">Lemmatizer</a></p>
   </div>
   <div role="note" aria-label="source link">
     <h3>This Page</h3>
@@ -139,13 +135,13 @@ Select which parts of speech to keep. Unchecked categories will be removed from 
           <a href="../genindex.html" title="General Index"
              >index</a></li>
         <li class="right" >
-          <a href="news_scraper.html" title="Czech News Scraper"
+          <a href="lemmatizer.html" title="Lemmatizer"
              >next</a> |</li>
         <li class="right" >
-          <a href="../index.html" title="Developing Orange3 Add-ons"
+          <a href="news_scraper.html" title="News Scraper"
              >previous</a> |</li>
-        <li class="nav-item nav-item-0"><a href="../index.html">Orange3 Example Add-on 0.1 documentation</a> &#187;</li>
-        <li class="nav-item nav-item-this"><a href="">Czech Corpus Cleaner</a></li> 
+        <li class="nav-item nav-item-0"><a href="../index.html">Orange3 Czech Journals Add-on 0.1 documentation</a> &#187;</li>
+        <li class="nav-item nav-item-this"><a href="">Corpus Cleaner</a></li> 
       </ul>
     </div>
     <div class="footer" role="contentinfo">

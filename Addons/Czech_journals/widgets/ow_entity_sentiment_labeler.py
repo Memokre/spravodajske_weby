@@ -1,0 +1,283 @@
+import os
+import sys
+
+from AnyQt.QtWidgets import QMessageBox
+from Orange.widgets.widget import Input, Output
+from Orange.widgets.settings import Setting
+from Orange.data import Table
+
+try:
+    from orangecontrib.text.corpus import Corpus
+except ImportError:
+    Corpus = None
+
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
+from Addons.Czech_journals.widgets.entity_sentiment.main_panel import setup_entity_sentiment_ui
+from Addons.Czech_journals.widgets.entity_sentiment.workers import EntitySentimentWorker
+from Addons.Czech_journals.widgets.entity_sentiment.data_processor import extract_entity_list
+from Addons.Czech_journals.widgets.sentiment.workers import SentimentDownloadWorker
+from Addons.Czech_journals.utils.models import is_sentiment_model_available
+
+class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
+    name = "Entity Sentiment Labeler"
+    help = "widgets/entity_sentiment_labeler"
+    description = "Extracts target-dependent sentiment polarity for named entities using syntax-guided clausal ABSA or local context windows."
+    icon = "icons/entity_sentiment_labeler.svg"
+    priority = 36
+    category = "Czech Journals"
+
+    want_main_area = False
+    resizing_enabled = False
+    width = 820
+    height = 620
+
+    min_freq = Setting(1)
+    analysis_mode_idx = Setting(0)
+    mentions_format_idx = Setting(0)
+    window_radius = Setting(0)
+    auto_apply = Setting(True)
+    is_multi = Setting(True)
+    num_threads = Setting(4)
+    target_col_name = Setting("Auto-detect")
+    selected_entity_names = Setting([], schema_only=True)
+
+    class Inputs:
+        corpus = Input("Corpus", Corpus) if Corpus else None
+        entities_table = Input("Entities Table", Table)
+
+    class Outputs:
+        entity_sentiment_data = Output("Entity Sentiment Data", Table)
+        mentions_data = Output("Mentions Data", Table)
+        corpus = Output("Corpus", Corpus) if Corpus else None
+
+    def __init__(self):
+        super().__init__()
+        self.corpus = None
+        self.entities_table = None
+        self.worker = None
+        self.downloader = None
+
+        setup_entity_sentiment_ui(self)
+        self.check_models_status()
+        self.toggle_multithread()
+
+    @Inputs.corpus
+    def set_corpus(self, corpus):
+        self.corpus = corpus
+        self.update_entity_source_ui()
+        self.check_models_status()
+        if self.corpus is not None and len(self.corpus) > 0:
+            if self.entities_table is not None and len(self.entities_table) > 0 and self.check_models_status():
+                self.commit()
+        else:
+            self.Outputs.entity_sentiment_data.send(None)
+            self.Outputs.mentions_data.send(None)
+            self.Outputs.corpus.send(None)
+            if hasattr(self, "apply_btn"):
+                self.apply_btn.setEnabled(False)
+
+    @Inputs.entities_table
+    def set_entities_table(self, table):
+        self.entities_table = table
+        self.update_entity_source_ui()
+        self.check_models_status()
+        if self.corpus is not None and len(self.corpus) > 0 and self.entities_table is not None and len(self.entities_table) > 0 and self.check_models_status():
+            self.commit()
+
+    def toggle_multithread(self):
+        if hasattr(self, "spin_threads"):
+            self.spin_threads.setEnabled(self.is_multi)
+        self.on_settings_changed()
+
+    def on_target_col_changed(self):
+        self.update_entity_source_ui()
+        self.on_settings_changed()
+
+    def get_current_settings(self):
+        return {
+            "target_col": self.target_col_name,
+            "mentions_format_idx": self.mentions_format_idx,
+            "is_multi": self.is_multi,
+            "num_threads": self.num_threads
+        }
+
+    def on_settings_changed(self):
+        if not self.check_models_status():
+            return
+        if not (self.corpus and len(self.corpus) > 0):
+            return
+
+        current_settings = self.get_current_settings()
+        if not hasattr(self, "_last_applied_settings") or self._last_applied_settings != current_settings:
+            if hasattr(self, "apply_btn"):
+                self.apply_btn.setEnabled(True)
+                self.apply_btn.setText("ANALYZE ENTITY SENTIMENT")
+        else:
+            if hasattr(self, "apply_btn"):
+                self.apply_btn.setEnabled(False)
+
+    def update_entity_source_ui(self):
+        if not hasattr(self, "cb_target_col"):
+            return
+
+        self.cb_target_col.blockSignals(True)
+        self.cb_target_col.clear()
+
+        if self.entities_table is not None and len(self.entities_table) > 0:
+            dom = self.entities_table.domain
+            all_cols = [v.name for v in list(dom.metas) + list(dom.attributes)]
+            items = ["Auto-detect"] + all_cols
+            self.cb_target_col.addItems(items)
+            self.cb_target_col.setEnabled(True)
+
+            idx = self.cb_target_col.findText(self.target_col_name)
+            if idx >= 0:
+                self.cb_target_col.setCurrentIndex(idx)
+            else:
+                self.cb_target_col.setCurrentIndex(0)
+                self.target_col_name = "Auto-detect"
+
+            extracted = extract_entity_list(
+                self.corpus,
+                entities_table=self.entities_table,
+                target_col=self.target_col_name
+            )
+            count = len(extracted)
+            col_info = f"column: {self.target_col_name}" if self.target_col_name != "Auto-detect" else "auto-detected"
+            self.lbl_entity_stats.setText(f"Loaded {count} unique target entities ({col_info}).")
+            self.lbl_entity_stats.setStyleSheet("color: #166534; font-size: 10px; font-weight: 500; margin-top: 2px; margin-bottom: 4px;")
+        elif self.corpus is not None and len(self.corpus) > 0:
+            self.cb_target_col.addItem("(From Corpus NER)")
+            self.cb_target_col.setCurrentIndex(0)
+            self.cb_target_col.setEnabled(False)
+
+            extracted = extract_entity_list(self.corpus, min_freq=self.min_freq)
+            count = len(extracted)
+            self.lbl_entity_stats.setText(f"Found {count} entities in corpus NER (freq >= {self.min_freq}).")
+            self.lbl_entity_stats.setStyleSheet("color: #1e40af; font-size: 10px; font-weight: 500; margin-top: 2px; margin-bottom: 4px;")
+        else:
+            self.cb_target_col.addItem("(No Data Connected)")
+            self.cb_target_col.setCurrentIndex(0)
+            self.cb_target_col.setEnabled(False)
+            self.lbl_entity_stats.setText("Connect a Corpus and/or Entities Table.")
+            self.lbl_entity_stats.setStyleSheet("color: #64748b; font-size: 10px; margin-top: 2px; margin-bottom: 4px;")
+
+        self.cb_target_col.blockSignals(False)
+
+    def on_settings_changed(self):
+        self.check_models_status()
+
+    def check_models_status(self):
+        is_ready = is_sentiment_model_available("robeczech")
+        if not is_ready:
+            if hasattr(self, "status_lbl"):
+                self.status_lbl.setText("Missing model: RobeCzech Sentiment")
+                self.status_lbl.setStyleSheet("color: #d9534f; font-weight: bold;")
+            if hasattr(self, "download_btn"):
+                self.download_btn.setVisible(True)
+                self.download_btn.setEnabled(True)
+            if hasattr(self, "apply_btn"):
+                self.apply_btn.setEnabled(False)
+            return False
+
+        if hasattr(self, "status_lbl"):
+            self.status_lbl.setText("RobeCzech model ready for inference.")
+            self.status_lbl.setStyleSheet("color: #3c763d; font-weight: bold;")
+        if hasattr(self, "download_btn"):
+            self.download_btn.setVisible(False)
+
+        can_run = (self.corpus is not None and len(self.corpus) > 0)
+        if hasattr(self, "apply_btn"):
+            self.apply_btn.setEnabled(can_run)
+        return True
+
+    def start_manual_download(self):
+        self.download_btn.setEnabled(False)
+        self.download_progress.setVisible(True)
+        self.download_progress.setValue(0)
+        self.log_activity("Downloading RobeCzech model...")
+
+        self.downloader = SentimentDownloadWorker("robeczech")
+        self.downloader.progress.connect(self.download_progress.setValue)
+        self.downloader.log_msg.connect(self.log_activity)
+        self.downloader.finished.connect(self.on_download_finished)
+        self.downloader.start()
+
+    def on_download_finished(self, model_key, success):
+        self.download_progress.setVisible(False)
+        if success:
+            self.log_activity("RobeCzech model downloaded successfully!")
+            self.check_models_status()
+        else:
+            self.log_activity(f"Failed to download {model_key} model.")
+            self.download_btn.setEnabled(True)
+            QMessageBox.critical(self, "Download Error", f"Could not download model {model_key}.")
+
+    def commit(self):
+        if self.corpus is None or len(self.corpus) == 0:
+            QMessageBox.warning(self, "No Corpus", "Please connect a valid Corpus with article text.")
+            return
+
+        if self.worker is not None and self.worker.isRunning():
+            return
+
+        self._last_applied_settings = self.get_current_settings()
+        self.apply_btn.setEnabled(False)
+        self.apply_btn.setText("ANALYZING...")
+        self.progressBarInit()
+        self.log_activity("Starting Entity Sentiment Analysis...")
+
+        threads_count = self.num_threads if self.is_multi else 1
+        mentions_fmt = "per_article" if self.mentions_format_idx == 1 else "per_sentence"
+
+        self.worker = EntitySentimentWorker(
+            corpus=self.corpus,
+            entities_table=self.entities_table,
+            selected_entity_names=self.selected_entity_names,
+            min_freq=self.min_freq,
+            use_syntax=True,
+            window_size=0,
+            macro_average=True,
+            num_threads=threads_count,
+            target_col=self.target_col_name,
+            mentions_format=mentions_fmt
+        )
+        self.worker.progress.connect(self.set_inference_progress)
+        self.worker.log_msg.connect(self.log_activity)
+        self.worker.finished.connect(self.on_worker_finished)
+        self.worker.error.connect(self.on_worker_error)
+        self.worker.start()
+
+    def set_inference_progress(self, val):
+        self.progressBarSet(val)
+
+    def on_worker_finished(self, ent_table, ment_table, enriched_corpus):
+        self.progressBarFinished()
+        self.apply_btn.setEnabled(True)
+        self.apply_btn.setText("ANALYZE ENTITY SENTIMENT")
+
+        if ent_table is not None:
+            self.log_activity(f"Analysis complete: {len(ent_table)} entities, {len(ment_table)} mentions.")
+            self.Outputs.entity_sentiment_data.send(ent_table)
+            self.Outputs.mentions_data.send(ment_table)
+            self.Outputs.corpus.send(enriched_corpus)
+        else:
+            self.log_activity("Analysis produced no output.")
+            self.Outputs.entity_sentiment_data.send(None)
+            self.Outputs.mentions_data.send(None)
+            self.Outputs.corpus.send(self.corpus)
+
+    def on_worker_error(self, message):
+        self.progressBarFinished()
+        self.apply_btn.setEnabled(True)
+        self.apply_btn.setText("ANALYZE ENTITY SENTIMENT")
+        self.log_activity(f"ERROR: {message}")
+        QMessageBox.critical(self, "Entity Sentiment Error", f"An error occurred during analysis:\n\n{message}")
+
+    def onDeleteWidget(self):
+        if self.worker is not None and self.worker.isRunning():
+            self.worker.stop()
+            self.worker.wait(2000)
+        if self.downloader is not None and self.downloader.isRunning():
+            self.downloader.wait(2000)
+        super().onDeleteWidget()
