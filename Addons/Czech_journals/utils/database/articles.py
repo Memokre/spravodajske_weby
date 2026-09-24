@@ -181,6 +181,33 @@ def get_domain_counts_filtered(start_date: datetime = None, end_date: datetime =
     except: return {}
     finally: conn.close()
 
+def get_domain_breakdown_filtered(start_date: datetime = None, end_date: datetime = None) -> List[Dict[str, Any]]:
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    where_sql, params = _build_query_parts(start_date, end_date)
+    try:
+        c.execute(f"""
+            SELECT domain,
+                   COUNT(*) as total_count,
+                   SUM(CASE WHEN tagged_content IS NOT NULL AND LENGTH(tagged_content) > 10 THEN 1 ELSE 0 END) as cached_count
+            FROM articles
+            {where_sql}
+            GROUP BY domain
+            ORDER BY domain ASC
+        """, params)
+        result = []
+        for row in c.fetchall():
+            if row["domain"]:
+                result.append({
+                    "domain": row["domain"],
+                    "count": row["total_count"],
+                    "cached_count": row["cached_count"] or 0
+                })
+        return result
+    except: return []
+    finally: conn.close()
+
 def get_source_counts_filtered(start_date: datetime = None, end_date: datetime = None) -> Dict[str, int]:
     """Compatibility function for news_scraper. Returns counts by source (now domain)."""
     return get_domain_counts_filtered(start_date, end_date)
@@ -213,7 +240,7 @@ def _build_query_parts(start_date=None, end_date=None, sources=None, domain=None
     where_sql = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
     return where_sql, params
 
-def fetch_articles_filtered(start_date=None, end_date=None, sources=None, limit=None, sort_newest=True, domain=None, domains=None, cache_filter=2):
+def fetch_articles_filtered(start_date=None, end_date=None, sources=None, limit=None, sort_newest=True, domain=None, domains=None, cache_filter=2, limit_mode=0):
     init_db()
     conn = get_connection()
     c = conn.cursor()
@@ -221,15 +248,26 @@ def fetch_articles_filtered(start_date=None, end_date=None, sources=None, limit=
     order = "DESC" if sort_newest else "ASC"
     
     if limit:
-        query = f"SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY domain ORDER BY date_published {order}) as rn FROM articles {where_sql}) WHERE rn <= ?"
-        params.append(limit)
+        if limit_mode == 1:
+            query = f"SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY domain ORDER BY date_published {order}) as rn FROM articles {where_sql}) WHERE rn <= ? ORDER BY date_published {order}"
+            params.append(limit)
+        else:
+            query = f"SELECT * FROM articles {where_sql} ORDER BY date_published {order} LIMIT ?"
+            params.append(limit)
     else:
         query = f"SELECT * FROM articles {where_sql} ORDER BY date_published {order}"
     try:
         c.execute(query, params)
-        return [dict(row) for row in c.fetchall()]
-    except: return []
-    finally: conn.close()
+        rows = []
+        for row in c.fetchall():
+            d = dict(row)
+            d.pop("rn", None)
+            rows.append(d)
+        return rows
+    except Exception:
+        return []
+    finally:
+        conn.close()
 
 def delete_articles_by_domain(domains: List[str], start_date: datetime = None, end_date: datetime = None):
     """Deletes articles belonging to the specified domains (optionally within a timeframe)."""

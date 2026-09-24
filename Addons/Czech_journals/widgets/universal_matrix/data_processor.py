@@ -125,24 +125,14 @@ def extract_axis_items_from_row(row, axis_id, v_info):
         if not d_ref:
             return {}
         raw = row[d_ref]
-        if raw is None:
-            return {}
-        s = str(raw).strip()
-        if not s or s == "nan":
-            return {}
-        try:
-            import pandas as pd
-            if s.replace('.', '', 1).isdigit() and float(s) > 100000000:
-                ts = pd.to_datetime(float(s), unit='s')
-            else:
-                ts = pd.to_datetime(s)
-            return {ts.strftime("%Y-%m"): 1.0}
-        except Exception:
-            return {}
+        dt = parse_date_value(raw)
+        if dt is not None:
+            return {dt.strftime("%Y-%m"): 1.0}
+        return {}
 
     return {}
 
-def compute_matrix_crosstab(corpus, v_info, row_axis, col_axis, metric_mode="COUNT", top_n_row=15, top_n_col=15, min_cell_count=1, filter_empty=True):
+def compute_matrix_crosstab(corpus, v_info, row_axis, col_axis, metric_mode="COUNT", top_n_row=15, top_n_col=15, min_cell_count=1, filter_empty=True, is_stopped_cb=None):
     if not corpus or len(corpus) == 0:
         return [], [], [], []
 
@@ -154,6 +144,8 @@ def compute_matrix_crosstab(corpus, v_info, row_axis, col_axis, metric_mode="COU
     col_totals = Counter()
 
     for inst in corpus:
+        if is_stopped_cb and is_stopped_cb():
+            return None, None, None, None
         r_items = extract_axis_items_from_row(inst, row_axis, v_info)
         c_items = extract_axis_items_from_row(inst, col_axis, v_info)
 

@@ -2,6 +2,7 @@ import math
 import html
 import re
 import networkx as nx
+from .layout import compute_positions
 
 NODE_COLORS = {
     "Topic": "#3b82f6",
@@ -221,93 +222,6 @@ PATH_COLORS = [
     "#ec4899",
     "#f97316"
 ]
-
-def compute_positions(graph, width=1200, height=800):
-    n_nodes = graph.number_of_nodes()
-    if n_nodes == 0:
-        return {}
-
-    padding = 100
-    usable_w = width - 2 * padding
-    usable_h = height - 2 * padding
-
-    is_path = graph.graph.get("is_shortest_path", False)
-    if is_path:
-        root = graph.graph.get("start_node")
-        if not root or root not in graph:
-            in_degrees = dict(graph.in_degree())
-            sources = [n for n, deg in in_degrees.items() if deg == 0]
-            root = sources[0] if sources else list(graph.nodes())[0]
-
-        target_node = graph.graph.get("finish_node")
-        if not target_node or target_node not in graph:
-            out_degrees = dict(graph.out_degree())
-            sinks = [n for n, deg in out_degrees.items() if deg == 0 and n != root]
-            target_node = sinks[0] if sinks else None
-
-        distances = {}
-        for n in graph.nodes():
-            if n == root:
-                distances[n] = 0
-            else:
-                try:
-                    distances[n] = nx.shortest_path_length(graph, source=root, target=n)
-                except Exception:
-                    try:
-                        distances[n] = nx.shortest_path_length(graph.to_undirected(), source=root, target=n)
-                    except Exception:
-                        distances[n] = 1
-
-        max_dist = max(distances.values()) if distances and max(distances.values()) > 0 else 1
-        if target_node and target_node in distances:
-            distances[target_node] = max_dist
-
-        layer_nodes = {}
-        for n, d in distances.items():
-            layer_nodes.setdefault(d, []).append(n)
-
-        positions = {}
-        sorted_layers = sorted(layer_nodes.keys())
-        total_layers = len(sorted_layers)
-
-        for l_idx, layer_k in enumerate(sorted_layers):
-            nodes = layer_nodes[layer_k]
-            if total_layers > 1:
-                frac_x = l_idx / (total_layers - 1)
-            else:
-                frac_x = 0.5
-            x = padding + frac_x * usable_w
-            num_in_layer = len(nodes)
-            if num_in_layer == 1:
-                positions[nodes[0]] = (round(x, 1), round(height / 2.0, 1))
-            else:
-                step_y = usable_h / (num_in_layer + 1)
-                for i, n in enumerate(nodes):
-                    y = padding + (i + 1) * step_y
-                    positions[n] = (round(x, 1), round(y, 1))
-
-        return positions
-
-    k_val = max(0.2, min(2.5, 2.0 / math.sqrt(max(1, n_nodes))))
-    raw_pos = nx.spring_layout(graph, seed=42, k=k_val, iterations=75)
-
-    xs = [p[0] for p in raw_pos.values()]
-    ys = [p[1] for p in raw_pos.values()]
-    min_x, max_x = min(xs), max(xs)
-    min_y, max_y = min(ys), max(ys)
-
-    span_x = max_x - min_x if max_x > min_x else 1.0
-    span_y = max_y - min_y if max_y > min_y else 1.0
-
-    final_positions = {}
-    for node, (x, y) in raw_pos.items():
-        norm_x = (x - min_x) / span_x
-        norm_y = (y - min_y) / span_y
-        px = padding + norm_x * usable_w
-        py = padding + norm_y * usable_h
-        final_positions[node] = (round(px, 1), round(py, 1))
-
-    return final_positions
 
 def generate_svg_graph(graph, positions, width=1200, height=800,
                        show_labels=True, show_arrows=True, dark_mode=False):

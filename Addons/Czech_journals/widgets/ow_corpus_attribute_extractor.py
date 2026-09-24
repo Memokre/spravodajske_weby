@@ -25,6 +25,14 @@ from Addons.Czech_journals.widgets.corpus_attribute_extractor.extractor import (
     build_catalog_table,
     build_wide_table
 )
+from Addons.Czech_journals.widgets.corpus_attribute_extractor.schema_helper import (
+    get_available_targets,
+    get_all_available_columns
+)
+from Addons.Czech_journals.widgets.corpus_attribute_extractor.workers import (
+    AttributeParseWorker,
+    AttributeTableWorker
+)
 
 class OWCorpusAttributeExtractor(OWWidget):
     name = "Corpus Attribute Extractor"
@@ -32,6 +40,7 @@ class OWCorpusAttributeExtractor(OWWidget):
     description = "Universal attribute extractor, unroller, and grouper for corpus metadata, NER, and Topics."
     icon = "icons/corpus_attribute_extractor.svg"
     priority = 42
+    category = "Czech Journals"
 
     want_main_area = False
 
@@ -42,20 +51,21 @@ class OWCorpusAttributeExtractor(OWWidget):
         table = Output("Data", Table)
 
     class Warning(OWWidget.Warning):
-        no_ner = Msg("Corpus lacks NER annotations.")
-        no_topics = Msg("Corpus lacks TOPICS annotations.")
+        no_ner = Msg("Corpus lacks NER annotations. Run NER Labeler first.")
+        no_topics = Msg("Corpus lacks TOPICS annotations. Run Topic Map Labeler first.")
 
     granularity_mode = Setting(0)
     selected_targets = Setting([])
     index_key = Setting("Auto / URL")
     selected_columns = Setting([])
     search_query = Setting("")
-    auto_apply = Setting(True)
 
     def __init__(self):
         super().__init__()
         self.corpus = None
         self._parsed_data = None
+        self._parse_worker = None
+        self._table_worker = None
         self._col_widgets = {}
         self._target_widgets = {}
         self._syncing_cols = False
@@ -135,7 +145,11 @@ class OWCorpusAttributeExtractor(OWWidget):
         self.sidebar_layout.setStretchFactor(box_target, 1)
         self.sidebar_layout.setStretchFactor(box_columns, 1)
 
-        gui.auto_commit(self.sidebar, self, "auto_apply", "Extract Attributes", box=False)
+        self.apply_btn = QPushButton("Extract Attributes")
+        self.apply_btn.clicked.connect(self.commit)
+        self.sidebar_layout.addWidget(self.apply_btn)
+
+        self._set_applied()
 
         self.main_h_layout.addWidget(self.sidebar, 0)
 
@@ -173,27 +187,7 @@ class OWCorpusAttributeExtractor(OWWidget):
         self.txt_col_search.clear()
 
     def _get_available_targets(self):
-        targets = []
-        if self._parsed_data:
-            detected = self._parsed_data.get("detected_entity_types", [])
-            for cat in detected:
-                targets.append((cat, f"{cat} (Entities)", "S"))
-            if self._parsed_data.get("has_topics"):
-                targets.append(("TOPICS", "TOPICS (Topic Probabilities)", "C"))
-            if self._parsed_data.get("has_sentiment"):
-                targets.append(("SENTIMENT", "SENTIMENT (Polarity & Emotion)", "C"))
-            targets.append(("ARTICLES", "ARTICLES (Document Rows)", "S"))
-        else:
-            targets = [
-                ("PER", "PER (Persons)", "S"),
-                ("ORG", "ORG (Organizations)", "S"),
-                ("LOC", "LOC (Locations)", "S"),
-                ("MISC", "MISC (Miscellaneous)", "S"),
-                ("TOPICS", "TOPICS (Topic Probabilities)", "C"),
-                ("SENTIMENT", "SENTIMENT (Polarity & Emotion)", "C"),
-                ("ARTICLES", "ARTICLES (Document Rows)", "S")
-            ]
-        return targets
+        return get_available_targets(self._parsed_data)
 
     def _render_target_list(self):
         self._syncing_targets = True
@@ -224,24 +218,40 @@ class OWCorpusAttributeExtractor(OWWidget):
             w.chk.setChecked(new_checked)
             self._on_target_checkbox_toggled(code, new_checked)
 
+    def _set_apply_pending(self):
+        self.apply_btn.setEnabled(True)
+        self.apply_btn.setText("Extract Attributes")
+        self.apply_btn.setStyleSheet(
+            "background-color: #FF9800; color: white; padding: 6px; "
+            "border-radius: 4px; font-weight: bold;"
+        )
+
+    def _set_applied(self):
+        self.apply_btn.setEnabled(False)
+        self.apply_btn.setText("Applied")
+        self.apply_btn.setStyleSheet(
+            "background-color: #e2e8f0; color: #94a3b8; padding: 6px; "
+            "border-radius: 4px; font-weight: bold; border: 1px solid #cbd5e1;"
+        )
+
     def _on_target_checkbox_toggled(self, category, is_checked):
         if is_checked and category not in self.selected_targets:
             self.selected_targets = self.selected_targets + [category]
         elif not is_checked and category in self.selected_targets:
             self.selected_targets = [x for x in self.selected_targets if x != category]
         self._update_column_list()
-        self.commit.deferred()
+        self._set_apply_pending()
 
     def _on_mode_changed(self):
         self._update_column_list()
-        self.commit.deferred()
+        self._set_apply_pending()
 
     def _on_index_key_changed(self, text):
         self.index_key = text
-        self.commit.deferred()
+        self._set_apply_pending()
 
     def _on_settings_changed(self):
-        self.commit.deferred()
+        self._set_apply_pending()
 
     def _on_col_search_changed(self, text):
         self.search_query = text
@@ -257,105 +267,16 @@ class OWCorpusAttributeExtractor(OWWidget):
                 self.selected_columns = self.selected_columns + [col_name]
             elif not new_checked and col_name in self.selected_columns:
                 self.selected_columns = [x for x in self.selected_columns if x != col_name]
-            self.commit.deferred()
+            self._set_apply_pending()
 
     def _get_all_available_columns(self):
-        mode = self.granularity_mode
-        cols = []
-
-        if not self.selected_targets:
-            return cols
-
-        entity_targets = [t for t in self.selected_targets if t not in ("TOPICS", "ARTICLES", "SENTIMENT")]
-        only_entities = bool(self.selected_targets) and all(t not in ("TOPICS", "ARTICLES", "SENTIMENT") for t in self.selected_targets)
-        item_col_name = "Entity" if only_entities else "Item_Name"
-
-        if mode == 0:
-            cols.append(("Record_Type", "S", "Core"))
-            cols.append((item_col_name, "S", "Target"))
-            cols.append(("Category", "S", "Target"))
-            cols.append(("Item_Type", "S", "Target"))
-            cols.append(("Score_Weight", "N", "Target"))
-            if "TOPICS" in self.selected_targets:
-                cols.append(("Raw_Topics_JSON", "S", "Topic Model"))
-            if entity_targets:
-                cols.append(("Raw_Entities_JSON", "S", "NER"))
-            if "SENTIMENT" in self.selected_targets:
-                cols.append(("Raw_Sentiment_JSON", "S", "Sentiment"))
-            if self.corpus is not None and self.corpus.domain is not None:
-                all_cv = list(self.corpus.domain.metas) + list(self.corpus.domain.attributes)
-                existing = set(c[0] for c in cols)
-                for v in all_cv:
-                    if v.name not in existing:
-                        type_c = "N" if isinstance(v, ContinuousVariable) else ("T" if isinstance(v, TimeVariable) else "S")
-                        cols.append((v.name, type_c, "Doc Meta"))
-        elif mode == 1:
-            cols.append(("Record_Type", "S", "Core"))
-            cols.append((item_col_name, "S", "Target"))
-            cols.append(("Category", "S", "Target"))
-            cols.append(("Item_Type", "S", "Target"))
-            cols.append(("Top_Associated", "S", "Target"))
-            cols.append(("Total_Mentions", "N", "Agg"))
-            cols.append(("Article_Count", "N", "Agg"))
-            if "TOPICS" in self.selected_targets or "SENTIMENT" in self.selected_targets:
-                cols.append(("Mean_Probability", "N", "Agg"))
-                cols.append(("Max_Probability", "N", "Agg"))
-        else:
-            all_source_names = [v.name for v in (list(self.corpus.domain.metas) + list(self.corpus.domain.attributes))] if self.corpus is not None and self.corpus.domain is not None else []
-            primary_index_col = None
-            if self.index_key and self.index_key != "Auto / URL" and self.index_key in all_source_names:
-                primary_index_col = self.index_key
-            else:
-                for cand in ("url", "URL", "link", "id", "title"):
-                    if cand in all_source_names:
-                        primary_index_col = cand
-                        break
-
-            if primary_index_col:
-                cols.append((primary_index_col, "S", "Index"))
-            else:
-                cols.append(("Article_Index", "N", "Core"))
-
-            if "title" in all_source_names and primary_index_col != "title":
-                cols.append(("title", "S", "Doc Meta"))
-
-            if "TOPICS" in self.selected_targets:
-                if self._parsed_data:
-                    for t_name in sorted(self._parsed_data["unique_topics"].keys()):
-                        cols.append((t_name, "N", "Topic Model"))
-                cols.append(("Primary_Topic_Score", "N", "Topic Model"))
-                cols.append(("Primary_Topic", "S", "Topic Model"))
-                cols.append(("Raw_Topics_JSON", "S", "Topic Model"))
-
-            if entity_targets:
-                for cat in entity_targets:
-                    cols.append((f"Entities_{cat}", "S", "NER"))
-                    cols.append((f"Count_{cat}", "N", "NER"))
-                    cols.append((f"Top_{cat}", "S", "NER"))
-                cols.append(("Total_Entities", "N", "NER"))
-                cols.append(("Raw_Entities_JSON", "S", "NER"))
-
-            if "SENTIMENT" in self.selected_targets:
-                cols.append(("Polarity", "S", "Sentiment"))
-                cols.append(("Polarity_Score", "N", "Sentiment"))
-                cols.append(("P_positive", "N", "Sentiment"))
-                cols.append(("P_neutral", "N", "Sentiment"))
-                cols.append(("P_negative", "N", "Sentiment"))
-                cols.append(("Emotion", "S", "Sentiment"))
-                cols.append(("Emotion_Score", "N", "Sentiment"))
-                for emo_name in ["joy", "sadness", "anger", "fear", "disgust", "neutral_emotion"]:
-                    cols.append((f"P_{emo_name}", "N", "Sentiment"))
-                cols.append(("Raw_Sentiment_JSON", "S", "Sentiment"))
-
-            if self.corpus is not None and self.corpus.domain is not None:
-                all_cv = list(self.corpus.domain.metas) + list(self.corpus.domain.attributes)
-                existing = set(c[0] for c in cols)
-                for v in all_cv:
-                    if v.name not in existing:
-                        type_c = "N" if isinstance(v, ContinuousVariable) else ("T" if isinstance(v, TimeVariable) else "S")
-                        cols.append((v.name, type_c, "Doc Meta"))
-
-        return cols
+        return get_all_available_columns(
+            self.granularity_mode,
+            self.selected_targets,
+            self._parsed_data,
+            self.corpus,
+            self.index_key
+        )
 
     def _update_column_list(self, reset_to_default=False):
         available_tuples = self._get_all_available_columns()
@@ -400,18 +321,18 @@ class OWCorpusAttributeExtractor(OWWidget):
             self.selected_columns = self.selected_columns + [col_name]
         elif not is_checked and col_name in self.selected_columns:
             self.selected_columns = [x for x in self.selected_columns if x != col_name]
-        self.commit.deferred()
+        self._set_apply_pending()
 
     def _select_all_columns(self):
         available_tuples = self._get_all_available_columns()
         self.selected_columns = [t[0] for t in available_tuples]
         self._render_column_list()
-        self.commit.deferred()
+        self._set_apply_pending()
 
     def _clear_all_columns(self):
         self.selected_columns = []
         self._render_column_list()
-        self.commit.deferred()
+        self._set_apply_pending()
 
     def _update_index_key_combo(self):
         self.cb_index_key.blockSignals(True)
@@ -431,8 +352,23 @@ class OWCorpusAttributeExtractor(OWWidget):
             self.index_key = "Auto / URL"
         self.cb_index_key.blockSignals(False)
 
+    def _stop_workers(self):
+        if self._parse_worker and self._parse_worker.isRunning():
+            self._parse_worker.stop()
+            if not self._parse_worker.wait(500):
+                self._parse_worker.terminate()
+                self._parse_worker.wait()
+            self._parse_worker = None
+        if self._table_worker and self._table_worker.isRunning():
+            self._table_worker.stop()
+            if not self._table_worker.wait(500):
+                self._table_worker.terminate()
+                self._table_worker.wait()
+            self._table_worker = None
+
     @Inputs.corpus
     def set_corpus(self, corpus):
+        self._stop_workers()
         self.corpus = corpus
         self.Warning.no_ner.clear()
         self.Warning.no_topics.clear()
@@ -446,7 +382,17 @@ class OWCorpusAttributeExtractor(OWWidget):
             self.Outputs.table.send(None)
             return
 
-        self._parse_corpus()
+        self._parse_worker = AttributeParseWorker(self.corpus)
+        self._parse_worker.finished.connect(self._on_parse_finished)
+        self._parse_worker.start()
+
+    def _on_parse_finished(self, parsed_data):
+        self._parsed_data = parsed_data
+        if not self._parsed_data["has_ner"]:
+            self.Warning.no_ner()
+        if not self._parsed_data["has_topics"]:
+            self.Warning.no_topics()
+
         avail = [t[0] for t in self._get_available_targets()]
         valid_selected = [t for t in self.selected_targets if t in avail]
         if not valid_selected:
@@ -456,39 +402,43 @@ class OWCorpusAttributeExtractor(OWWidget):
         self._render_target_list()
         self._update_index_key_combo()
         self._update_column_list(reset_to_default=False)
-        self.commit.now()
+        self.commit()
 
-    def _parse_corpus(self):
-        self._parsed_data = parse_corpus(self.corpus)
-        if not self._parsed_data["has_ner"]:
-            self.Warning.no_ner()
-        if not self._parsed_data["has_topics"]:
-            self.Warning.no_topics()
-
-    @gui.deferred
     def commit(self):
         if self.corpus is None or len(self.corpus) == 0 or not self._parsed_data:
             self.preview_model.set_table(None)
             self.Outputs.table.send(None)
+            self._set_applied()
             return
 
-        articles = self._parsed_data["articles"]
-        unique_entities = self._parsed_data["unique_entities"]
-        unique_topics = self._parsed_data["unique_topics"]
-        unique_sentiments = self._parsed_data.get("unique_sentiments", {})
+        self._set_applied()
 
-        mode = self.granularity_mode
+        if self._table_worker and self._table_worker.isRunning():
+            self._table_worker.stop()
+            if not self._table_worker.wait(300):
+                self._table_worker.terminate()
+                self._table_worker.wait()
+            self._table_worker = None
 
-        if mode == 0:
-            table = build_expanded_table(self.corpus, articles, self.selected_targets)
-        elif mode == 1:
-            table = build_catalog_table(unique_entities, unique_topics, unique_sentiments, self.selected_targets)
-        else:
-            table = build_wide_table(self.corpus, articles, unique_topics, unique_sentiments, self.selected_targets, self.index_key)
+        self._table_worker = AttributeTableWorker(
+            self.corpus,
+            self._parsed_data,
+            self.granularity_mode,
+            self.selected_targets,
+            self.index_key,
+            self.selected_columns
+        )
+        self._table_worker.finished.connect(self._on_table_finished)
+        self._table_worker.start()
 
-        filtered_table = filter_table_columns(table, self.selected_columns)
+    def _on_table_finished(self, filtered_table):
         self.Outputs.table.send(filtered_table)
         self.preview_model.set_table(filtered_table)
+        self._set_applied()
+
+    def onDeleteWidget(self):
+        self._stop_workers()
+        super().onDeleteWidget()
 
 if __name__ == "__main__":
     from AnyQt.QtWidgets import QApplication

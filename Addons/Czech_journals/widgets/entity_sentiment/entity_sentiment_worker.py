@@ -11,21 +11,20 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-SENTENCE_SPLIT_REGEX = re.compile(r'(?<=[.!?])\s+(?=[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ0-9])')
+SENTENCE_SPLIT_REGEX = re.compile(r'(?<=[.!?])\s+(?=[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ0-9"„])')
 LABEL_MAP = {0: "negative", 1: "neutral", 2: "positive"}
 
-def split_into_sentences(text):
+def split_into_paragraphs_and_sentences(text):
     if not text:
         return []
     cleaned = text.replace("\r\n", "\n").replace("\r", "\n")
     paragraphs = [p.strip() for p in cleaned.split("\n") if p.strip()]
-    sentences = []
+    structured = []
     for p in paragraphs:
-        for s in SENTENCE_SPLIT_REGEX.split(p):
-            sc = s.strip()
-            if sc:
-                sentences.append(sc)
-    return sentences
+        s_list = [s.strip() for s in SENTENCE_SPLIT_REGEX.split(p) if s.strip()]
+        if s_list:
+            structured.append(s_list)
+    return structured
 
 def main():
     if len(sys.argv) < 3:
@@ -55,10 +54,21 @@ def main():
     payload = json.loads(raw_input)
     entity_names = payload.get("entity_names", [])
     articles = payload.get("articles", [])
+    track_roles = bool(payload.get("track_roles", True))
+    track_anaphora = bool(payload.get("track_anaphora", True))
 
     if not entity_names or not articles:
         print(json.dumps({"type": "done", "mentions": []}), flush=True)
         return
+
+    nlp = None
+    analyze_sentence_discourse = None
+    if track_roles:
+        import stanza
+        from discourse_tracker import analyze_sentence_discourse as _asd
+        analyze_sentence_discourse = _asd
+        print(json.dumps({"type": "progress", "value": 5, "msg": "Initializing Stanza syntactic parser..."}), flush=True)
+        nlp = stanza.Pipeline(lang="cs", processors="tokenize,mwt,pos,lemma,depparse", download_method=None)
 
     entity_patterns = {}
     for ename in entity_names:
@@ -75,22 +85,74 @@ def main():
         if not text:
             continue
 
-        sentences = split_into_sentences(text)
-        for s_idx, s_text in enumerate(sentences):
-            for ename, pattern in entity_patterns.items():
-                if pattern.search(s_text):
-                    all_mentions.append({
-                        "doc_id": doc_id,
-                        "url": url,
-                        "title": title,
-                        "entity": ename,
-                        "clause": s_text,
-                        "sentence": s_text,
-                        "sentence_idx": s_idx
-                    })
+        paragraphs = split_into_paragraphs_and_sentences(text)
+        global_s_idx = 0
 
-        if doc_id % 15 == 0 or doc_id == total_articles - 1:
-            pct = 15 + int(45.0 * (doc_id + 1) / total_articles)
+        for p_sentences in paragraphs:
+            active_source = None
+            for s_text in p_sentences:
+                global_s_idx += 1
+
+                if track_roles and nlp is not None and analyze_sentence_discourse is not None:
+                    has_explicit_entity = any(p.search(s_text) for p in entity_patterns.values())
+                    is_candidate = has_explicit_entity or (track_anaphora and active_source is not None)
+
+                    if is_candidate:
+                        try:
+                            doc = nlp(s_text)
+                            if doc and doc.sentences:
+                                sent_obj = doc.sentences[0]
+                                resolved, active_source = analyze_sentence_discourse(
+                                    sent_obj, entity_names, active_source, track_anaphora=track_anaphora
+                                )
+                                for r in resolved:
+                                    all_mentions.append({
+                                        "doc_id": doc_id,
+                                        "url": url,
+                                        "title": title,
+                                        "entity": r["entity"],
+                                        "role": r["role"],
+                                        "mention_type": r["mention_type"],
+                                        "gov_lemma": r["gov_lemma"],
+                                        "clause": r["clause"],
+                                        "sentence": s_text,
+                                        "sentence_idx": global_s_idx
+                                    })
+                        except Exception:
+                            for ename, pattern in entity_patterns.items():
+                                if pattern.search(s_text):
+                                    all_mentions.append({
+                                        "doc_id": doc_id,
+                                        "url": url,
+                                        "title": title,
+                                        "entity": ename,
+                                        "role": "MENTION",
+                                        "mention_type": "NAME",
+                                        "gov_lemma": "",
+                                        "clause": s_text,
+                                        "sentence": s_text,
+                                        "sentence_idx": global_s_idx
+                                    })
+                    else:
+                        active_source = None
+                else:
+                    for ename, pattern in entity_patterns.items():
+                        if pattern.search(s_text):
+                            all_mentions.append({
+                                "doc_id": doc_id,
+                                "url": url,
+                                "title": title,
+                                "entity": ename,
+                                "role": "MENTION",
+                                "mention_type": "NAME",
+                                "gov_lemma": "",
+                                "clause": s_text,
+                                "sentence": s_text,
+                                "sentence_idx": global_s_idx
+                            })
+
+        if doc_id % 10 == 0 or doc_id == total_articles - 1:
+            pct = 10 + int(50.0 * (doc_id + 1) / total_articles)
             print(json.dumps({"type": "progress", "value": pct, "msg": f"Scanned {doc_id + 1}/{total_articles} articles ({len(all_mentions)} mentions found)..."}), flush=True)
 
     if not all_mentions:

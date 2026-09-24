@@ -2,9 +2,16 @@ import sys
 import json
 import os
 
-ADDON_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
-if ADDON_ROOT not in sys.path:
-    sys.path.insert(0, ADDON_ROOT)
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..', '..'))
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
+
+if sys.platform == "win32":
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
 
 from Addons.Czech_journals.utils.models import load_topic_model, extract_topic_words
 
@@ -27,7 +34,7 @@ def main():
     output = extract_topic_words(model_info, top_n=top_n, level=level)
 
     print(f"[Worker] Done. Returning {len(output)} topics.", file=sys.stderr)
-    print(json.dumps(output))
+    print(json.dumps(output, ensure_ascii=False))
 
 if __name__ == "__main__":
     main()

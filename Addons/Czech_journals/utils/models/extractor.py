@@ -36,6 +36,34 @@ def extract_topic_words(model_info, top_n=30, level="sub"):
         return output
 
     if mtype == "vector":
+        import os
+        import csv
+        model_dir = model_info.get("model_dir", "")
+        csv_path = os.path.join(model_dir, "topics_30_words_map.csv")
+        if os.path.exists(csv_path):
+            with open(csv_path, "r", encoding="utf-8") as f:
+                reader = csv.reader(f)
+                header = next(reader, None)
+                for row_idx, row in enumerate(reader):
+                    if len(row) < 4:
+                        continue
+                    tid_raw = str(row[0]).strip()
+                    if tid_raw.startswith("Topic_"):
+                        try:
+                            tid = int(tid_raw.split("_")[1])
+                        except Exception:
+                            tid = row_idx
+                    else:
+                        try:
+                            tid = int(tid_raw)
+                        except Exception:
+                            tid = row_idx
+                    raw_words = row[3]
+                    words_list = [w.strip() for w in raw_words.split(",") if w.strip()][:top_n]
+                    keywords = [{"word": str(w), "weight": float(round(1.0 / (idx + 1.0), 4))} for idx, w in enumerate(words_list)]
+                    output.append({"tid": tid, "keywords": keywords})
+            if output:
+                return output
         kv = model_info["model"]
         centroids = model_info["centroids"]
         num_topics = model_info.get("num_topics", centroids.shape[0])

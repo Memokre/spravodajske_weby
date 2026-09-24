@@ -1,7 +1,7 @@
 from AnyQt.QtCore import Qt
 from AnyQt.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QMessageBox
 from Orange.widgets import settings
-from Orange.widgets.widget import OWWidget, Input, Output
+from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.data import Table
 
 try:
@@ -12,9 +12,15 @@ except ImportError:
 
 from Addons.Czech_journals.widgets.ner_cleaner.mapping_editor import MappingEditorWidget
 from Addons.Czech_journals.widgets.ner_cleaner.data_processor import apply_cleaning_rules
+from Addons.Czech_journals.widgets.ner_cleaner.suggester import EntitySuggester
+from Addons.Czech_journals.utils import database
 from Addons.Czech_journals.widgets.common.ner_selector import (
     NERSelectorWidget,
     extract_corpus_entities
+)
+from Addons.Czech_journals.widgets.ner_cleaner.workers import (
+    NERCleanExtractWorker,
+    NERCleanApplyWorker
 )
 
 class OWCzechNERCleaner(OWWidget):
@@ -28,11 +34,13 @@ class OWCzechNERCleaner(OWWidget):
     want_main_area = False
     resizing_enabled = True
 
+    class Warning(OWWidget.Warning):
+        no_ner = Msg("Input Corpus lacks NER metadata. Please connect an NER Labeler before cleaning.")
+
     mapping_rules = settings.Setting({}, schema_only=True)
     active_type_filters = settings.Setting(["PER", "ORG", "LOC", "MISC"])
     min_freq = settings.Setting(2)
     display_limit = settings.Setting(500)
-    auto_apply = settings.Setting(True)
 
     class Inputs:
         data = Input("Corpus", Corpus) if TRY_CORPUS else None
@@ -45,13 +53,15 @@ class OWCzechNERCleaner(OWWidget):
         super().__init__()
         self.corpus = None
         self.extracted_entities = []
+        self._extract_worker = None
+        self._apply_worker = None
 
         if not self.mapping_rules:
             self.mapping_rules = {}
 
         self._migrate_rules()
 
-        self.resize(1100, 700)
+        self.resize(1240, 760)
         self.controlArea.layout().setContentsMargins(6, 6, 6, 6)
 
         self.main_h_layout = QHBoxLayout()
@@ -82,8 +92,6 @@ class OWCzechNERCleaner(OWWidget):
 
         self.mapping_editor = MappingEditorWidget(self)
         self.mapping_editor.set_mapping_rules(self.mapping_rules)
-        self.mapping_editor.cb_auto.setChecked(self.auto_apply)
-        self.mapping_editor.auto_apply_changed.connect(self._on_auto_apply_changed)
         self.mapping_editor.rules_changed.connect(self._on_rules_changed)
         self.mapping_editor.apply_requested.connect(self.apply_rules)
         self.mapping_editor.btn_add_main.clicked.connect(self._on_add_main_clicked)
@@ -97,18 +105,16 @@ class OWCzechNERCleaner(OWWidget):
                 self.mapping_rules[m] = {
                     "variants": self.mapping_rules[m],
                     "ignore": False,
-                    "override": "Original"
+                    "override": "Original",
+                    "auto_run": False
                 }
-
-    def _on_auto_apply_changed(self, checked):
-        self.auto_apply = checked
-        if self.auto_apply and self.corpus is not None:
-            self.apply_rules()
+            elif isinstance(self.mapping_rules[m], dict):
+                if "auto_run" not in self.mapping_rules[m]:
+                    self.mapping_rules[m]["auto_run"] = bool(self.mapping_rules[m].get("variants"))
 
     def _on_min_freq_changed(self, val):
         self.min_freq = val
-        if self.auto_apply and self.corpus is not None:
-            self.apply_rules()
+        self.mapping_editor.set_apply_pending()
 
     def _on_type_filters_changed(self, types):
         self.active_type_filters = types
@@ -129,51 +135,106 @@ class OWCzechNERCleaner(OWWidget):
     def _on_rules_changed(self):
         self.mapping_rules = self.mapping_editor.get_mapping_rules()
         self.ner_selector.set_excluded_lookup(self.mapping_editor.get_assigned_lookup())
-        if self.auto_apply and self.corpus is not None:
-            self.apply_rules()
-        else:
-            self.mapping_editor.btn_apply.setEnabled(True)
-            self.mapping_editor.btn_apply.setText("APPLY")
+        self.mapping_editor.set_apply_pending()
+
+    def _stop_workers(self):
+        if hasattr(self, "mapping_editor"):
+            self.mapping_editor.stop_workers()
+        if self._extract_worker and self._extract_worker.isRunning():
+            self._extract_worker.stop()
+            if not self._extract_worker.wait(500):
+                self._extract_worker.terminate()
+                self._extract_worker.wait()
+            self._extract_worker = None
+        if self._apply_worker and self._apply_worker.isRunning():
+            self._apply_worker.stop()
+            if not self._apply_worker.wait(500):
+                self._apply_worker.terminate()
+                self._apply_worker.wait()
+            self._apply_worker = None
 
     @Inputs.data
     def set_data(self, data):
+        self._stop_workers()
         self.corpus = data
         self.extracted_entities = []
+        self.Warning.no_ner.clear()
 
         if self.corpus is not None:
-            self.extracted_entities, _, _, _ = extract_corpus_entities(self.corpus)
-            self.ner_selector.set_excluded_lookup(self.mapping_editor.get_assigned_lookup())
-            self.ner_selector.set_entities(self.extracted_entities)
-            if self.auto_apply:
-                self.apply_rules()
-            else:
-                self.Outputs.corpus.send(self.corpus)
-                self.Outputs.mapping.send(None)
-                self.mapping_editor.btn_apply.setEnabled(True)
-                self.mapping_editor.btn_apply.setText("APPLY")
+            self._extract_worker = NERCleanExtractWorker(self.corpus)
+            self._extract_worker.finished.connect(self._on_extract_finished)
+            self._extract_worker.start()
         else:
             self.ner_selector.set_entities([])
+            if hasattr(self, "mapping_editor"):
+                self.mapping_editor.set_suggester(None)
             self.Outputs.corpus.send(None)
             self.Outputs.mapping.send(None)
+
+    def _on_extract_finished(self, res):
+        entities_list, _, _, has_ner = res
+        self.extracted_entities = entities_list
+        if not has_ner:
+            self.Warning.no_ner()
+        self.suggester = EntitySuggester(self.extracted_entities)
+        self.mapping_editor.set_suggester(self.suggester)
+        self.ner_selector.set_excluded_lookup(self.mapping_editor.get_assigned_lookup())
+        self.ner_selector.set_entities(self.extracted_entities)
+        self.Outputs.mapping.send(None)
+        if self.mapping_rules:
+            self.apply_rules()
+        else:
+            self.Outputs.corpus.send(self.corpus)
+            self.mapping_editor.set_applied()
 
     def apply_rules(self):
         if not self.corpus:
             return
 
+        try:
+            database.save_ner_cleaner_rules(self.mapping_rules)
+        except Exception:
+            pass
+
+        if self._apply_worker and self._apply_worker.isRunning():
+            self._apply_worker.stop()
+            if not self._apply_worker.wait(300):
+                self._apply_worker.terminate()
+                self._apply_worker.wait()
+            self._apply_worker = None
+
+        self.mapping_editor.btn_apply.setEnabled(False)
+        self.mapping_editor.btn_apply.setText("Applying...")
         self.progressBarInit()
-        new_corpus, map_table = apply_cleaning_rules(
+        self._apply_worker = NERCleanApplyWorker(
             self.corpus,
             self.mapping_rules,
             self.extracted_entities,
-            self.min_freq,
-            self.progressBarSet
+            self.min_freq
         )
+        self._apply_worker.progress.connect(self.progressBarSet)
+        self._apply_worker.finished.connect(self._on_apply_finished)
+        self._apply_worker.start()
+
+    def progressBarSet(self, value, *args, **kwargs):
+        if getattr(self, "processingState", 0) == 1:
+            super().progressBarSet(value, *args, **kwargs)
+
+    def _on_apply_finished(self, res):
+        if self._apply_worker:
+            try:
+                self._apply_worker.progress.disconnect(self.progressBarSet)
+            except Exception:
+                pass
+        new_corpus, map_table = res
+        self.progressBarFinished()
         self.Outputs.corpus.send(new_corpus)
         self.Outputs.mapping.send(map_table)
-        self.progressBarFinished()
+        self.mapping_editor.set_applied()
 
-        self.mapping_editor.btn_apply.setEnabled(False)
-        self.mapping_editor.btn_apply.setText("Applied")
+    def onDeleteWidget(self):
+        self._stop_workers()
+        super().onDeleteWidget()
 
 if __name__ == "__main__":
     from AnyQt.QtWidgets import QApplication

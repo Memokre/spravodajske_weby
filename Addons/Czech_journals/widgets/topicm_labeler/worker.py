@@ -8,6 +8,7 @@ import numpy as np
 
 from AnyQt.QtCore import pyqtSignal, QThread
 from Orange.data import StringVariable, ContinuousVariable, Domain, Table
+from .topic_mapper import map_topics_to_labels
 
 try:
     from orangecontrib.text.corpus import Corpus
@@ -39,7 +40,7 @@ class LabelerWorker(QThread):
     def load_topic_map(self):
         if not os.path.exists(self.data_maps_dir):
             return {}
-        if self.model_name == "PAM" and self.topic_map_mode == 0:
+        if self.model_name == "PAM" and self.topic_map_mode == 1:
             super_path = os.path.join(self.data_maps_dir, "pam_super_topics_mapped.json")
             if os.path.exists(super_path):
                 with open(super_path, 'r', encoding='utf-8') as f:
@@ -122,7 +123,7 @@ class LabelerWorker(QThread):
                 
             urls = [get_text_from_idx(i, url_idx) if url_idx >= 0 else "" for i in range(total)]
             
-            level_arg = "super" if (self.model_name == "PAM" and self.topic_map_mode == 0) else "sub"
+            level_arg = "super" if (self.model_name == "PAM" and self.topic_map_mode == 1) else "sub"
             mtime = os.path.getmtime(model_file)
             hash_str = f"{os.path.basename(model_file)}_{mtime}_{level_arg}_{self.threshold}"
             model_hash = hashlib.md5(hash_str.encode('utf-8')).hexdigest()
@@ -176,7 +177,7 @@ class LabelerWorker(QThread):
             if all_data:
                 self.log_msg.emit(f"Loading {self.model_name} model into memory and inferring {len(all_data)} articles...")
                 worker_script = os.path.join(self.widgets_dir, "topicm_labeler", "topic_inference_worker.py")
-                level_arg = "super" if (self.model_name == "PAM" and self.topic_map_mode == 0) else "sub"
+                level_arg = "super" if (self.model_name == "PAM" and self.topic_map_mode == 1) else "sub"
                 cmd = [sys.executable, worker_script, model_file, self.model_name, str(self.threshold), level_arg, str(self.num_threads)]
 
                 
@@ -240,69 +241,13 @@ class LabelerWorker(QThread):
                     raw_topics = []
                 
                 filtered = [(t, p) for t, p in raw_topics if p >= self.threshold]
-                
-                if not filtered:
-                    new_metas[i, topics_idx] = "[]"
-                    new_metas[i, primary_topic_idx] = ""
-                    new_metas[i, primary_score_idx] = 0.0
-                else:
-                    aggregated = {}
-                    primary_label_name = f"Topic {filtered[0][0]}"
-                    
-                    for t_id, prob in filtered:
-                        t_id_str = str(t_id)
-                        t_spread = {}
-                        
-                        if self.model_name == "PAM" and self.topic_map_mode == 0:
-                            super_key = f"SuperTopic_{t_id}"
-                            if super_key in topic_map:
-                                t_spread = topic_map[super_key]
-                            elif t_id_str in topic_map:
-                                t_spread = topic_map[t_id_str]
-                        else:
-                            t_key = f"Topic_{t_id}"
-                            if t_key in topic_map:
-                                if self.topic_map_mode == 0:
-                                    t_spread = topic_map[t_key].get("general", {})
-                                elif self.topic_map_mode == 1:
-                                    t_spread = topic_map[t_key].get("narrow", {})
-                            elif f"SuperTopic_{t_id}" in topic_map:
-                                t_spread = topic_map[f"SuperTopic_{t_id}"]
-                            elif t_id_str in topic_map:
-                                t_spread = topic_map[t_id_str]
-
-                        
-                        if not t_spread:
-                            aggregated[f"Topic {t_id}"] = aggregated.get(f"Topic {t_id}", 0) + prob
-                        else:
-                            for label, weight in t_spread.items():
-                                if self.ignore_noise and label.strip().lower() in ("datový šum", "datovy sum", "šum", "noise"):
-                                    continue
-                                aggregated[label] = aggregated.get(label, 0) + (prob * float(weight))
-                    
-                    raw_labels = [{"name": k, "value": float(v)} for k, v in aggregated.items() if v > 0]
-                    total_weight = sum(item["value"] for item in raw_labels)
-                    
-                    final_labels = []
-                    if total_weight > 0:
-                        for item in raw_labels:
-                            norm_val = round(item["value"] / total_weight, 4)
-                            if norm_val > 0:
-                                final_labels.append({"name": item["name"], "value": norm_val})
-                                
-                    final_labels.sort(key=lambda x: x["value"], reverse=True)
-                    
-                    primary_label_name = final_labels[0]["name"] if final_labels else ""
-                    primary_label_score = final_labels[0]["value"] if final_labels else 0.0
-
-                    new_metas[i, primary_topic_idx] = primary_label_name
-                    new_metas[i, primary_score_idx] = primary_label_score
-
-                    if self.include_sidetopics:
-                        new_metas[i, topics_idx] = json.dumps(final_labels, ensure_ascii=False)
-                    else:
-                        single_label = [{"name": primary_label_name, "value": 1.0}] if final_labels else []
-                        new_metas[i, topics_idx] = json.dumps(single_label, ensure_ascii=False)
+                p_name, p_score, t_json = map_topics_to_labels(
+                    filtered, topic_map, self.topic_map_mode, self.model_name,
+                    self.ignore_noise, self.include_sidetopics
+                )
+                new_metas[i, primary_topic_idx] = p_name
+                new_metas[i, primary_score_idx] = p_score
+                new_metas[i, topics_idx] = t_json
 
                 if i % max(1, total // 10) == 0:
                     self.progress.emit(30 + (i / total) * 60)

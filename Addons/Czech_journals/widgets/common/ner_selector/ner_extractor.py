@@ -8,7 +8,7 @@ try:
 except ImportError:
     Corpus = None
 
-def extract_corpus_entities(corpus):
+def extract_corpus_entities(corpus, is_stopped_cb=None):
     if corpus is None or corpus.domain is None:
         return [], [], {}, False
 
@@ -33,6 +33,8 @@ def extract_corpus_entities(corpus):
     if ent_json_idx >= 0:
         json_col = corpus.metas[:, ent_json_idx]
         for row_idx, val in enumerate(json_col):
+            if is_stopped_cb and is_stopped_cb():
+                return [], [], {}, False
             if not val:
                 continue
             s_val = str(val)
@@ -190,7 +192,7 @@ def prune_corpus_entity_lists(corpus, selected_entity_names):
         corpus.metas[:] = new_metas
         return corpus
 
-def filter_corpus_by_entities(corpus, article_entity_sets, selected_entity_names, filter_entity_lists=False):
+def filter_corpus_by_entities(corpus, article_entity_sets, selected_entity_names, filter_entity_lists=False, is_stopped_cb=None):
     if not corpus or len(corpus) == 0:
         return None, None
 
@@ -202,6 +204,8 @@ def filter_corpus_by_entities(corpus, article_entity_sets, selected_entity_names
     opposite_indices = []
 
     for i, doc_ents in enumerate(article_entity_sets):
+        if is_stopped_cb and is_stopped_cb():
+            return None, None
         if bool(selected_set.intersection(doc_ents)):
             matching_indices.append(i)
         else:

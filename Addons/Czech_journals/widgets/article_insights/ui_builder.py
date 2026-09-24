@@ -1,0 +1,159 @@
+from AnyQt.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
+    QTableWidget, QHeaderView, QSplitter, QTabWidget,
+    QAbstractItemView, QPushButton, QListWidget, QTextBrowser
+)
+from AnyQt.QtCore import Qt
+from Orange.widgets import gui
+
+from .html_renderer import register_html_resources
+from .tabs import (
+    ArticleTextTab,
+    SentimentTab,
+    TopicsTab,
+    TokensTab,
+    MetadataTab
+)
+
+def build_ui(widget):
+    widget.controlArea.layout().setContentsMargins(8, 8, 8, 8)
+    widget.main_h_layout = QHBoxLayout()
+    widget.controlArea.layout().addLayout(widget.main_h_layout)
+
+    widget.sidebar = QWidget()
+    widget.sidebar_layout = QVBoxLayout()
+    widget.sidebar_layout.setContentsMargins(0, 0, 8, 0)
+    widget.sidebar.setLayout(widget.sidebar_layout)
+    widget.sidebar.setMinimumWidth(260)
+    widget.sidebar.setMaximumWidth(340)
+
+    widget.btn_random = QPushButton("Choose Random Article")
+    widget.btn_random.setStyleSheet("""
+        QPushButton {
+            background-color: #3B82F6;
+            color: white;
+            font-size: 10pt;
+            font-weight: bold;
+            padding: 10px;
+            border: none;
+            border-radius: 6px;
+        }
+        QPushButton:hover {
+            background-color: #2563EB;
+        }
+        QPushButton:pressed {
+            background-color: #1D4ED8;
+        }
+        QPushButton:disabled {
+            background-color: #94a3b8;
+            color: #f8fafc;
+        }
+    """)
+    widget.btn_random.setCursor(Qt.PointingHandCursor)
+    widget.btn_random.setEnabled(False)
+    widget.btn_random.clicked.connect(widget._select_random)
+    widget.sidebar_layout.addWidget(widget.btn_random)
+
+    widget.article_list = QListWidget()
+    widget.article_list.setSpacing(2)
+    widget.article_list.setStyleSheet("""
+        QListWidget::item {
+            padding: 5px;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        QListWidget::item:selected {
+            background-color: #e0e7ff;
+            color: #3730a3;
+            font-weight: bold;
+        }
+    """)
+    widget.article_list.currentRowChanged.connect(widget._on_article_selected)
+    widget.sidebar_layout.addWidget(widget.article_list)
+
+    widget.article_view = QTextBrowser()
+    widget.article_view.setReadOnly(True)
+    widget.article_view.setOpenLinks(False)
+    widget.article_view.anchorClicked.connect(widget._on_link_clicked)
+    widget.article_view.setStyleSheet(
+        "QTextBrowser { border: 1px solid #e2e8f0; border-radius: 4px;"
+        " background: #ffffff; font-family: 'Segoe UI', Arial, sans-serif;"
+        " font-size: 13px; padding: 8px; }"
+    )
+    widget.article_view.setPlaceholderText("Select an article from the list on the left.")
+    register_html_resources(widget.article_view.document())
+
+    widget.main_h_layout.addWidget(widget.sidebar, stretch=1)
+    widget.main_h_layout.addWidget(widget.article_view, stretch=3)
+
+def build_article_insights_ui(widget):
+    widget.resize(1300, 800)
+    widget.controlArea.layout().setContentsMargins(6, 6, 6, 6)
+
+    widget.splitter = QSplitter(Qt.Horizontal)
+    widget.controlArea.layout().addWidget(widget.splitter)
+
+    widget.left_panel = QWidget()
+    widget.left_panel.setMinimumWidth(320)
+    widget.left_panel.setMaximumWidth(450)
+    widget.left_layout = QVBoxLayout(widget.left_panel)
+    widget.left_layout.setContentsMargins(0, 0, 4, 0)
+    widget.left_layout.setSpacing(8)
+
+    search_box = gui.widgetBox(widget.left_panel, "Search Articles")
+    widget.search_input = QLineEdit()
+    widget.search_input.setPlaceholderText("Search title, author, text...")
+    widget.search_input.setText(widget.search_query)
+    widget.search_input.textChanged.connect(widget._on_search_text_changed)
+    search_box.layout().addWidget(widget.search_input)
+
+    filter_box = gui.widgetBox(widget.left_panel, "Annotation Filter")
+    gui.checkBox(filter_box, widget, "filter_has_ner", "Has Named Entities", callback=widget._apply_filters)
+    gui.checkBox(filter_box, widget, "filter_has_sentiment", "Has Sentiment / Emotion", callback=widget._apply_filters)
+    gui.checkBox(filter_box, widget, "filter_has_topics", "Has Assigned Topics", callback=widget._apply_filters)
+
+    widget.caps_strip = QWidget()
+    widget.caps_layout = QHBoxLayout(widget.caps_strip)
+    widget.caps_layout.setContentsMargins(2, 2, 2, 2)
+    widget.caps_layout.setSpacing(4)
+    widget.left_layout.addWidget(widget.caps_strip)
+
+    list_box = gui.widgetBox(widget.left_panel, "Article List")
+    widget.article_table = QTableWidget()
+    widget.article_table.setColumnCount(3)
+    widget.article_table.setHorizontalHeaderLabels(["#", "Title", "Date"])
+    widget.article_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+    widget.article_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+    widget.article_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+    widget.article_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+    widget.article_table.setSelectionMode(QAbstractItemView.SingleSelection)
+    widget.article_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+    widget.article_table.itemSelectionChanged.connect(widget._on_table_selection_changed)
+    list_box.layout().addWidget(widget.article_table, 1)
+
+    widget.count_label = QLabel("No corpus connected.")
+    widget.count_label.setStyleSheet("color: #64748b; font-size: 11px;")
+    list_box.layout().addWidget(widget.count_label)
+
+    widget.splitter.addWidget(widget.left_panel)
+
+    widget.right_panel = QWidget()
+    widget.right_layout = QVBoxLayout(widget.right_panel)
+    widget.right_layout.setContentsMargins(4, 0, 0, 0)
+    widget.right_layout.setSpacing(4)
+
+    widget.tabs = QTabWidget()
+    widget.tab_text = ArticleTextTab(widget)
+    widget.tab_sentiment = SentimentTab(widget)
+    widget.tab_topics = TopicsTab(widget)
+    widget.tab_tokens = TokensTab(widget)
+    widget.tab_metadata = MetadataTab(widget)
+
+    widget.tabs.addTab(widget.tab_text, "Article & Entities")
+    widget.tabs.addTab(widget.tab_sentiment, "Sentiment & Emotion")
+    widget.tabs.addTab(widget.tab_topics, "Topics")
+    widget.tabs.addTab(widget.tab_tokens, "Tokens & Morphology")
+    widget.tabs.addTab(widget.tab_metadata, "All Metadata")
+
+    widget.right_layout.addWidget(widget.tabs, 1)
+    widget.splitter.addWidget(widget.right_panel)
+    widget.splitter.setSizes([360, 940])

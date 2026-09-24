@@ -1,0 +1,174 @@
+from AnyQt.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QListWidget,
+    QLabel, QRadioButton, QComboBox, QSpinBox, QSizePolicy
+)
+from AnyQt.QtCore import Qt
+from Orange.widgets import gui
+from Addons.Czech_journals.widgets.universal_drawer import UniversalDrawer
+from .distribution_diagram import UniversalDistributionDiagram
+
+
+def build_distribution_ui(widget, vis_container_cls):
+    widget.controlArea.layout().setContentsMargins(8, 8, 8, 8)
+    widget.main_h_layout = QHBoxLayout()
+    widget.controlArea.layout().addLayout(widget.main_h_layout)
+
+    widget.sidebar = QWidget()
+    widget.sidebar_layout = QVBoxLayout()
+    widget.sidebar_layout.setContentsMargins(0, 0, 8, 0)
+    widget.sidebar.setLayout(widget.sidebar_layout)
+    widget.sidebar.setMinimumWidth(260)
+    widget.sidebar.setMaximumWidth(340)
+
+    box_mode = gui.widgetBox(widget.sidebar, "View Mode")
+    hbox_mode = gui.hBox(box_mode)
+    widget.radio_corpus = QRadioButton("CORPUS Level")
+    widget.radio_article = QRadioButton("ARTICLE Level")
+    if widget.view_mode == "CORPUS":
+        widget.radio_corpus.setChecked(True)
+    else:
+        widget.radio_article.setChecked(True)
+    widget.radio_corpus.toggled.connect(widget.on_mode_changed)
+    hbox_mode.layout().addWidget(widget.radio_corpus)
+    hbox_mode.layout().addWidget(widget.radio_article)
+
+    box_target = gui.widgetBox(widget.sidebar, "Distribution Target")
+    widget.combo_target = QComboBox()
+    widget.combo_target.setStyleSheet("""
+        QComboBox {
+            padding: 6px;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            background: white;
+            font-weight: bold;
+            color: #1e293b;
+        }
+    """)
+    widget.combo_target.currentIndexChanged.connect(widget.on_target_changed)
+    box_target.layout().addWidget(widget.combo_target)
+
+    widget.box_sentiment_opts = gui.widgetBox(widget.sidebar, "Sentiment Options")
+    hbox_sent = gui.hBox(widget.box_sentiment_opts)
+    widget.radio_sent_prob = QRadioButton("Average Probs")
+    widget.radio_sent_dom = QRadioButton("Dominant Class")
+    if widget.sentiment_submode == "PROBABILITIES":
+        widget.radio_sent_prob.setChecked(True)
+    else:
+        widget.radio_sent_dom.setChecked(True)
+    widget.radio_sent_prob.toggled.connect(widget.on_sentiment_submode_changed)
+    hbox_sent.layout().addWidget(widget.radio_sent_prob)
+    hbox_sent.layout().addWidget(widget.radio_sent_dom)
+
+    widget.box_ner_opts = gui.widgetBox(widget.sidebar, "NER Options")
+    hbox_ner_mode = gui.hBox(widget.box_ner_opts)
+    widget.radio_ner_cats = QRadioButton("Categories")
+    widget.radio_ner_entities = QRadioButton("Top Entities")
+    if widget.ner_submode == "CATEGORIES":
+        widget.radio_ner_cats.setChecked(True)
+    else:
+        widget.radio_ner_entities.setChecked(True)
+    widget.radio_ner_cats.toggled.connect(widget.on_ner_submode_changed)
+    hbox_ner_mode.layout().addWidget(widget.radio_ner_cats)
+    hbox_ner_mode.layout().addWidget(widget.radio_ner_entities)
+
+    widget.ner_extra_widget = QWidget()
+    ner_extra_layout = QVBoxLayout(widget.ner_extra_widget)
+    ner_extra_layout.setContentsMargins(0, 4, 0, 0)
+    ner_extra_layout.setSpacing(4)
+
+    hbox_top_n = QHBoxLayout()
+    lbl_top_n = QLabel("Top N:")
+    lbl_top_n.setStyleSheet("font-weight: normal; color: #475569;")
+    widget.spin_top_n = QSpinBox()
+    widget.spin_top_n.setRange(3, 30)
+    widget.spin_top_n.setValue(widget.ner_top_n)
+    widget.spin_top_n.valueChanged.connect(widget.on_ner_params_changed)
+    hbox_top_n.addWidget(lbl_top_n)
+    hbox_top_n.addWidget(widget.spin_top_n)
+    ner_extra_layout.addLayout(hbox_top_n)
+
+    hbox_filter = QHBoxLayout()
+    lbl_filter = QLabel("Filter:")
+    lbl_filter.setStyleSheet("font-weight: normal; color: #475569;")
+    widget.combo_ner_filter = QComboBox()
+    widget.combo_ner_filter.addItem("All Categories", "ALL")
+    widget.combo_ner_filter.addItem("Persons (PER)", "Person")
+    widget.combo_ner_filter.addItem("Organizations (ORG)", "Organization")
+    widget.combo_ner_filter.addItem("Locations (LOC)", "Location")
+    widget.combo_ner_filter.addItem("Misc (MISC)", "Misc")
+    filter_idx = widget.combo_ner_filter.findData(widget.ner_filter)
+    if filter_idx >= 0:
+        widget.combo_ner_filter.setCurrentIndex(filter_idx)
+    widget.combo_ner_filter.currentIndexChanged.connect(widget.on_ner_params_changed)
+    hbox_filter.addWidget(lbl_filter)
+    hbox_filter.addWidget(widget.combo_ner_filter)
+    ner_extra_layout.addLayout(hbox_filter)
+
+    widget.box_ner_opts.layout().addWidget(widget.ner_extra_widget)
+
+    widget.btn_random = QPushButton("Choose Random Article")
+    widget.btn_random.setStyleSheet("""
+        QPushButton {
+            background-color: #3B82F6;
+            color: white;
+            font-size: 10pt;
+            font-weight: bold;
+            padding: 10px;
+            border: none;
+            border-radius: 6px;
+        }
+        QPushButton:hover {
+            background-color: #2563EB;
+        }
+        QPushButton:pressed {
+            background-color: #1D4ED8;
+        }
+        QPushButton:disabled {
+            background-color: #94a3b8;
+            color: #f8fafc;
+        }
+    """)
+    widget.btn_random.setCursor(Qt.PointingHandCursor)
+    widget.btn_random.clicked.connect(widget.select_random)
+    widget.btn_random.setEnabled(widget.view_mode == "ARTICLE")
+    widget.sidebar_layout.addWidget(widget.btn_random)
+
+    widget.article_list = QListWidget()
+    widget.article_list.setSpacing(2)
+    widget.article_list.setStyleSheet("""
+        QListWidget::item {
+            padding: 5px;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        QListWidget::item:selected {
+            background-color: #e0e7ff;
+            color: #3730a3;
+            font-weight: bold;
+        }
+    """)
+    widget.article_list.currentRowChanged.connect(widget.on_article_selected)
+    widget.article_list.setEnabled(widget.view_mode == "ARTICLE")
+    widget.sidebar_layout.addWidget(widget.article_list)
+
+    widget.vis_area = vis_container_cls()
+    widget.vis_layout = widget.vis_area.layout
+
+    widget.diagram = UniversalDistributionDiagram()
+    widget.diagram.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+    widget.diagram.setMinimumWidth(400)
+    widget.vis_layout.addWidget(widget.diagram)
+    widget.scroll_area = widget.diagram
+
+    widget.lbl_empty = QLabel("Connect a Corpus to visualize distributions.")
+    widget.lbl_empty.setAlignment(Qt.AlignCenter)
+    widget.lbl_empty.setStyleSheet("color: #9ca3af; font-size: 14pt;")
+    widget.vis_layout.addWidget(widget.lbl_empty)
+
+    widget.drawer = UniversalDrawer(widget.vis_area)
+    widget.vis_area.drawer = widget.drawer
+
+    widget.main_h_layout.addWidget(widget.sidebar, stretch=1)
+    widget.main_h_layout.addWidget(widget.vis_area, stretch=3)
+
+    widget.scroll_area.hide()
+    widget.drawer.hide()

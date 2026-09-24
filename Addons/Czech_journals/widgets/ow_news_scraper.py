@@ -24,115 +24,8 @@ from Addons.Czech_journals.widgets.news_scraper.db_tab import DatabaseTab
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.widgets.news_scraper.on_start_tab import OnStartTab
 from Addons.Czech_journals.widgets.news_scraper.stats_tab import StatsTab
-
-from Addons.Czech_journals.widgets.news_scraper.orchestrator import run_scraper as run_hardcoded
-
-from Addons.Czech_journals.widgets.news_scraper.event_bus import EventBus, ScraperEvents
-
-if sys.platform == 'win32':
-    asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
-
-warnings.filterwarnings("ignore", category=ResourceWarning)
-
-class MergedWorker(QThread):
-    sig_log = pyqtSignal(str)
-    sig_progress = pyqtSignal(float)
-    sig_status = pyqtSignal(str, str)
-    sig_partial_data = pyqtSignal(object)
-    sig_finished = pyqtSignal(object)
-
-    def __init__(self, sources_tuples, limit, match_urls_from_db, fill_from_db=False):
-        super().__init__()
-        self.sources_tuples = sources_tuples
-        self.limit = limit
-        self.match_urls_from_db = match_urls_from_db
-        self.fill_from_db = fill_from_db
-        self._is_stopped = False
-
-        import time
-        import threading
-        self.last_activity_time = time.time()
-        
-        def timeout_monitor():
-            while not self._is_stopped:
-                time.sleep(5)
-                if time.time() - self.last_activity_time > 60:
-                    self.sig_log.emit("<b><font color='red'>[TIMEOUT] Scraper Anti-Freeze: No activity for 60 seconds. Aborting scraper...</font></b>")
-                    self.stop()
-                    break
-                    
-        self.monitor_thread = threading.Thread(target=timeout_monitor, daemon=True)
-
-    def update_activity(self):
-        import time
-        self.last_activity_time = time.time()
-
-    def stop(self):
-        self._is_stopped = True
-
-    def run(self):
-        self.monitor_thread.start()
-        hardcoded_sources = [src for t, src in self.sources_tuples if t == "hardcoded"]
-
-        all_results = []
-        all_statuses = {}
-
-        if hardcoded_sources and not self._is_stopped:
-            self.sig_log.emit(f"--- Starting Scrapers: {len(hardcoded_sources)} sources ---")
-            news_bus = EventBus()
-            
-            def on_log(msg):
-                self.update_activity()
-                self.sig_log.emit(msg)
-                
-            def on_progress(p):
-                self.update_activity()
-                self.sig_progress.emit(p)
-                
-            news_bus.subscribe(ScraperEvents.LOG, on_log)
-            news_bus.subscribe(ScraperEvents.PROGRESS, on_progress)
-            news_bus.subscribe(ScraperEvents.STATUS_CHANGE, self.sig_status.emit)
-            news_bus.subscribe(ScraperEvents.DATA_READY, self.sig_partial_data.emit)
-
-            res, stats = run_hardcoded(
-                source_names=hardcoded_sources,
-                stop_check_callback=lambda: self._is_stopped,
-                max_articles=self.limit,
-                only_new_articles=not self.match_urls_from_db,
-                event_bus=news_bus
-            )
-            if res: all_results.extend(res)
-            
-            if getattr(self, 'fill_from_db', False):
-                from Addons.Czech_journals.utils import database
-                counts = {}
-                for r in all_results:
-                    d = r.get("domain", "")
-                    counts[d] = counts.get(d, 0) + 1
-                
-                db_results = []
-                for src in hardcoded_sources:
-                    c = counts.get(src, 0)
-                    missing = self.limit - c
-                    if missing > 0:
-                        db_rows = database.fetch_articles_filtered(domains=[src], limit=missing, sort_newest=True)
-                        # Avoid duplicates if match_urls_from_db is true and it returned some
-                        existing_urls = {r.get("url") for r in all_results}
-                        for r in db_rows:
-                            r_dict = dict(r)
-                            if r_dict.get("url") not in existing_urls:
-                                db_results.append(r_dict)
-                                existing_urls.add(r_dict.get("url"))
-                
-                if db_results:
-                    self.sig_log.emit(f"Filled {len(db_results)} missing articles from database to reach limits.")
-                    all_results.extend(db_results)
-
-            if stats: all_statuses.update(stats)
-
-        if not self._is_stopped:
-            self.sig_finished.emit((all_results, all_statuses))
-
+from Addons.Czech_journals.widgets.news_scraper.worker import MergedWorker
+from Addons.Czech_journals.widgets.news_scraper.startup_executor import execute_startup_action
 
 class OWNewsScraper(CzechJournalsBaseWidget):
     name = "News Scraper"
@@ -156,6 +49,7 @@ class OWNewsScraper(CzechJournalsBaseWidget):
     
     # Scraper Tab Settings
     scraper_article_limit = Setting(10, schema_only=True)
+    scraper_articles_limit_mode = Setting(1, schema_only=True)
     scraper_selected_sources = Setting([], schema_only=True)
 
     # DB Tab Settings
@@ -167,6 +61,7 @@ class OWNewsScraper(CzechJournalsBaseWidget):
     db_date_from = Setting("", schema_only=True)
     db_date_to = Setting("", schema_only=True)
     db_limit = Setting(10, schema_only=True)
+    db_articles_limit_mode = Setting(1, schema_only=True)
     db_sort_newest = Setting(True, schema_only=True)
     db_cache_filter = Setting(2, schema_only=True)
     db_selected_domains = Setting([], schema_only=True)
@@ -251,77 +146,7 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         self.tabs_widget.setCurrentIndex(2)
 
     def execute_startup_action(self):
-        if not self.startup_action:
-            return
-            
-        self.log_activity(f"Executing saved startup action: {self.startup_action}")
-        self.tabs_widget.setCurrentIndex(2)
-        
-        if self.startup_action == "scrape":
-            sources = self.startup_settings.get("sources", [])
-            limit = self.startup_settings.get("limit", 10)
-            if sources:
-                self.scraper_tab.is_scraping = True
-                self.scraper_tab.update_button_style(scraping=True)
-                self.start_scraping(sources, limit)
-        elif self.startup_action == "export":
-            timeframe_mode = self.startup_settings.get("timeframe_mode")
-            start = None
-            end = None
-            if timeframe_mode == 5 or self.startup_settings.get("last_n_days"):
-                days = self.startup_settings.get("last_n_days", 7)
-                start_dt = datetime.datetime.now() - datetime.timedelta(days=days)
-                start = datetime.datetime(start_dt.year, start_dt.month, start_dt.day)
-                end = None
-            elif timeframe_mode == 1:
-                y = self.startup_settings.get("year", datetime.datetime.now().year)
-                m = self.startup_settings.get("month", 1)
-                import calendar
-                start = datetime.datetime(y, m, 1)
-                end = datetime.datetime(y, m, calendar.monthrange(y, m)[1], 23, 59, 59)
-            elif timeframe_mode == 2:
-                d_str = self.startup_settings.get("date_newer")
-                if d_str:
-                    dt = datetime.date.fromisoformat(d_str)
-                    start = datetime.datetime(dt.year, dt.month, dt.day)
-            elif timeframe_mode == 3:
-                d_str = self.startup_settings.get("date_older")
-                if d_str:
-                    dt = datetime.date.fromisoformat(d_str)
-                    end = datetime.datetime(dt.year, dt.month, dt.day, 23, 59, 59)
-            elif timeframe_mode == 4:
-                df_str = self.startup_settings.get("date_from")
-                dt_str = self.startup_settings.get("date_to")
-                if df_str:
-                    df = datetime.date.fromisoformat(df_str)
-                    start = datetime.datetime(df.year, df.month, df.day)
-                if dt_str:
-                    dt = datetime.date.fromisoformat(dt_str)
-                    end = datetime.datetime(dt.year, dt.month, dt.day, 23, 59, 59)
-            else:
-                start = self.startup_settings.get("start")
-                end = self.startup_settings.get("end")
-
-            limit = self.startup_settings.get("limit", 100)
-            sort_newest = self.startup_settings.get("sort_newest", True)
-            domains = self.startup_settings.get("domains", [])
-            cache_filter = self.startup_settings.get("cache_filter", 2)
-            all_domains = self.startup_settings.get("all_domains", False)
-            if all_domains:
-                domains = None
-            
-            if not domains and not all_domains:
-                return
-            from Addons.Czech_journals.utils import database
-            import pandas as pd
-            rows = database.fetch_articles_filtered(
-                start, end, limit=limit, sort_newest=sort_newest, domains=domains, cache_filter=cache_filter
-            )
-            if rows:
-                for r in rows:
-                    r['source'] = r.get('domain', r.get('source'))
-                self.log_activity(f"Startup: Exported {len(rows)} articles from DB.")
-                self.process_output(pd.DataFrame(rows))
+        execute_startup_action(self)
 
     def on_status_updated(self, source_name, color):
         self.scraper_tab.update_status(source_name, color)
@@ -332,6 +157,14 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         if hasattr(self, 'stats_tab'):
             self.stats_tab.refresh_stats()
 
+    def log(self, message):
+        self.log_activity(message)
+
+    def stop_scraping(self):
+        self.should_stop = True
+        if self._worker:
+            self._worker.stop()
+
     def _cleanup_thread(self):
         if self._worker:
             self._worker.stop()
@@ -339,11 +172,13 @@ class OWNewsScraper(CzechJournalsBaseWidget):
             self._worker_thread.quit()
             self._worker_thread.wait(2000)
 
-    def start_scraping(self, sources_tuples, limit):
+    def start_scraping(self, sources_tuples, limit, limit_mode=None):
+        if limit_mode is None:
+            limit_mode = getattr(self, 'scraper_articles_limit_mode', 1)
         self._cleanup_thread()
         self.progressBarInit()
         self._worker_thread = QThread()
-        self._worker = MergedWorker(sources_tuples, limit, self.match_urls_from_db, getattr(self, 'fill_from_db', False))
+        self._worker = MergedWorker(sources_tuples, limit, self.match_urls_from_db, getattr(self, 'fill_from_db', False), limit_mode=limit_mode)
         self._worker.moveToThread(self._worker_thread)
         self._worker_thread.started.connect(self._worker.run)
         
@@ -376,8 +211,8 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         data_list = rows_or_df.to_dict('records') if hasattr(rows_or_df, "to_dict") else rows_or_df
         
         for row in data_list:
-            if 'date' in row and 'date_published' not in row:
-                row['date_published'] = row['date']
+            if not row.get('date_published'):
+                row['date_published'] = row.get('date') or row.get('scraped_at') or row.get('created') or ''
             if 'full_content' in row and 'body' not in row:
                 row['body'] = row['full_content']
             
@@ -399,6 +234,9 @@ class OWNewsScraper(CzechJournalsBaseWidget):
 
     def onDeleteWidget(self):
         self._cleanup_thread()
+        if hasattr(self, "db_tab") and self.db_tab:
+            if hasattr(self.db_tab, "stop_workers"):
+                self.db_tab.stop_workers()
         super().onDeleteWidget()
 
 if __name__ == "__main__":

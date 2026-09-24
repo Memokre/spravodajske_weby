@@ -178,12 +178,16 @@ def load_topic_model(model_file, model_type):
         if not os.path.exists(centroids_path):
             raise FileNotFoundError(f"topic_centroids.npy missing for {model_type} at {centroids_path}")
         centroids = np.load(centroids_path)
+        mean_path = os.path.join(os.path.dirname(model_file), "mean_vector.npy")
+        mean_vec = np.load(mean_path) if os.path.exists(mean_path) else None
         return {
             "type": "vector",
             "model_type": model_type,
             "model": kv,
             "centroids": centroids,
-            "num_topics": centroids.shape[0]
+            "mean_vec": mean_vec,
+            "num_topics": centroids.shape[0],
+            "model_dir": os.path.dirname(model_file)
         }
 
     import tomotopy as tp

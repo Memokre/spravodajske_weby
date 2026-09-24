@@ -20,6 +20,7 @@ from .universal_overtime_graph.data_processor import (
     get_available_timeline_targets,
     process_universal_timeline
 )
+from .universal_overtime_graph.workers import TimelineComputeWorker
 
 class OWUniversalOverTimeGraph(OWWidget):
     name = "Universal Over Time Visual"
@@ -62,6 +63,7 @@ class OWUniversalOverTimeGraph(OWWidget):
         self._debounce_timer.setSingleShot(True)
         self._debounce_timer.setInterval(250)
         self._debounce_timer.timeout.connect(self._reprocess_data)
+        self.worker = None
 
         self.resize(1150, 620)
         self.controlArea.layout().setContentsMargins(8, 8, 8, 8)
@@ -191,6 +193,18 @@ class OWUniversalOverTimeGraph(OWWidget):
 
         self._update_controls_visibility()
 
+    def _stop_workers(self):
+        if self.worker and self.worker.isRunning():
+            self.worker.stop()
+            if not self.worker.wait(500):
+                self.worker.terminate()
+                self.worker.wait()
+            self.worker = None
+
+    def onDeleteWidget(self):
+        self._stop_workers()
+        super().onDeleteWidget()
+
     def _update_controls_visibility(self):
         is_topic = (self.target_type == "TOPICS")
         is_ner = (self.target_type == "NER")
@@ -239,6 +253,7 @@ class OWUniversalOverTimeGraph(OWWidget):
         self._debounce_timer.start()
 
     def _reprocess_data(self):
+        self._stop_workers()
         self.Warning.clear()
         if not self.corpus:
             self.chart_data = {"topics": [], "daily": [], "weekly": []}
@@ -257,7 +272,7 @@ class OWUniversalOverTimeGraph(OWWidget):
             "ner_top_n": self.ner_top_n
         }
 
-        self.chart_data = process_universal_timeline(
+        self.worker = TimelineComputeWorker(
             self.corpus,
             self.v_info,
             self.target_type,
@@ -266,10 +281,19 @@ class OWUniversalOverTimeGraph(OWWidget):
             remove_empty=self.remove_empty,
             min_occurrence=self.min_occurrence
         )
+        self.worker.finished.connect(self._on_timeline_computed)
+        self.worker.error.connect(self._on_timeline_error)
+        self.worker.start()
 
+    def _on_timeline_error(self, err_msg):
+        self.Warning.no_data()
+        self.chart_data = {"topics": [], "daily": [], "weekly": []}
+        self._update_chart()
+
+    def _on_timeline_computed(self, chart_data):
+        self.chart_data = chart_data
         if not self.chart_data.get("topics"):
             self.Warning.no_data()
-
         self._update_chart()
 
     def _update_chart(self):

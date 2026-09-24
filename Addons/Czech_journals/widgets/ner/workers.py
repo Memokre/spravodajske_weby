@@ -15,6 +15,7 @@ except ImportError:
     Corpus = None
 
 from Addons.Czech_journals.utils.models import get_ner_model_path
+from .output_builder import build_ner_output_corpus
 
 
 class ModelDownloadWorker(QThread):
@@ -69,15 +70,13 @@ class NERInferenceWorker(QThread):
     finished = pyqtSignal(object)
     error = pyqtSignal(str)
 
-    def __init__(self, corpus, engine, enabled_cats, lemmatize_entities=True, num_threads=1, clear_article_cache=False, clear_word_cache=False, widgets_dir=None, addon_root=None):
+    def __init__(self, corpus, engine, enabled_cats, lemmatize_entities=True, num_threads=1, widgets_dir=None, addon_root=None):
         super().__init__()
         self.corpus = corpus
         self.engine = engine
         self.enabled_cats = enabled_cats
         self.lemmatize_entities = lemmatize_entities
         self.num_threads = num_threads
-        self.clear_article_cache = clear_article_cache
-        self.clear_word_cache = clear_word_cache
         self.is_stopped = False
         self.widgets_dir = widgets_dir or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.addon_root = addon_root or os.path.abspath(os.path.join(self.widgets_dir, '..'))
@@ -99,31 +98,15 @@ class NERInferenceWorker(QThread):
 
             from Addons.Czech_journals.utils import database
 
-            if self.clear_article_cache or self.clear_word_cache:
-                try:
-                    database.init_db()
-                    conn = database.get_connection()
-                    c = conn.cursor()
-                    if self.clear_article_cache:
-                        c.execute("DELETE FROM model_cache WHERE task_type = 'NER'")
-                        self.log_msg.emit("NER article cache wiped.")
-                    if self.clear_word_cache:
-                        c.execute("DELETE FROM stanza_cache")
-                        self.log_msg.emit("Shared word cache wiped.")
-                    conn.commit()
-                    conn.close()
-                except Exception as e:
-                    self.log_msg.emit(f"Failed to clear cache: {e}")
-
             model_config = json.dumps({"engine": self.engine, "normalized": self.lemmatize_entities, "v": 2}, ensure_ascii=False, sort_keys=True)
             model_hash = hashlib.md5(model_config.encode('utf-8')).hexdigest()
             in_row_target_config = json.dumps({"active": sorted(self.enabled_cats), "engine": self.engine, "normalized": self.lemmatize_entities, "v": 2}, ensure_ascii=False, sort_keys=True)
 
             meta_names = [m.name for m in self.corpus.domain.metas]
-            full_idx = meta_names.index("full_content") if "full_content" in meta_names else -1
+            full_idx = meta_names.index("full_content") if "full_content" in meta_names else (meta_names.index("filtered_content") if "filtered_content" in meta_names else -1)
             title_idx = meta_names.index("title") if "title" in meta_names else -1
             url_idx = meta_names.index("url") if "url" in meta_names else -1
-            cfg_idx = meta_names.index("NER_CONFIG") if "NER_CONFIG" in meta_names else (meta_names.index("ner_config") if "ner_config" in meta_names else -1)
+            cfg_idx = meta_names.index("NER_CONFIG") if "NER_CONFIG" in meta_names else -1
             per_idx = meta_names.index("NER_PER") if "NER_PER" in meta_names else -1
             org_idx = meta_names.index("NER_ORG") if "NER_ORG" in meta_names else -1
             loc_idx = meta_names.index("NER_LOC") if "NER_LOC" in meta_names else -1
@@ -131,12 +114,11 @@ class NERInferenceWorker(QThread):
 
             urls = [str(self.corpus.metas[i, url_idx]) if url_idx >= 0 else "" for i in range(total)]
             db_cache = {}
-            if not self.clear_article_cache:
-                try:
-                    valid_urls = [u for u in urls if u]
-                    db_cache = database.get_model_cache(valid_urls, "NER", model_hash)
-                except Exception:
-                    pass
+            try:
+                valid_urls = [u for u in urls if u]
+                db_cache = database.get_model_cache(valid_urls, "NER", model_hash)
+            except Exception:
+                pass
 
             cached_results = {}
             to_infer = []
@@ -150,14 +132,14 @@ class NERInferenceWorker(QThread):
                 db_row = db_cache.get(url)
                 in_row_config = str(self.corpus.metas[i, cfg_idx]) if cfg_idx >= 0 else ""
 
-                if not self.clear_article_cache and in_row_config == in_row_target_config and per_idx >= 0:
+                if in_row_config == in_row_target_config and per_idx >= 0:
                     cached_results[i] = {
                         "NER_PER": str(self.corpus.metas[i, per_idx]) if per_idx >= 0 else "",
                         "NER_ORG": str(self.corpus.metas[i, org_idx]) if org_idx >= 0 else "",
                         "NER_LOC": str(self.corpus.metas[i, loc_idx]) if loc_idx >= 0 else "",
                         "NER_MISC": str(self.corpus.metas[i, misc_idx]) if misc_idx >= 0 else ""
                     }
-                elif not self.clear_article_cache and db_row:
+                elif db_row:
                     parsed_res = None
                     try:
                         parsed_res = json.loads(db_row)
@@ -301,81 +283,9 @@ class NERInferenceWorker(QThread):
                 self.log_msg.emit(f"All {total} articles loaded from cache with matching config.")
 
             self.progress.emit(95)
-
-            var_person = StringVariable("NER_PER")
-            var_org = StringVariable("NER_ORG")
-            var_loc = StringVariable("NER_LOC")
-            var_misc = StringVariable("NER_MISC")
-            var_config = StringVariable("NER_CONFIG")
-            var_json = StringVariable("NER_JSON")
-
-            existing_metas = list(self.corpus.domain.metas)
-            existing_metas = [m for m in existing_metas if m.name not in ("entities_person", "entities_org", "entities_loc", "entities_misc", "entities_json", "ner_per", "ner_org", "ner_loc", "ner_misc", "ner_config", "ner_json", "NER_JSON")]
-
-            for v in [var_person, var_org, var_loc, var_misc, var_config, var_json]:
-                if v not in existing_metas:
-                    existing_metas.append(v)
-
-            new_domain = Domain(
-                self.corpus.domain.attributes,
-                self.corpus.domain.class_vars,
-                tuple(existing_metas)
+            new_corpus = build_ner_output_corpus(
+                self.corpus, cached_results, results_map, self.enabled_cats, in_row_target_config
             )
-
-            new_metas = np.zeros((total, len(new_domain.metas)), dtype=object)
-            for old_idx, meta in enumerate(self.corpus.domain.metas):
-                if meta in new_domain.metas:
-                    target_idx = new_domain.metas.index(meta)
-                    new_metas[:, target_idx] = self.corpus.metas[:, old_idx]
-
-            idx_person = new_domain.metas.index(var_person)
-            idx_org = new_domain.metas.index(var_org)
-            idx_loc = new_domain.metas.index(var_loc)
-            idx_misc = new_domain.metas.index(var_misc)
-            idx_config = new_domain.metas.index(var_config)
-            idx_json = new_domain.metas.index(var_json)
-
-            for i in range(total):
-                if i in cached_results:
-                    res = cached_results[i]
-                else:
-                    res = results_map.get(i, {})
-
-                p_list = [x.strip() for x in res.get("NER_PER", "").split(",") if x.strip()] if "PERSON" in self.enabled_cats else []
-                o_list = [x.strip() for x in res.get("NER_ORG", "").split(",") if x.strip()] if "ORGANIZATION" in self.enabled_cats else []
-                l_list = [x.strip() for x in res.get("NER_LOC", "").split(",") if x.strip()] if "LOCATION" in self.enabled_cats else []
-                m_list = [x.strip() for x in res.get("NER_MISC", "").split(",") if x.strip()] if "MISC" in self.enabled_cats else []
-
-                ner_dict = {
-                    "PERSON": p_list,
-                    "ORGANIZATION": o_list,
-                    "LOCATION": l_list,
-                    "MISC": m_list
-                }
-
-                new_metas[i, idx_person] = ", ".join(p_list)
-                new_metas[i, idx_org] = ", ".join(o_list)
-                new_metas[i, idx_loc] = ", ".join(l_list)
-                new_metas[i, idx_misc] = ", ".join(m_list)
-                new_metas[i, idx_json] = json.dumps(ner_dict, ensure_ascii=False)
-                new_metas[i, idx_config] = in_row_target_config
-
-            new_corpus = Table.from_numpy(
-                new_domain,
-                self.corpus.X,
-                self.corpus.Y,
-                new_metas,
-                self.corpus.W
-            )
-
-            if Corpus:
-                try:
-                    new_corpus = Corpus.from_table(new_domain, new_corpus)
-                    if hasattr(self.corpus, 'tokens'):
-                        new_corpus.tokens = self.corpus.tokens
-                except Exception:
-                    pass
-
             self.progress.emit(100)
             self.finished.emit(new_corpus)
 

@@ -20,6 +20,7 @@ except ImportError:
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.widgets.topicm_labeler.worker import LabelerWorker, TopicModelDownloadWorker
+from Addons.Czech_journals.widgets.topicm_labeler.topic_mapper import build_topic_labels_table
 from Addons.Czech_journals.utils.models import (
     find_topic_model_file,
     get_topic_maps_dir,
@@ -49,7 +50,6 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
     model_idx = Setting(0)
     threshold = Setting(15)
     include_sidetopics = Setting(True)
-    clear_model_cache = Setting(False)
     is_multi = Setting(True)
     num_threads = Setting(4)
 
@@ -74,21 +74,18 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         self.cached_raw_results = None
 
         self.discovered_models = discover_topic_models()
-        self.available_models = [m["model_name"] for m in self.discovered_models] if self.discovered_models else ["LDA", "CTM", "PAM", "Word2Vec", "GloVe"]
-        self.model_display_names = [m["orange_name"] for m in self.discovered_models] if self.discovered_models else self.available_models
+        self.available_models = [m["model_name"] if isinstance(m, dict) else m for m in self.discovered_models] if self.discovered_models else ["LDA", "CTM", "PAM", "Word2Vec", "GloVe"]
 
-        if self.available_models and (self.model_idx < 0 or self.model_idx >= len(self.available_models)):
-            self.model_idx = 0
+        box = gui.widgetBox(self.controls_panel, "Topic Model Settings")
 
-        box = gui.widgetBox(self.controls_panel, "Model Settings")
-
+        model_display_names = [m["model_name"].replace("_", " ") if isinstance(m, dict) else m.replace("_", " ") for m in self.discovered_models] if self.discovered_models else self.available_models
         self.combo_model = gui.comboBox(
-            box, self, "model_idx", items=self.model_display_names,
-            label="Select Model:", callback=self.on_model_changed
+            box, self, "model_idx", items=model_display_names,
+            label="Model:", sendSelectedValue=False, callback=self.on_model_changed
         )
 
         self.status_lbl = QLabel("Checking model status...")
-        self.status_lbl.setStyleSheet("color: #777; font-size: 11px; padding: 4px 0;")
+        self.status_lbl.setStyleSheet("font-size: 11px; font-weight: 500; padding: 4px 0;")
         box.layout().addWidget(self.status_lbl)
 
         self.download_btn = QPushButton("Download Model")
@@ -103,14 +100,14 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         self.download_progress.setVisible(False)
         box.layout().addWidget(self.download_progress)
 
-        gui.spin(
-            box, self, "threshold", 0, 100, step=1,
-            label="Probability Threshold (%):", callback=self.on_setting_changed
+        self.spin_threshold = gui.spin(
+            box, self, "threshold", 1, 100, step=1,
+            label="Confidence Threshold (%):", callback=self.on_setting_changed
         )
 
-        gui.radioButtonsInBox(
-            box, self, "topic_map_mode", btnLabels=["General", "Narrow", "None"],
-            label="TOPIC MAP", callback=self.on_setting_changed
+        self.combo_topic_level = gui.comboBox(
+            box, self, "topic_map_mode", items=["SPECIFIC", "GENERAL"],
+            label="Topic Granularity:", callback=self.on_setting_changed
         )
 
         gui.checkBox(
@@ -120,11 +117,6 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
 
         gui.checkBox(
             box, self, "ignore_noise", "Ignore 'Datový šum' mapping",
-            callback=self.on_setting_changed
-        )
-
-        gui.checkBox(
-            box, self, "clear_model_cache", "Clear topic model cache",
             callback=self.on_setting_changed
         )
 
@@ -257,7 +249,8 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
             self.Outputs.topic_labels_data.send(None)
 
     def on_setting_changed(self):
-        self.commit()
+        if self.corpus:
+            self._set_apply_pending()
 
     def commit(self):
         selected_model = self.get_selected_model_name()
@@ -265,7 +258,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
             model_file = find_topic_model_file(selected_model)
             
             map_file = ""
-            if selected_model == "PAM" and self.topic_map_mode == 0:
+            if selected_model == "PAM" and self.topic_map_mode == 1:
                 super_map = os.path.join(DATA_MAPS_DIR, "pam_super_topics_mapped.json")
                 if os.path.exists(super_map):
                     map_file = super_map
@@ -282,7 +275,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
             if not map_file and selected_model == "PAM_MODEL":
                 map_file = os.path.join(DATA_MAPS_DIR, "PAM_K25_100_Merged.json")
 
-            level_str = "super" if (selected_model == "PAM" and self.topic_map_mode == 0) else "sub"
+            level_str = "super" if (selected_model == "PAM" and self.topic_map_mode == 1) else "sub"
 
             self.Outputs.model_config.send({
                 "model_name": selected_model,
@@ -323,16 +316,11 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
             self.cached_raw_results = None
             self.cached_model_key = cache_key
 
-        clear_cache_flag = self.clear_model_cache
-        self.clear_model_cache = False
-        if clear_cache_flag:
-            self.cached_raw_results = None
-
         threads_count = self.num_threads if self.is_multi else 1
         self.worker = LabelerWorker(
             self.corpus, selected_model, self.threshold, self.include_sidetopics,
             self.topic_map_mode, getattr(self, "cached_raw_results", None),
-            clear_cache=clear_cache_flag,
+            clear_cache=False,
             num_threads=threads_count,
             ignore_noise=self.ignore_noise
         )
@@ -342,6 +330,22 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         self.worker.error.connect(self.on_worker_error)
         self.worker.start()
 
+    def _set_apply_pending(self):
+        self.apply_btn.setEnabled(True)
+        self.apply_btn.setText("APPLY MODEL")
+        self.apply_btn.setStyleSheet(
+            "background-color: #FF9800; color: white; padding: 6px; "
+            "border-radius: 4px; font-weight: bold;"
+        )
+
+    def _set_applied(self):
+        self.apply_btn.setEnabled(False)
+        self.apply_btn.setText("Applied")
+        self.apply_btn.setStyleSheet(
+            "background-color: #e2e8f0; color: #94a3b8; padding: 6px; "
+            "border-radius: 4px; font-weight: bold; border: 1px solid #cbd5e1;"
+        )
+
     def on_worker_finished(self, result_tuple):
         if result_tuple and isinstance(result_tuple, tuple):
             new_corpus, raw_results = result_tuple
@@ -349,54 +353,12 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         else:
             new_corpus = result_tuple
         self.progressBarFinished()
-        self.apply_btn.setEnabled(True)
+        self._set_applied()
         if new_corpus:
             self.log_activity("Inference complete! Outputting mapped data.")
             self.Outputs.corpus.send(new_corpus)
 
-            meta_names = [m.name for m in new_corpus.domain.metas]
-            url_idx = meta_names.index("url") if "url" in meta_names else -1
-            topics_idx = meta_names.index("TOPICS") if "TOPICS" in meta_names else -1
-
-            all_parsed = []
-            topic_names = []
-            N = len(new_corpus)
-
-            for i in range(N):
-                raw_json = str(new_corpus.metas[i, topics_idx]) if topics_idx >= 0 else "[]"
-                try:
-                    parsed = json.loads(raw_json)
-                except Exception:
-                    parsed = []
-                if not isinstance(parsed, list):
-                    parsed = []
-                all_parsed.append(parsed)
-                for item in parsed:
-                    if isinstance(item, dict):
-                        t_name = item.get("name")
-                        if t_name and t_name not in topic_names:
-                            topic_names.append(t_name)
-
-            topic_names.sort()
-            topic_vars = [ContinuousVariable(t) for t in topic_names]
-            var_url = StringVariable("url")
-            table_domain = Domain(attributes=topic_vars, metas=[var_url])
-
-            X = np.zeros((N, len(topic_vars)), dtype=float)
-            M = np.empty((N, 1), dtype=object)
-
-            topic_idx_map = {name: idx for idx, name in enumerate(topic_names)}
-
-            for i in range(N):
-                M[i, 0] = str(new_corpus.metas[i, url_idx]) if url_idx >= 0 else ""
-                for item in all_parsed[i]:
-                    if isinstance(item, dict):
-                        t_name = item.get("name")
-                        t_val = item.get("value", 0.0)
-                        if t_name in topic_idx_map:
-                            X[i, topic_idx_map[t_name]] = float(t_val)
-
-            topics_table = Table.from_numpy(table_domain, X=X, metas=M)
+            topics_table = build_topic_labels_table(new_corpus)
             self.Outputs.topic_labels_data.send(topics_table)
         else:
             self.log_activity("Inference finished but no data returned.")
@@ -404,7 +366,8 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
 
     def on_worker_error(self, message):
         self.progressBarFinished()
-        self.apply_btn.setEnabled(True)
+        self._set_apply_pending()
         self.log_activity(f"ERROR: {message}")
         print(f"Topic Labeler Error: {message}")
         QMessageBox.critical(self, "Labeler Error", f"An error occurred during topic inference:\n\n{message}")
+

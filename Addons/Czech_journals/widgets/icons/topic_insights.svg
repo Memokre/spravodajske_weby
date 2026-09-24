@@ -1,18 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  
-  <!-- Document -->
-  <path d="M 32 20 h 22 l 14 14 v 46 h -36 z" fill="#ffffff" stroke="#334155" stroke-width="3.5" stroke-linejoin="round"/>
-  <!-- Fold -->
-  <path d="M 54 20 v 14 h 14" fill="none" stroke="#334155" stroke-width="3.5" stroke-linejoin="round"/>
-  
-  <!-- Text Lines -->
-  <line x1="42" y1="40" x2="58" y2="40" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
-  <line x1="42" y1="50" x2="64" y2="50" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
-  <line x1="42" y1="60" x2="52" y2="60" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
-  
-  <!-- Magnifying Glass -->
-  <circle cx="62" cy="65" r="14" fill="#ffffff" stroke="#2563eb" stroke-width="4"/>
-  <line x1="72" y1="75" x2="84" y2="87" stroke="#2563eb" stroke-width="5" stroke-linecap="round"/>
-  <!-- Inner glass reflection -->
-  <path d="M 54 60 a 9 9 0 0 1 10 -3" fill="none" stroke="#93c5fd" stroke-width="2" stroke-linecap="round"/>
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+  <rect x="34" y="14" width="60" height="80" rx="3" fill="#ffffff" stroke="#333333" stroke-width="4"/>
+  <line x1="46" y1="32" x2="82" y2="32" stroke="#555555" stroke-width="3" stroke-linecap="round"/>
+  <line x1="46" y1="44" x2="82" y2="44" stroke="#555555" stroke-width="3" stroke-linecap="round"/>
+  <path d="M42 62 l22 -22 h38 v38 l-22 22 z" fill="#ff9800" stroke="#333333" stroke-width="3.5" stroke-linejoin="round"/>
+  <circle cx="90" cy="52" r="5" fill="#ffffff" stroke="#333333" stroke-width="2"/>
+  <circle cx="72" cy="80" r="19" fill="#e0f2fe" stroke="#333333" stroke-width="3.5"/>
+  <circle cx="72" cy="80" r="14" fill="#ffffff" opacity="0.6"/>
+  <line x1="86" y1="94" x2="108" y2="116" stroke="#333333" stroke-width="6" stroke-linecap="round"/>
+  <line x1="86" y1="94" x2="108" y2="116" stroke="#2563eb" stroke-width="3" stroke-linecap="round"/>
+  <path d="M 64 74 A 9 9 0 0 1 76 71" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round"/>
 </svg>

@@ -83,13 +83,18 @@ class CzechJournalsBaseWidget(OWWidget, openclass=True):
                 border: none;
                 border-radius: 4px;
             }}
-            QPushButton:hover {{
+            QPushButton:enabled:hover {{
                 background-color: #4CAF50;
             }}
             QPushButton:disabled {{
-                background-color: #cccccc;
-                color: #666666;
+                background-color: #e2e8f0;
+                color: #94a3b8;
+                border: 1px solid #cbd5e1;
             }}
         """
         btn.setStyleSheet(style)
         return btn
+
+    def progressBarSet(self, value, *args, **kwargs):
+        if getattr(self, "processingState", 0) == 1:
+            super().progressBarSet(value, *args, **kwargs)

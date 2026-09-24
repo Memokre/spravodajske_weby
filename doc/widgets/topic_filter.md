@@ -10,8 +10,9 @@ Signals
 - **Corpus**
 
 **Outputs**:
-- **Matches Filter (Corpus)**
-- **Opposite Filter (Corpus)**
+- **Matches Filter (Corpus)**: Articles matching the active topic filtering criteria.
+- **Selected Rules (Table)**: Data table listing active topic filter rules, thresholds, and average ratios.
+- **Opposite Filter (Corpus)**: Articles not matching the active topic filtering criteria.
 
 Description
 -----------

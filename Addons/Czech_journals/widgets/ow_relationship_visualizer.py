@@ -22,6 +22,7 @@ from .relationship_visualizer.svg_generator import (
 from .relationship_visualizer.canvas_widget import InteractiveGraphCanvas
 from .relationship_visualizer.type_dropdown import HighlightTypeDropdown
 from .relationship_visualizer.export_dialog import ExportDialog
+from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 
 class OWRelationshipVisualizer(OWWidget):
     name = "Relationship Visualizer"
@@ -34,13 +35,13 @@ class OWRelationshipVisualizer(OWWidget):
     want_main_area = False
     resizing_enabled = True
 
-    max_nodes = Setting(60)
-    density_pct = Setting(35)
-    display_all_nodes = Setting(False)
-    show_labels = Setting(True)
-    show_arrows = Setting(True)
-    dark_mode = Setting(False)
-    highlighted_types = Setting(["Topic", "Person", "Organization", "Location", "Misc", "Source", "Article", "Entity"])
+    max_nodes = Setting(60, schema_only=True)
+    density_pct = Setting(35, schema_only=True)
+    display_all_nodes = Setting(False, schema_only=True)
+    show_labels = Setting(True, schema_only=True)
+    show_arrows = Setting(True, schema_only=True)
+    dark_mode = Setting(False, schema_only=True)
+    highlighted_types = Setting(["Topic", "Person", "Organization", "Location", "Misc", "Source", "Article", "Entity"], schema_only=True)
 
     class Inputs:
         visualizer_table = Input("Visualizer Table", Table)
@@ -74,7 +75,7 @@ class OWRelationshipVisualizer(OWWidget):
         box_filters = gui.widgetBox(self.sidebar, "Topology & Complexity")
         gui.spin(
             box_filters, self, "max_nodes",
-            minv=10, maxv=300, step=10,
+            minv=1, maxv=1000000, step=10, controlWidth=80,
             label="Max Visible Nodes:",
             callback=self._mark_dirty
         )
@@ -220,6 +221,7 @@ class OWRelationshipVisualizer(OWWidget):
     def _mark_dirty(self):
         self._is_dirty = True
         self.btn_generate.setEnabled(True)
+        mark_workflow_unsaved(self)
 
     def _on_generate_clicked(self):
         self._is_dirty = False
@@ -296,6 +298,7 @@ class OWRelationshipVisualizer(OWWidget):
         self.canvas.show_labels = self.show_labels
         self.canvas.show_arrows = self.show_arrows
         self.canvas.update()
+        mark_workflow_unsaved(self)
 
     def _reset_canvas_view(self):
         self.canvas.reset_view()
@@ -306,6 +309,8 @@ class OWRelationshipVisualizer(OWWidget):
     def _on_highlight_types_changed(self, active_types):
         self.highlighted_types = active_types
         self.canvas.set_highlighted_types(active_types)
+        mark_workflow_unsaved(self)
+
 
     def _open_export_dialog(self):
         if not self.active_graph or not self.positions:

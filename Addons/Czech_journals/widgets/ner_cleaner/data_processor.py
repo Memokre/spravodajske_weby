@@ -40,7 +40,7 @@ def extract_entities_from_corpus(corpus):
     extracted.sort(key=lambda x: (-x["freq"], x["name"]))
     return extracted
 
-def apply_cleaning_rules(corpus, mapping_rules, extracted_entities, min_freq=2, progress_cb=None):
+def apply_cleaning_rules(corpus, mapping_rules, extracted_entities, min_freq=2, progress_cb=None, is_stopped_cb=None):
     if not corpus:
         return None, None
 
@@ -85,6 +85,8 @@ def apply_cleaning_rules(corpus, mapping_rules, extracted_entities, min_freq=2, 
     total_rows = len(new_metas)
 
     for row_idx in range(total_rows):
+        if is_stopped_cb and is_stopped_cb():
+            return None, None
         new_col_parts = {c_idx: [] for c_idx in col_indices}
 
         for col_idx in col_indices:

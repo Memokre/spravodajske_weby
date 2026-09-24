@@ -26,7 +26,7 @@ def get_available_timeline_targets(v_info):
         targets.append(("SOURCE", "News Sources (Volume)"))
     return targets
 
-def extract_timeline_dataframe(corpus, v_info, target_type, target_opts):
+def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stopped_cb=None):
     date_var = v_info.get("date")
     if not date_var:
         return pd.DataFrame(), []
@@ -38,6 +38,8 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts):
         var_topics = v_info.get("topics")
         use_dominant = target_opts.get("use_dominant", False)
         for row in corpus:
+            if is_stopped_cb and is_stopped_cb():
+                return pd.DataFrame(), []
             dt = parse_date_value(row[date_var])
             if dt is None:
                 continue
@@ -190,13 +192,16 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts):
         return pd.DataFrame(), []
 
     df = pd.DataFrame(records)
+    df["date"] = pd.to_datetime(df["date"])
+    if getattr(df["date"].dt, "tz", None) is not None:
+        df["date"] = df["date"].dt.tz_localize(None)
     df = df.set_index("date")
     df = df.fillna(0.0)
     series_list = [{"id": k, "name": k, "color": v} for k, v in series_meta.items()]
     return df, series_list
 
-def process_universal_timeline(corpus, v_info, target_type, target_opts, normalize=True, remove_empty=True, min_occurrence=1):
-    df, series_meta = extract_timeline_dataframe(corpus, v_info, target_type, target_opts)
+def process_universal_timeline(corpus, v_info, target_type, target_opts, normalize=True, remove_empty=True, min_occurrence=1, is_stopped_cb=None):
+    df, series_meta = extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stopped_cb=is_stopped_cb)
     if df.empty or not series_meta:
         return {"topics": [], "daily": [], "weekly": []}
 

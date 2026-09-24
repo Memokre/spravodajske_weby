@@ -1,15 +1,17 @@
+import re
 import sys
 import json
 import numpy as np
 from AnyQt.QtCore import pyqtSignal, QThread, Qt
-from AnyQt.QtWidgets import QMessageBox, QGroupBox, QVBoxLayout, QHBoxLayout
+from AnyQt.QtWidgets import QMessageBox, QGroupBox, QVBoxLayout, QHBoxLayout, QLabel
 
 from Orange.widgets import gui
-from Orange.widgets.widget import Input, Output
+from Orange.widgets.widget import Input, Output, OWWidget, Msg
 from Orange.widgets.settings import Setting
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.utils import funcs
+from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 
 TRY_CORPUS = False
 try:
@@ -19,7 +21,8 @@ try:
 except ImportError:
     pass
 
-from Addons.Czech_journals.widgets.corpus_cleaner.cleaner_worker import CleanerWorker
+from Addons.Czech_journals.widgets.corpus_cleaner.cleaner_worker import CleanerWorker, PosTagDiscoveryWorker
+from Addons.Czech_journals.widgets.corpus_cleaner.pos_dropdown import PosTagDropdown
 
 class OWCorpusCleaner(CzechJournalsBaseWidget):
     name = "Corpus Cleaner"
@@ -34,12 +37,8 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
     height = 400
 
     
-    keep_nouns = Setting(True)
-    keep_verbs = Setting(True)
-    keep_adj = Setting(True)
-    keep_propn = Setting(True)
-    keep_adv = Setting(False)
-    keep_ner = Setting(True)
+    selected_pos_tags = Setting(["NOUN", "VERB", "ADJ", "PROPN"], schema_only=True)
+    available_pos_tags = Setting(["NOUN", "VERB", "ADJ", "ADV", "PROPN"], schema_only=True)
     apply_bigrams = Setting(False)
     
     use_min_len = Setting(True)
@@ -47,11 +46,17 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
     use_max_len = Setting(False)
     max_len = Setting(20)
 
+    keep_original_text = Setting(True)
+    keep_tagged_content = Setting(False)
+
     class Inputs:
         data = Input("Corpus", Corpus) if TRY_CORPUS else None
 
     class Outputs:
         corpus = Output("Corpus", Corpus) if TRY_CORPUS else None
+
+    class Warning(OWWidget.Warning):
+        no_lemmas = Msg("Input Corpus lacks lemmatized tokens ('tagged_content'). Please connect a Lemmatizer before cleaning.")
 
     def __init__(self):
         super().__init__()
@@ -66,11 +71,22 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
 
         box_filter = gui.widgetBox(self.controls_panel, "Filter Words (POS)")
         gui.checkBox(box_filter, self, "apply_bigrams", "Apply Known Bigrams", callback=self.on_settings_changed)
-        gui.checkBox(box_filter, self, "keep_nouns", "Nouns (NOUN)", callback=self.on_settings_changed)
-        gui.checkBox(box_filter, self, "keep_verbs", "Verbs (VERB)", callback=self.on_settings_changed)
-        gui.checkBox(box_filter, self, "keep_adj", "Adjectives (ADJ)", callback=self.on_settings_changed)
-        gui.checkBox(box_filter, self, "keep_adv", "Adverbs (ADV)", callback=self.on_settings_changed)
-        gui.checkBox(box_filter, self, "keep_propn", "Proper Nouns (PROPN)", callback=self.on_settings_changed)
+
+        lbl_pos = QLabel("Allowed POS Tags:")
+        lbl_pos.setStyleSheet("font-size: 11px; color: #334155; font-weight: bold; margin-top: 6px;")
+        box_filter.layout().addWidget(lbl_pos)
+
+        self.dropdown_pos = PosTagDropdown(
+            self.available_pos_tags,
+            self.selected_pos_tags,
+            self
+        )
+        self.dropdown_pos.selectionChanged.connect(self._on_pos_selection_changed)
+        box_filter.layout().addWidget(self.dropdown_pos)
+
+        box_retention = gui.widgetBox(self.controls_panel, "Corpus Retention")
+        gui.checkBox(box_retention, self, "keep_original_text", "Keep Original Body", callback=self.on_settings_changed)
+        gui.checkBox(box_retention, self, "keep_tagged_content", "Keep Tagged Content", callback=self.on_settings_changed)
 
         self.controls_layout.addSpacing(20)
         self.apply_btn = self.build_action_button("APPLY FILTER")
@@ -79,17 +95,61 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
         self.controls_layout.addWidget(self.apply_btn)
         self.controls_layout.addStretch()
 
+        self.pos_worker = None
         self.log_activity("Cleaner initialized.")
+
+    def _stop_workers(self):
+        if self.pos_worker and self.pos_worker.isRunning():
+            self.pos_worker.stop()
+            if not self.pos_worker.wait(500):
+                self.pos_worker.terminate()
+                self.pos_worker.wait()
+            self.pos_worker = None
+        if self.worker and self.worker.isRunning():
+            self.worker.stop()
+            if not self.worker.wait(500):
+                self.worker.terminate()
+                self.worker.wait()
+            self.worker = None
+
+    def onDeleteWidget(self):
+        self._stop_workers()
+        super().onDeleteWidget()
+
+    def _on_pos_selection_changed(self, active_list):
+        self.selected_pos_tags = list(active_list)
+        mark_workflow_unsaved(self)
+        self.on_settings_changed()
 
     @Inputs.data
     def set_data(self, data):
+        self._stop_workers()
         self.corpus = data
+        self.Warning.no_lemmas.clear()
         if self.corpus:
             self.log_activity(f"Received {len(self.corpus)} articles.")
-            self.commit()
+            self.pos_worker = PosTagDiscoveryWorker(self.corpus)
+            self.pos_worker.finished.connect(self._on_pos_tags_discovered)
+            self.pos_worker.error.connect(self._on_pos_tags_error)
+            self.pos_worker.start()
         else:
             self.log_activity("Data disconnected.")
             self.Outputs.corpus.send(None)
+
+    def _on_pos_tags_discovered(self, tags):
+        if tags:
+            self.available_pos_tags = tags
+            self.dropdown_pos.set_available_tags(tags)
+            self.selected_pos_tags = list(self.dropdown_pos.selected)
+            self.log_activity(f"Loaded {len(tags)} POS tags from corpus: {', '.join(tags)}")
+        else:
+            self.Warning.no_lemmas()
+            self.log_activity("No POS tags detected in corpus. Using standard POS tags.")
+        self.commit()
+
+    def _on_pos_tags_error(self, message):
+        self.log_activity(f"POS tag discovery error: {message}")
+        self.commit()
 
     def on_settings_changed(self):
         if not self.corpus:
@@ -109,11 +169,10 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
             "min_len": self.min_len,
             "use_max_len": self.use_max_len,
             "max_len": self.max_len,
-            "keep_nouns": self.keep_nouns,
-            "keep_verbs": self.keep_verbs,
-            "keep_adj": self.keep_adj,
-            "keep_adv": self.keep_adv,
-            "keep_propn": self.keep_propn
+            "apply_bigrams": self.apply_bigrams,
+            "selected_pos": sorted(list(self.selected_pos_tags)),
+            "keep_original_text": self.keep_original_text,
+            "keep_tagged_content": self.keep_tagged_content,
         }
 
     def commit(self):
@@ -126,20 +185,22 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
         self.apply_btn.setText("APPLY FILTER")
 
         if self.worker and self.worker.isRunning():
-            self.worker.terminate()
-            self.worker.wait()
+            self.worker.stop()
+            if not self.worker.wait(500):
+                self.worker.terminate()
+                self.worker.wait()
+            self.worker = None
 
         settings = {
-            "keep_nouns": self.keep_nouns,
-            "keep_verbs": self.keep_verbs,
-            "keep_adj": self.keep_adj,
-            "keep_adv": self.keep_adv,
-            "keep_propn": self.keep_propn,
-            "keep_ner": self.keep_ner,
+            "selected_pos": list(self.selected_pos_tags),
+            "available_pos": list(self.available_pos_tags),
+            "apply_bigrams": self.apply_bigrams,
             "use_min_len": self.use_min_len,
             "min_len": self.min_len,
             "use_max_len": self.use_max_len,
             "max_len": self.max_len,
+            "keep_original_text": self.keep_original_text,
+            "keep_tagged_content": self.keep_tagged_content,
         }
 
         self.progressBarInit() 

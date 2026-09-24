@@ -1,3 +1,4 @@
+import numpy as np
 from AnyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame, QScrollArea
 )
@@ -5,6 +6,7 @@ from AnyQt.QtCore import Qt
 from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets import gui
 from Orange.widgets.settings import Setting
+from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
 try:
     from orangecontrib.text.corpus import Corpus
@@ -21,6 +23,56 @@ from .sentiment_filter.ui_builder import (
     build_polarity_ui_rows,
     build_emotion_ui_rows
 )
+from .sentiment_filter.workers import (
+    SentimentExtractWorker,
+    SentimentFilterWorker
+)
+
+def build_selected_sentiment_table(polarity_rules, emotion_rules, stats=None):
+    active_pol = {k: v for k, v in polarity_rules.items() if v.get("rule", "none") != "none"}
+    active_emo = {k: v for k, v in emotion_rules.items() if v.get("rule", "none") != "none"}
+    if not active_pol and not active_emo:
+        return None
+    var_cat = StringVariable("Category")
+    var_target = StringVariable("Target")
+    var_rule = StringVariable("Rule")
+    var_thresh = ContinuousVariable("Threshold")
+    var_median = ContinuousVariable("Median")
+    domain = Domain([var_thresh, var_median], metas=[var_cat, var_target, var_rule])
+    all_rules = []
+    for k, v in active_pol.items():
+        all_rules.append(("Polarity", k, v))
+    for k, v in active_emo.items():
+        all_rules.append(("Emotion", k, v))
+    n = len(all_rules)
+    x_data = np.zeros((n, 2), dtype=np.float64)
+    metas = np.empty((n, 3), dtype=object)
+    pol_stats = stats.get("polarity", {}) if stats else {}
+    emo_stats = stats.get("emotion", {}) if stats else {}
+    for i, (cat, key, rdata) in enumerate(all_rules):
+        rule = rdata.get("rule", "none")
+        if rule in ("top", "dominant"):
+            top_x = rdata.get("top_x", 1)
+            rule_label = f"Top {top_x}"
+            thresh_val = float(top_x)
+        elif rule == "prob":
+            min_prob = rdata.get("min_prob", 0.50)
+            rule_label = f"Prob >= {min_prob:.2f}"
+            thresh_val = float(min_prob)
+        else:
+            rule_label = str(rule)
+            thresh_val = 0.0
+        med_val = 0.0
+        if cat == "Polarity" and key in pol_stats:
+            med_val = float(pol_stats[key].get("median_prob", 0.0))
+        elif cat == "Emotion" and key in emo_stats:
+            med_val = float(emo_stats[key].get("median_prob", 0.0))
+        x_data[i, 0] = thresh_val
+        x_data[i, 1] = med_val
+        metas[i, 0] = str(cat)
+        metas[i, 1] = str(key).capitalize()
+        metas[i, 2] = str(rule_label)
+    return Table.from_numpy(domain, x_data, metas=metas)
 
 class OWSentimentFilter(OWWidget):
     name = "Sentiment Filter"
@@ -28,12 +80,14 @@ class OWSentimentFilter(OWWidget):
     description = "Filter corpus dynamically by article sentiment polarity and emotional tone values."
     icon = "icons/sentiment_filter.svg"
     priority = 62
+    category = "Czech Journals"
 
     class Inputs:
         corpus = Input("Corpus", Corpus) if Corpus else None
 
     class Outputs:
-        matching_corpus = Output("Matches Filter (Corpus)", Corpus) if Corpus else None
+        matching_corpus = Output("Matches Filter (Corpus)", Corpus, default=True) if Corpus else None
+        selected_rules = Output("Selected Rules (Table)", Table)
         opposite_corpus = Output("Opposite Filter (Corpus)", Corpus) if Corpus else None
 
     class Warning(OWWidget.Warning):
@@ -43,9 +97,10 @@ class OWSentimentFilter(OWWidget):
     resizing_enabled = True
 
     combination_mode = Setting(0)
+    polarity_match_mode = Setting(0)
+    emotion_match_mode = Setting(0)
     rule_match_mode = Setting(0)
     exclude_unlabeled = Setting(False)
-    auto_apply = Setting(True)
     polarity_rules = Setting({}, schema_only=True)
     emotion_rules = Setting({}, schema_only=True)
 
@@ -54,47 +109,47 @@ class OWSentimentFilter(OWWidget):
         self.corpus = None
         self.records = []
         self.corpus_stats = {}
+        self._extract_worker = None
+        self._filter_worker = None
+
+        if self.rule_match_mode != 0 and self.polarity_match_mode == 0 and self.emotion_match_mode == 0:
+            self.polarity_match_mode = self.rule_match_mode
+            self.emotion_match_mode = self.rule_match_mode
 
         self._ensure_rules_initialized()
 
-        self.resize(860, 640)
+        self.resize(880, 560)
         self.controlArea.layout().setContentsMargins(8, 8, 8, 8)
 
-        box_mode = gui.widgetBox(self.controlArea, "Filtering Mode & Logic")
-
-        mode_h = QHBoxLayout()
-        gui.radioButtons(
-            mode_h, self, "combination_mode",
-            btnLabels=["Match BOTH (Polarity AND Emotion)", "Match EITHER (Polarity OR Emotion)"],
-            orientation=Qt.Vertical,
-            callback=self._on_setting_changed
-        )
-        gui.radioButtons(
-            mode_h, self, "rule_match_mode",
-            btnLabels=["Match ANY active rule in group (OR)", "Match ALL active rules in group (AND)"],
-            orientation=Qt.Vertical,
-            callback=self._on_setting_changed
-        )
-        box_mode.layout().addLayout(mode_h)
-
-        extra_row = QHBoxLayout()
+        top_bar = gui.hBox(self.controlArea)
+        top_bar.layout().setContentsMargins(4, 2, 4, 6)
         gui.checkBox(
-            extra_row, self, "exclude_unlabeled",
+            top_bar, self, "exclude_unlabeled",
             label="Exclude unclassified / unlabeled articles",
             callback=self._on_setting_changed
         )
-        extra_row.addStretch()
+        top_bar.layout().addStretch()
 
         btn_reset = QPushButton("Reset All Rules")
         btn_reset.setStyleSheet("padding: 3px 10px; font-size: 11px;")
         btn_reset.clicked.connect(self.reset_all_rules)
-        extra_row.addWidget(btn_reset)
-        box_mode.layout().addLayout(extra_row)
+        top_bar.layout().addWidget(btn_reset)
 
         rules_container = QHBoxLayout()
+        rules_container.setSpacing(6)
 
         box_polarity = gui.widgetBox(self.controlArea, "Sentiment Polarity Rules")
         box_polarity.layout().setContentsMargins(6, 6, 6, 6)
+
+        pol_mode_box = gui.hBox(box_polarity)
+        pol_mode_box.layout().setContentsMargins(2, 0, 2, 4)
+        gui.radioButtons(
+            pol_mode_box, self, "polarity_match_mode",
+            btnLabels=["Match ANY (OR)", "Match ALL (AND)"],
+            orientation=Qt.Horizontal,
+            callback=self._on_setting_changed
+        )
+
         self.polarity_widget = QWidget()
         self.polarity_layout = QVBoxLayout(self.polarity_widget)
         self.polarity_layout.setContentsMargins(0, 0, 0, 0)
@@ -102,8 +157,38 @@ class OWSentimentFilter(OWWidget):
         box_polarity.layout().addWidget(self.polarity_widget)
         rules_container.addWidget(box_polarity, stretch=1)
 
+        center_container = QWidget()
+        center_layout = QVBoxLayout(center_container)
+        center_layout.setContentsMargins(0, 0, 0, 0)
+        center_layout.setAlignment(Qt.AlignCenter)
+        center_container.setFixedWidth(80)
+
+        center_layout.addStretch()
+        center_box = gui.widgetBox(center_container, "Logic")
+        center_box.layout().setAlignment(Qt.AlignCenter)
+        center_box.layout().setContentsMargins(4, 8, 4, 8)
+        gui.radioButtons(
+            center_box, self, "combination_mode",
+            btnLabels=["AND", "OR"],
+            orientation=Qt.Vertical,
+            callback=self._on_setting_changed
+        )
+        center_layout.addWidget(center_box)
+        center_layout.addStretch()
+        rules_container.addWidget(center_container, stretch=0)
+
         box_emotion = gui.widgetBox(self.controlArea, "Emotional Tone Rules")
         box_emotion.layout().setContentsMargins(6, 6, 6, 6)
+
+        emo_mode_box = gui.hBox(box_emotion)
+        emo_mode_box.layout().setContentsMargins(2, 0, 2, 4)
+        gui.radioButtons(
+            emo_mode_box, self, "emotion_match_mode",
+            btnLabels=["Match ANY (OR)", "Match ALL (AND)"],
+            orientation=Qt.Horizontal,
+            callback=self._on_setting_changed
+        )
+
         self.emotion_widget = QWidget()
         self.emotion_layout = QVBoxLayout(self.emotion_widget)
         self.emotion_layout.setContentsMargins(0, 0, 0, 0)
@@ -117,49 +202,95 @@ class OWSentimentFilter(OWWidget):
         self.lbl_summary.setStyleSheet("color: #475569; font-size: 11px; padding: 4px; font-weight: bold;")
         self.controlArea.layout().addWidget(self.lbl_summary)
 
-        gui.auto_commit(self.controlArea, self, "auto_apply", "Apply Filter", box=False)
+        self.apply_btn = QPushButton("Apply Filter")
+        self.apply_btn.clicked.connect(self.commit)
+        self.controlArea.layout().addWidget(self.apply_btn)
 
+        self._set_applied()
         self.rebuild_ui()
+
+    def _set_apply_pending(self):
+        self.apply_btn.setEnabled(True)
+        self.apply_btn.setText("Apply Filter")
+        self.apply_btn.setStyleSheet(
+            "background-color: #FF9800; color: white; padding: 6px; "
+            "border-radius: 4px; font-weight: bold;"
+        )
+
+    def _set_applied(self):
+        self.apply_btn.setEnabled(False)
+        self.apply_btn.setText("Applied")
+        self.apply_btn.setStyleSheet(
+            "background-color: #e2e8f0; color: #94a3b8; padding: 6px; "
+            "border-radius: 4px; font-weight: bold; border: 1px solid #cbd5e1;"
+        )
 
     def _ensure_rules_initialized(self):
         if not isinstance(self.polarity_rules, dict):
             self.polarity_rules = {}
         for k in POLARITY_KEYS:
             if k not in self.polarity_rules:
-                self.polarity_rules[k] = {"rule": "none", "min_score": 0.0, "min_prob": 0.50}
+                self.polarity_rules[k] = {"rule": "none", "top_x": 1, "min_prob": 0.50}
+            else:
+                if "top_x" not in self.polarity_rules[k]:
+                    self.polarity_rules[k]["top_x"] = 1
+                if "min_prob" not in self.polarity_rules[k]:
+                    self.polarity_rules[k]["min_prob"] = 0.50
 
         if not isinstance(self.emotion_rules, dict):
             self.emotion_rules = {}
         for k in EMOTION_KEYS:
             if k not in self.emotion_rules:
-                self.emotion_rules[k] = {"rule": "none", "min_score": 0.0, "min_prob": 0.50}
+                self.emotion_rules[k] = {"rule": "none", "top_x": 1, "min_prob": 0.50}
+            else:
+                if "top_x" not in self.emotion_rules[k]:
+                    self.emotion_rules[k]["top_x"] = 1
+                if "min_prob" not in self.emotion_rules[k]:
+                    self.emotion_rules[k]["min_prob"] = 0.50
 
     def reset_all_rules(self):
+        pol_stats = self.corpus_stats.get("polarity", {}) if self.corpus_stats else {}
         for k in POLARITY_KEYS:
-            self.polarity_rules[k] = {"rule": "none", "min_score": 0.0, "min_prob": 0.50}
+            med_val = pol_stats.get(k, {}).get("median_prob", 0.50)
+            self.polarity_rules[k] = {"rule": "none", "top_x": 1, "min_prob": med_val}
+        emo_stats = self.corpus_stats.get("emotion", {}) if self.corpus_stats else {}
         for k in EMOTION_KEYS:
-            self.emotion_rules[k] = {"rule": "none", "min_score": 0.0, "min_prob": 0.50}
+            med_val = emo_stats.get(k, {}).get("median_prob", 0.50)
+            self.emotion_rules[k] = {"rule": "none", "top_x": 1, "min_prob": med_val}
         self.polarity_rules = dict(self.polarity_rules)
         self.emotion_rules = dict(self.emotion_rules)
         self.rebuild_ui()
-        self.commit.deferred()
+        self.commit()
 
     def _on_rule_updated(self):
         self.polarity_rules = dict(self.polarity_rules)
         self.emotion_rules = dict(self.emotion_rules)
-        if self.auto_apply:
-            self.commit.deferred()
+        self._set_apply_pending()
 
     def _on_setting_changed(self):
-        if self.auto_apply:
-            self.commit.deferred()
+        self._set_apply_pending()
 
     def rebuild_ui(self):
         build_polarity_ui_rows(self)
         build_emotion_ui_rows(self)
 
+    def _stop_workers(self):
+        if self._extract_worker and self._extract_worker.isRunning():
+            self._extract_worker.stop()
+            if not self._extract_worker.wait(500):
+                self._extract_worker.terminate()
+                self._extract_worker.wait()
+            self._extract_worker = None
+        if self._filter_worker and self._filter_worker.isRunning():
+            self._filter_worker.stop()
+            if not self._filter_worker.wait(500):
+                self._filter_worker.terminate()
+                self._filter_worker.wait()
+            self._filter_worker = None
+
     @Inputs.corpus
     def set_corpus(self, corpus):
+        self._stop_workers()
         self.corpus = corpus
         self.Warning.no_sentiment.clear()
 
@@ -171,21 +302,48 @@ class OWSentimentFilter(OWWidget):
             self._clear_outputs()
             return
 
-        self.records, self.corpus_stats = extract_sentiment_records(self.corpus)
+        self._extract_worker = SentimentExtractWorker(self.corpus)
+        self._extract_worker.finished.connect(self._on_extract_finished)
+        self._extract_worker.start()
+
+    def _on_extract_finished(self, res):
+        records, stats = res
+        self.records = records
+        self.corpus_stats = stats
 
         has_pol = self.corpus_stats.get("has_polarity_data", False)
         has_emo = self.corpus_stats.get("has_emotion_data", False)
 
         if not has_pol and not has_emo:
             self.Warning.no_sentiment()
+        else:
+            self.Warning.clear()
+
+        pol_stats = stats.get("polarity", {})
+        for k in POLARITY_KEYS:
+            if self.polarity_rules.get(k, {}).get("rule", "none") == "none":
+                med_val = pol_stats.get(k, {}).get("median_prob", 0.50)
+                self.polarity_rules[k]["min_prob"] = med_val
+                self.polarity_rules[k]["top_x"] = 1
+
+        emo_stats = stats.get("emotion", {})
+        for k in EMOTION_KEYS:
+            if self.emotion_rules.get(k, {}).get("rule", "none") == "none":
+                med_val = emo_stats.get(k, {}).get("median_prob", 0.50)
+                self.emotion_rules[k]["min_prob"] = med_val
+                self.emotion_rules[k]["top_x"] = 1
+
+        self.polarity_rules = dict(self.polarity_rules)
+        self.emotion_rules = dict(self.emotion_rules)
 
         self.rebuild_ui()
-        self.commit.now()
+        self.commit()
 
     def _clear_outputs(self):
         if Corpus:
             self.Outputs.matching_corpus.send(None)
             self.Outputs.opposite_corpus.send(None)
+        self.Outputs.selected_rules.send(None)
 
     def _send_data(self, data_slice, is_filtered=True):
         if not Corpus or not self.corpus:
@@ -205,23 +363,37 @@ class OWSentimentFilter(OWWidget):
             else:
                 self.Outputs.opposite_corpus.send(None)
 
-    @gui.deferred
     def commit(self):
         if not self.corpus or not self.records:
             self._clear_outputs()
             self.lbl_summary.setText("No corpus connected.")
+            self._set_applied()
             return
 
-        matching_indices, opposite_indices = evaluate_sentiment_filter(
+        self._set_applied()
+
+        if self._filter_worker and self._filter_worker.isRunning():
+            self._filter_worker.stop()
+            if not self._filter_worker.wait(300):
+                self._filter_worker.terminate()
+                self._filter_worker.wait()
+            self._filter_worker = None
+
+        self._filter_worker = SentimentFilterWorker(
             self.records,
             self.polarity_rules,
             self.emotion_rules,
             self.combination_mode,
-            self.rule_match_mode,
+            self.polarity_match_mode,
+            self.emotion_match_mode,
             self.exclude_unlabeled
         )
+        self._filter_worker.finished.connect(self._on_filter_finished)
+        self._filter_worker.start()
 
-        total = len(self.corpus)
+    def _on_filter_finished(self, res):
+        matching_indices, opposite_indices = res
+        total = len(self.corpus) if self.corpus else 0
         m_cnt = len(matching_indices)
         o_cnt = len(opposite_indices)
         m_pct = (m_cnt / total * 100.0) if total > 0 else 0.0
@@ -233,6 +405,13 @@ class OWSentimentFilter(OWWidget):
 
         self._send_data(matching_indices, is_filtered=True)
         self._send_data(opposite_indices, is_filtered=False)
+        rules_table = build_selected_sentiment_table(self.polarity_rules, self.emotion_rules, self.corpus_stats)
+        self.Outputs.selected_rules.send(rules_table)
+        self._set_applied()
+
+    def onDeleteWidget(self):
+        self._stop_workers()
+        super().onDeleteWidget()
 
 if __name__ == "__main__":
     from AnyQt.QtWidgets import QApplication

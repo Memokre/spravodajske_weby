@@ -10,8 +10,9 @@ Signals
 - **Corpus**
 
 **Outputs**:
-- **Matches Filter (Corpus)**
-- **Opposite Filter (Corpus)**
+- **Matches Filter (Corpus)**: Articles matching the active sentiment criteria.
+- **Selected Rules (Table)**: Data table listing active sentiment and emotion rules, thresholds, and corpus medians.
+- **Opposite Filter (Corpus)**: Articles not matching the active sentiment criteria.
 
 Description
 -----------
@@ -25,11 +26,10 @@ It supports filtering on two complementary dimensions:
 ### Rules & Modes
 
 For each polarity and emotion category, you can choose:
-- **Dominant**: Filters articles where this category is the primary prediction, with an optional minimum confidence threshold (`Score >=`).
-- **Prob >=**: Filters articles where the model probability for this category meets or exceeds a custom threshold (`0.00 - 1.00`).
+- **In Top [N]**: Filters articles where this category ranks within the top N predictions (e.g. In Top 1 is dominant).
+- **Prob >= [slider]**: Filters articles where the probability for this category meets or exceeds the threshold. Sliders are preset to the corpus median probability, with automatic reset to the median when untoggled.
 
 ### Combination Logic
-- **Match BOTH (AND)**: Articles must satisfy active Polarity conditions AND active Emotion conditions.
-- **Match EITHER (OR)**: Articles matching either active Polarity OR active Emotion conditions pass the filter.
-- **Match ANY / ALL within group**: Choose whether matching any active rule within a section suffices (OR) or if all active rules must be satisfied (AND).
+- **Column Matching Mode**: Above each column (Polarity and Emotional Tone), toggle whether articles must match `ANY (OR)` or `ALL (AND)` active rules within that column.
+- **Central Logic Operator (AND / OR)**: Located directly between the Polarity and Emotion columns, this toggle sets whether articles must satisfy both groups (`AND`) or either group (`OR`).
 - **Exclude unclassified articles**: Optionally filter out articles that have no sentiment or emotion metadata.

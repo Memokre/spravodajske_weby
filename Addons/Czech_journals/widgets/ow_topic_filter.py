@@ -1,9 +1,11 @@
 import json
-from AnyQt.QtWidgets import QWidget, QVBoxLayout, QScrollArea
+import numpy as np
+from AnyQt.QtWidgets import QWidget, QVBoxLayout, QScrollArea, QPushButton
 from AnyQt.QtCore import Qt
 from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets import gui
 from Orange.widgets.settings import Setting
+from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
 try:
     from orangecontrib.text.corpus import Corpus
@@ -11,6 +13,42 @@ except ImportError:
     Corpus = None
 
 from .topic_filter.core import extract_and_update_settings, build_topic_ui_rows
+from .topic_filter.workers import TopicExtractWorker, TopicFilterWorker
+
+def build_selected_topics_table(active_rules, topic_settings=None):
+    if not active_rules:
+        return None
+    var_topic = StringVariable("Topic")
+    var_rule = StringVariable("Rule")
+    var_threshold = ContinuousVariable("Threshold")
+    var_avg = ContinuousVariable("Average_Ratio")
+    domain = Domain([var_threshold, var_avg], metas=[var_topic, var_rule])
+    items = list(active_rules.items())
+    n = len(items)
+    x_data = np.zeros((n, 2), dtype=np.float64)
+    metas = np.empty((n, 2), dtype=object)
+    for i, (t_name, rdata) in enumerate(items):
+        rule = rdata.get("rule", "none")
+        if rule == "top":
+            rule_label = f"Top {rdata.get('top_x', 3)}"
+            threshold_val = float(rdata.get("top_x", 3))
+        elif rule == "ratio":
+            ratio_pct = int(rdata.get("ratio", 0.5) * 100)
+            rule_label = f"Ratio >= {ratio_pct}%"
+            threshold_val = float(rdata.get("ratio", 0.5))
+        else:
+            rule_label = str(rule)
+            threshold_val = 0.0
+        avg_val = 0.0
+        if topic_settings and t_name in topic_settings:
+            avg_val = float(topic_settings[t_name].get("avg", 0.0))
+        elif "avg" in rdata:
+            avg_val = float(rdata.get("avg", 0.0))
+        x_data[i, 0] = threshold_val
+        x_data[i, 1] = avg_val
+        metas[i, 0] = str(t_name)
+        metas[i, 1] = str(rule_label)
+    return Table.from_numpy(domain, x_data, metas=metas)
 
 class OWTopicFilter(OWWidget):
     name = "Topic Filter"
@@ -18,12 +56,14 @@ class OWTopicFilter(OWWidget):
     description = "Filter corpus dynamically by discovered topics."
     icon = "icons/topic_filter.svg"
     priority = 60
+    category = "Czech Journals"
 
     class Inputs:
         corpus = Input("Corpus", Corpus) if Corpus else None
 
     class Outputs:
-        matching_corpus = Output("Matches Filter (Corpus)", Corpus) if Corpus else None
+        matching_corpus = Output("Matches Filter (Corpus)", Corpus, default=True) if Corpus else None
+        selected_rules = Output("Selected Rules (Table)", Table)
         opposite_corpus = Output("Opposite Filter (Corpus)", Corpus) if Corpus else None
 
     class Information(OWWidget.Information):
@@ -39,7 +79,6 @@ class OWTopicFilter(OWWidget):
     exclude_topicless = Setting(False)
     sort_mode = Setting(0) # 0: A-Z, 1: Z-A, 2: High Avg, 3: Low Avg
     show_all_rules = Setting(False)
-    auto_apply = Setting(True)
 
     def __init__(self):
         super().__init__()
@@ -50,6 +89,8 @@ class OWTopicFilter(OWWidget):
             self.topic_memory = {}
         self.corpus = None
         self._is_new_topic = False
+        self._extract_worker = None
+        self._filter_worker = None
 
         self.mainArea.hide()
 
@@ -62,12 +103,12 @@ class OWTopicFilter(OWWidget):
             box_mode, self, "filter_mode", 
             btnLabels=["Match ANY active topic (OR)", "Match ALL active topics (AND)"],
             orientation=Qt.Horizontal,
-            callback=self.commit.deferred
+            callback=self.set_apply_pending
         )
         gui.checkBox(
             box_mode, self, "exclude_topicless",
             label="Exclude topicless articles",
-            callback=self.commit.deferred
+            callback=self.set_apply_pending
         )
 
         # Scroll area for dynamic topics
@@ -105,10 +146,32 @@ class OWTopicFilter(OWWidget):
         self.scroll_area.setWidget(self.topics_container)
         box_topics.layout().addWidget(self.scroll_area)
 
-        # Auto-apply
-        gui.auto_commit(self.controlArea, self, "auto_apply", "Apply Filter", box=False)
+        self.apply_btn = QPushButton("Apply Filter")
+        self.apply_btn.setStyleSheet(
+            "background-color: #FF9800; color: white; padding: 6px; "
+            "border-radius: 4px; font-weight: bold;"
+        )
+        self.apply_btn.clicked.connect(self.commit)
+        self.controlArea.layout().addWidget(self.apply_btn)
 
+        self.set_applied()
         self.rebuild_topics_ui()
+
+    def set_apply_pending(self):
+        self.apply_btn.setEnabled(True)
+        self.apply_btn.setText("Apply Filter")
+        self.apply_btn.setStyleSheet(
+            "background-color: #FF9800; color: white; padding: 6px; "
+            "border-radius: 4px; font-weight: bold;"
+        )
+
+    def set_applied(self):
+        self.apply_btn.setEnabled(False)
+        self.apply_btn.setText("Applied")
+        self.apply_btn.setStyleSheet(
+            "background-color: #e2e8f0; color: #94a3b8; padding: 6px; "
+            "border-radius: 4px; font-weight: bold; border: 1px solid #cbd5e1;"
+        )
 
     def clear_all_rules(self):
         for t_name in self.topic_settings:
@@ -116,7 +179,7 @@ class OWTopicFilter(OWWidget):
         self.topic_settings = dict(self.topic_settings)
         self.topic_memory = {}
         self.rebuild_topics_ui()
-        self.commit.deferred()
+        self.commit()
 
     def _forget_topic(self, topic_name):
         if topic_name in self.topic_memory:
@@ -124,7 +187,7 @@ class OWTopicFilter(OWWidget):
             del new_memory[topic_name]
             self.topic_memory = new_memory
         self.rebuild_topics_ui()
-        self.commit.deferred()
+        self.commit()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -132,8 +195,23 @@ class OWTopicFilter(OWWidget):
             self.Information.clear()
             self._is_new_topic = False
 
+    def _stop_workers(self):
+        if self._extract_worker and self._extract_worker.isRunning():
+            self._extract_worker.stop()
+            if not self._extract_worker.wait(500):
+                self._extract_worker.terminate()
+                self._extract_worker.wait()
+            self._extract_worker = None
+        if self._filter_worker and self._filter_worker.isRunning():
+            self._filter_worker.stop()
+            if not self._filter_worker.wait(500):
+                self._filter_worker.terminate()
+                self._filter_worker.wait()
+            self._filter_worker = None
+
     @Inputs.corpus
     def set_corpus(self, corpus):
+        self._stop_workers()
         self.corpus = corpus
         if not self.corpus:
             self.topic_settings = {}
@@ -141,11 +219,12 @@ class OWTopicFilter(OWWidget):
             self._clear_outputs()
             return
 
+        self._extract_worker = TopicExtractWorker(self.corpus, self.topic_settings, self.topic_memory)
+        self._extract_worker.finished.connect(self._on_extract_finished)
+        self._extract_worker.start()
 
-        updated_settings, updated_memory, is_changed, has_topics = extract_and_update_settings(
-            self.corpus, self.topic_settings, self.topic_memory
-        )
-
+    def _on_extract_finished(self, res):
+        updated_settings, updated_memory, is_changed, has_topics = res
         if not has_topics:
             self.Warning.no_topics()
             self._clear_outputs()
@@ -161,12 +240,13 @@ class OWTopicFilter(OWWidget):
             self.Information.new_topics()
 
         self.rebuild_topics_ui()
-        self.commit.now()
+        self.commit()
 
     def _clear_outputs(self):
         if Corpus:
             self.Outputs.matching_corpus.send(None)
             self.Outputs.opposite_corpus.send(None)
+        self.Outputs.selected_rules.send(None)
 
     def rebuild_topics_ui(self):
         build_topic_ui_rows(self)
@@ -189,17 +269,16 @@ class OWTopicFilter(OWWidget):
         self.topic_settings[topic][key] = val
         self.topic_settings = dict(self.topic_settings)
         self._sync_memory()
-        self.commit.deferred()
-
+        self.set_apply_pending()
 
     def _send_data(self, data_slice, is_filtered=True):
-        if not Corpus: return
+        if not Corpus:
+            return
         try:
             if not data_slice:
                 out_corpus = None
             else:
                 out_corpus = Corpus.from_table(self.corpus.domain, self.corpus[data_slice])
-            
             if is_filtered:
                 self.Outputs.matching_corpus.send(out_corpus)
             else:
@@ -210,22 +289,19 @@ class OWTopicFilter(OWWidget):
             else:
                 self.Outputs.opposite_corpus.send(None)
 
-    @gui.deferred
     def commit(self):
+        self.set_applied()
         if not self.corpus:
             self._clear_outputs()
             return
 
-        all_vars = self.corpus.domain.variables + self.corpus.domain.metas
-        topics_var = next((m for m in all_vars if m.name in ("TOPICS", "topics_json", "topics")), None)
+        if self._filter_worker and self._filter_worker.isRunning():
+            self._filter_worker.stop()
+            if not self._filter_worker.wait(300):
+                self._filter_worker.terminate()
+                self._filter_worker.wait()
+            self._filter_worker = None
 
-        if not topics_var:
-            self._clear_outputs()
-            return
-
-        matching_indices = []
-        opposite_indices = []
-        
         active_rules = {}
         for t, data in self.topic_memory.items():
             if data.get("rule", "none") != "none":
@@ -236,77 +312,34 @@ class OWTopicFilter(OWWidget):
             elif t in active_rules:
                 del active_rules[t]
 
-        for i, row in enumerate(self.corpus):
-            val = row[topics_var]
-            is_topicless = False
-            parsed_sorted = []
-            topic_ratios = {}
-            top_topics = []
+        self._filter_worker = TopicFilterWorker(
+            self.corpus,
+            active_rules,
+            self.filter_mode,
+            self.exclude_topicless
+        )
+        self._filter_worker.finished.connect(self._on_filter_finished)
+        self._filter_worker.start()
 
-            if val is None or (isinstance(val, float) and __import__('numpy').isnan(val)):
-                is_topicless = True
-            else:
-                str_val = topics_var.str_val(val)
-                if not str_val or str_val.strip() in ["nan", "Unknown"]:
-                    is_topicless = True
-                else:
-                    try:
-                        parsed = json.loads(str_val)
-                        if not isinstance(parsed, list):
-                            is_topicless = True
-                        else:
-                            valid_items = [
-                                item for item in parsed
-                                if isinstance(item, dict) and item.get("name") and item.get("value", 0.0) > 0
-                            ]
-                            if not valid_items:
-                                is_topicless = True
-                            else:
-                                parsed_sorted = sorted(valid_items, key=lambda x: x.get("value", 0.0), reverse=True)
-                                topic_ratios = {item.get("name"): item.get("value", 0.0) for item in parsed_sorted}
-                                top_topics = [item.get("name") for item in parsed_sorted]
-                    except Exception:
-                        is_topicless = True
-
-            if is_topicless:
-                if self.exclude_topicless:
-                    opposite_indices.append(i)
-                    continue
-                if not active_rules:
-                    matching_indices.append(i)
-                    continue
-                opposite_indices.append(i)
-                continue
-
-            matches_any = False
-            matches_all = True
-
-            if not active_rules:
-                matches_any = True
-            else:
-                for t_name, settings in active_rules.items():
-                    rule = settings["rule"]
-                    is_match = False
-
-                    if rule == "top":
-                        top_x = settings.get("top_x", 3)
-                        is_match = t_name in top_topics[:top_x] and topic_ratios.get(t_name, 0.0) > 0
-                    elif rule == "ratio":
-                        thresh = settings.get("ratio", 0.50)
-                        is_match = topic_ratios.get(t_name, 0.0) >= thresh
-
-                    if is_match:
-                        matches_any = True
-                    else:
-                        matches_all = False
-
-            if (self.filter_mode == 0 and matches_any) or (self.filter_mode == 1 and matches_all):
-                matching_indices.append(i)
-            else:
-                opposite_indices.append(i)
-
+    def _on_filter_finished(self, res):
+        matching_indices, opposite_indices = res
         self._send_data(matching_indices, is_filtered=True)
         self._send_data(opposite_indices, is_filtered=False)
+        active_rules = {}
+        for t, data in self.topic_memory.items():
+            if data.get("rule", "none") != "none":
+                active_rules[t] = data
+        for t, data in self.topic_settings.items():
+            if data.get("rule", "none") != "none":
+                active_rules[t] = data
+            elif t in active_rules:
+                del active_rules[t]
+        rules_table = build_selected_topics_table(active_rules, self.topic_settings)
+        self.Outputs.selected_rules.send(rules_table)
+
+    def onDeleteWidget(self):
+        self._stop_workers()
+        super().onDeleteWidget()
 
 if __name__ == "__main__":
     from AnyQt.QtWidgets import QApplication

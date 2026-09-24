@@ -1,5 +1,13 @@
 from AnyQt.QtCore import Qt
 from AnyQt.QtWidgets import QWidget, QHBoxLayout, QLabel, QPushButton
+from Addons.Czech_journals.widgets.common.style import (
+    P,
+    TAG_COLORS,
+    style_button_ignore_active,
+    style_button_ignore_inactive,
+    style_button_delete,
+)
+
 
 class EntityListItemWidget(QWidget):
     def __init__(self, name, ent_type, freq, parent=None):
@@ -9,33 +17,35 @@ class EntityListItemWidget(QWidget):
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(6)
 
-        type_colors = {
-            "PER": ("#e0e7ff", "#4338ca"),
-            "ORG": ("#d1fae5", "#065f46"),
-            "LOC": ("#fef3c7", "#92400e"),
-            "MISC": ("#f1f5f9", "#475569")
-        }
-        bg_col, txt_col = type_colors.get(ent_type, ("#f1f5f9", "#475569"))
+        bg_col, txt_col = TAG_COLORS.get(ent_type, (P.TAG_MISC_BG, P.TAG_MISC_FG))
 
         self.tag = QLabel(ent_type)
-        self.tag.setStyleSheet(f"background-color: {bg_col}; color: {txt_col}; font-size: 9px; font-weight: bold; padding: 2px 4px; border-radius: 3px;")
+        self.tag.setStyleSheet(
+            f"background-color: {bg_col}; color: {txt_col};"
+            " font-size: 9px; font-weight: bold; padding: 2px 4px; border-radius: 3px;"
+        )
         layout.addWidget(self.tag)
 
         self.lbl_name = QLabel(name)
-        self.lbl_name.setStyleSheet("font-weight: 600; font-size: 12px; color: #1e293b;")
+        self.lbl_name.setStyleSheet(f"font-weight: 600; font-size: 12px; color: {P.TEXT_STRONG};")
         layout.addWidget(self.lbl_name, 1)
 
         if freq is not None:
             self.lbl_freq = QLabel(f"{freq}x")
-            self.lbl_freq.setStyleSheet("font-size: 10px; font-family: monospace; color: #64748b; background-color: #f1f5f9; border-radius: 3px; padding: 2px 4px;")
+            self.lbl_freq.setStyleSheet(
+                f"font-size: 10px; font-family: monospace; color: {P.TEXT_FAINT};"
+                f" background-color: {P.BG_MUTED}; border-radius: 3px; padding: 2px 4px;"
+            )
             layout.addWidget(self.lbl_freq)
 
+
 class RemovableItemWidget(QWidget):
-    def __init__(self, text, delete_cb, ignore_cb=None, is_ignored=False, parent=None):
+    def __init__(self, text, delete_cb, ignore_cb=None, is_ignored=False, auto_cb=None, show_auto=False, parent=None):
         super().__init__(parent)
         self._text = text
         self._ignore_cb = ignore_cb
         self._is_ignored = is_ignored
+        self._auto_cb = auto_cb
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(6, 4, 6, 4)
@@ -44,6 +54,37 @@ class RemovableItemWidget(QWidget):
         self.lbl = QLabel()
         self.lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.lbl, 1, Qt.AlignVCenter)
+
+        if show_auto and auto_cb is not None:
+            self.btn_auto = QPushButton("AUTO")
+            self.btn_auto.setFixedHeight(20)
+            self.btn_auto.setFixedWidth(46)
+            self.btn_auto.setToolTip("Auto-suggest entity variations")
+            self.btn_auto.setStyleSheet("""
+                QPushButton {
+                    background-color: #f1f5f9;
+                    color: #334155;
+                    border: 1px solid #cbd5e1;
+                    border-radius: 3px;
+                    font-size: 10px;
+                    font-weight: bold;
+                    padding: 1px 4px;
+                }
+                QPushButton:hover {
+                    background-color: #ea580c;
+                    color: white;
+                    border-color: #c2410c;
+                }
+                QPushButton:disabled {
+                    background-color: #e2e8f0;
+                    color: #94a3b8;
+                    border-color: #cbd5e1;
+                }
+            """)
+            self.btn_auto.clicked.connect(self._on_auto_clicked)
+            layout.addWidget(self.btn_auto, 0, Qt.AlignVCenter)
+        else:
+            self.btn_auto = None
 
         if ignore_cb is not None:
             self.btn_ignore = QPushButton()
@@ -56,11 +97,7 @@ class RemovableItemWidget(QWidget):
 
         self.btn_del = QPushButton("×")
         self.btn_del.setFixedSize(20, 20)
-        self.btn_del.setStyleSheet(
-            "QPushButton { color: #ef4444; font-weight: bold; font-size: 18px; border: none;"
-            " background: transparent; margin: 0; padding-bottom: 3px; }"
-            " QPushButton:hover { background: #fee2e2; border-radius: 10px; }"
-        )
+        style_button_delete(self.btn_del)
         self.btn_del.clicked.connect(delete_cb)
         layout.addWidget(self.btn_del, 0, Qt.AlignVCenter)
 
@@ -69,30 +106,29 @@ class RemovableItemWidget(QWidget):
     def _apply_state(self):
         if self._is_ignored:
             self.lbl.setText(
-                f"{self._text}  <span style='color:#ea580c; font-style:italic; font-size:10px;'>ignored</span>"
+                f"{self._text}  <span style='color:{P.ACCENT}; font-style:italic; font-size:10px;'>ignored</span>"
             )
             self.lbl.setTextFormat(Qt.RichText)
-            self.lbl.setStyleSheet("font-size: 12px; color: #94a3b8;")
+            self.lbl.setStyleSheet(f"font-size: 12px; color: {P.TEXT_DISABLED};")
         else:
             self.lbl.setText(self._text)
             self.lbl.setTextFormat(Qt.PlainText)
-            self.lbl.setStyleSheet("font-size: 12px; color: #1e293b;")
+            self.lbl.setStyleSheet(f"font-size: 12px; color: {P.TEXT_STRONG};")
 
         if self.btn_ignore is not None:
             if self._is_ignored:
                 self.btn_ignore.setText("⊘")
-                self.btn_ignore.setStyleSheet(
-                    "QPushButton { color: #ea580c; font-weight: bold; font-size: 13px; border: none;"
-                    " background: #fff7ed; border-radius: 10px; margin: 0; }"
-                    " QPushButton:hover { background: #fed7aa; }"
-                )
+                style_button_ignore_active(self.btn_ignore)
             else:
                 self.btn_ignore.setText("○")
-                self.btn_ignore.setStyleSheet(
-                    "QPushButton { color: #cbd5e1; font-size: 13px; border: none;"
-                    " background: transparent; border-radius: 10px; margin: 0; }"
-                    " QPushButton:hover { color: #ea580c; background: #fff7ed; }"
-                )
+                style_button_ignore_inactive(self.btn_ignore)
+
+    def _on_auto_clicked(self):
+        if self.btn_auto is not None:
+            self.btn_auto.setEnabled(False)
+            self.btn_auto.setText("...")
+        if self._auto_cb is not None:
+            self._auto_cb()
 
     def _on_ignore_clicked(self):
         if self._ignore_cb is not None:

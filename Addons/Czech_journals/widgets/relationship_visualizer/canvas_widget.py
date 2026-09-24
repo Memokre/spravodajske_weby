@@ -318,7 +318,7 @@ class InteractiveGraphCanvas(QWidget):
                 painter.setBrush(QBrush(c))
                 painter.drawEllipse(QPointF(x, y), r, r)
 
-            if self.show_labels and is_type_highlighted:
+            if self.show_labels:
                 role_tag = " [START]" if is_start else (" [FINISH]" if is_finish else "")
                 lbl_text = f"{node}{role_tag}"
                 tw = fm.horizontalAdvance(lbl_text)
@@ -331,7 +331,13 @@ class InteractiveGraphCanvas(QWidget):
                 painter.setBrush(QBrush(bg_lbl))
                 painter.drawRoundedRect(lbl_rect, 3, 3)
 
-                painter.setPen(label_pen)
+                cur_label_pen = QPen(label_pen)
+                if not is_type_highlighted and not (is_start or is_finish or is_focus or is_path_mode):
+                    col = cur_label_pen.color()
+                    col.setAlpha(110)
+                    cur_label_pen.setColor(col)
+
+                painter.setPen(cur_label_pen)
                 painter.drawText(lbl_rect, Qt.AlignCenter, lbl_text)
 
         painter.restore()

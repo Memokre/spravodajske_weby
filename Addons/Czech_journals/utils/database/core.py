@@ -1,19 +1,44 @@
 import sqlite3
 import os
+import json
 from urllib.parse import urlparse
 
-# --- CONFIGURATION & PATH RESOLUTION ---
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-# Core is now in utils/database, so PROJECT_ROOT is 4 levels up
 PROJECT_ROOT = os.path.abspath(os.path.join(CURRENT_DIR, "..", "..", "..", ".."))
 
-# Moved DB to specific DATA directory
 DB_NAME = "czech_news_1.sqlite"
 DB_DIR = os.path.join(PROJECT_ROOT, "Addons", "Czech_journals", "DATA", "DATABASE")
 os.makedirs(DB_DIR, exist_ok=True)
 DB_PATH = os.path.join(DB_DIR, DB_NAME)
 PREV_DB_PATH = os.path.join(PROJECT_ROOT, "db1.1.sqlite")
 OLD_DB_PATH = os.path.join(PROJECT_ROOT, "db1.0.sqlite")
+
+_KNOWN_BIGRAMS_CACHE = None
+
+def get_all_known_bigrams():
+    global _KNOWN_BIGRAMS_CACHE
+    if _KNOWN_BIGRAMS_CACHE is not None:
+        return _KNOWN_BIGRAMS_CACHE
+    bigrams_path = os.path.join(PROJECT_ROOT, "Addons", "Czech_journals", "DATA", "known_bigrams.json")
+    if not os.path.exists(bigrams_path):
+        alt_path = os.path.abspath(os.path.join(CURRENT_DIR, "..", "..", "DATA", "known_bigrams.json"))
+        if os.path.exists(alt_path):
+            bigrams_path = alt_path
+    if os.path.exists(bigrams_path):
+        try:
+            with open(bigrams_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, list):
+                    _KNOWN_BIGRAMS_CACHE = set(data)
+                elif isinstance(data, dict):
+                    _KNOWN_BIGRAMS_CACHE = set(data.keys())
+                else:
+                    _KNOWN_BIGRAMS_CACHE = set()
+        except Exception:
+            _KNOWN_BIGRAMS_CACHE = set()
+    else:
+        _KNOWN_BIGRAMS_CACHE = set()
+    return _KNOWN_BIGRAMS_CACHE
 
 def get_root_domain(url: str) -> str:
     """Extracts root domain (e.g., seznam.cz) from URL."""
@@ -86,6 +111,9 @@ def ensure_schema(conn):
             last_accessed DATETIME DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+    c.execute("DROP TABLE IF EXISTS entity_sentiment_cache")
+    c.execute("DROP INDEX IF EXISTS idx_esc_url_model")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_model_cache_lookup ON model_cache(task_type, model_hash, url)")
     
     expected_columns = {
         "domain": "TEXT",
@@ -215,3 +243,102 @@ def migrate_from_old_db():
     finally:
         old_conn.close()
         new_conn.close()
+
+def get_database_file_size(path=DB_PATH):
+    if os.path.exists(path):
+        return os.path.getsize(path)
+    return 0
+
+def vacuum_database(path=DB_PATH):
+    conn = get_connection(path)
+    try:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("VACUUM")
+        conn.execute("PRAGMA optimize")
+    finally:
+        conn.close()
+
+def clear_stanza_cache():
+    init_db()
+    conn = get_connection()
+    try:
+        conn.execute("DELETE FROM stanza_cache")
+        conn.commit()
+    finally:
+        conn.close()
+
+def clear_lemmatized_articles():
+    init_db()
+    conn = get_connection()
+    try:
+        conn.execute("UPDATE articles SET tagged_content = NULL")
+        conn.commit()
+    finally:
+        conn.close()
+
+def clear_model_cache_task(task_type=None):
+    init_db()
+    conn = get_connection()
+    try:
+        if task_type:
+            conn.execute("DELETE FROM model_cache WHERE task_type = ?", (task_type,))
+        else:
+            conn.execute("DELETE FROM model_cache")
+        conn.commit()
+    finally:
+        conn.close()
+
+def count_cache_older_than(days):
+    init_db()
+    conn = get_connection()
+    try:
+        cutoff = f"-{days} days"
+        model_count = conn.execute(
+            "SELECT COUNT(*) FROM model_cache WHERE last_accessed < datetime('now', ?)",
+            (cutoff,)
+        ).fetchone()[0]
+        stanza_count = conn.execute(
+            "SELECT COUNT(*) FROM stanza_cache WHERE last_accessed < datetime('now', ?)",
+            (cutoff,)
+        ).fetchone()[0]
+        return model_count, stanza_count
+    finally:
+        conn.close()
+
+def clear_model_cache_older_than(days):
+    init_db()
+    conn = get_connection()
+    try:
+        cutoff = f"-{days} days"
+        conn.execute(
+            "DELETE FROM model_cache WHERE last_accessed < datetime('now', ?)",
+            (cutoff,)
+        )
+        model_deleted = conn.execute("SELECT changes()").fetchone()[0]
+        conn.execute(
+            "DELETE FROM stanza_cache WHERE last_accessed < datetime('now', ?)",
+            (cutoff,)
+        )
+        stanza_deleted = conn.execute("SELECT changes()").fetchone()[0]
+        conn.commit()
+        return model_deleted, stanza_deleted
+    finally:
+        conn.close()
+
+def clear_entity_sentiment_cache():
+    clear_model_cache_task("ENTITY_SENTIMENT")
+
+def clear_topic_cache():
+    clear_model_cache_task("TOPIC")
+
+def clear_insights_cache():
+    clear_model_cache_task("INSIGHTS")
+
+def clear_ner_cleaner_rules_cache():
+    clear_model_cache_task("NER_RULES")
+
+def clear_all_caches():
+    clear_stanza_cache()
+    clear_lemmatized_articles()
+    clear_model_cache_task()
+

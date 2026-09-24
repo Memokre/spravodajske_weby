@@ -124,6 +124,7 @@ def infer_topic_distributions(model_info, data_items, threshold=0.001, level="su
 
         valid_indices = []
         doc_vectors = []
+        mean_vec = model_info.get("mean_vec")
         for idx, item in enumerate(data_items):
             tokens = item.get("tokens", [])
             if not tokens:
@@ -132,6 +133,8 @@ def infer_topic_distributions(model_info, data_items, threshold=0.001, level="su
             if not vecs:
                 continue
             doc_vec = np.mean(vecs, axis=0)
+            if mean_vec is not None:
+                doc_vec = doc_vec - mean_vec
             doc_norm = np.linalg.norm(doc_vec)
             if doc_norm == 0:
                 continue

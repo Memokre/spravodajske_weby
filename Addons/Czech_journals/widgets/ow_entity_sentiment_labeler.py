@@ -35,10 +35,12 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
     analysis_mode_idx = Setting(0)
     mentions_format_idx = Setting(0)
     window_radius = Setting(0)
-    auto_apply = Setting(True)
     is_multi = Setting(True)
     num_threads = Setting(4)
     target_col_name = Setting("Auto-detect")
+    text_col_name = Setting("Auto-detect")
+    track_roles = Setting(True)
+    track_anaphora = Setting(True)
     selected_entity_names = Setting([], schema_only=True)
 
     class Inputs:
@@ -67,14 +69,17 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
         self.update_entity_source_ui()
         self.check_models_status()
         if self.corpus is not None and len(self.corpus) > 0:
-            if self.entities_table is not None and len(self.entities_table) > 0 and self.check_models_status():
+            has_table = self.entities_table is not None and len(self.entities_table) > 0
+            has_ner = any(m.name.startswith("NER_") for m in self.corpus.domain.metas) if (self.corpus.domain is not None and len(self.corpus.domain.metas) > 0) else False
+            if (has_table or has_ner) and self.check_models_status():
                 self.commit()
+            else:
+                self.on_settings_changed()
         else:
             self.Outputs.entity_sentiment_data.send(None)
             self.Outputs.mentions_data.send(None)
             self.Outputs.corpus.send(None)
-            if hasattr(self, "apply_btn"):
-                self.apply_btn.setEnabled(False)
+            self._set_applied()
 
     @Inputs.entities_table
     def set_entities_table(self, table):
@@ -84,9 +89,39 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
         if self.corpus is not None and len(self.corpus) > 0 and self.entities_table is not None and len(self.entities_table) > 0 and self.check_models_status():
             self.commit()
 
+    def _set_apply_pending(self):
+        if hasattr(self, "apply_btn"):
+            self.apply_btn.setEnabled(True)
+            self.apply_btn.setText("ANALYZE ENTITY SENTIMENT")
+            self.apply_btn.setStyleSheet(
+                "QPushButton { background-color: #FF9800; color: white; padding: 10px; border-radius: 4px; font-weight: bold; border: none; } "
+                "QPushButton:hover { background-color: #4CAF50; }"
+            )
+
+    def _set_applied(self):
+        if hasattr(self, "apply_btn"):
+            self.apply_btn.setEnabled(False)
+            self.apply_btn.setText("Applied")
+            self.apply_btn.setStyleSheet(
+                "background-color: #e2e8f0; color: #94a3b8; padding: 10px; "
+                "border-radius: 4px; font-weight: bold; border: 1px solid #cbd5e1;"
+            )
+
+    def _set_analyzing(self):
+        if hasattr(self, "apply_btn"):
+            self.apply_btn.setEnabled(False)
+            self.apply_btn.setText("ANALYZING...")
+            self.apply_btn.setStyleSheet(
+                "background-color: #e2e8f0; color: #94a3b8; padding: 10px; "
+                "border-radius: 4px; font-weight: bold; border: 1px solid #cbd5e1;"
+            )
+
     def toggle_multithread(self):
         if hasattr(self, "spin_threads"):
             self.spin_threads.setEnabled(self.is_multi)
+        self.on_settings_changed()
+
+    def on_text_col_changed(self):
         self.on_settings_changed()
 
     def on_target_col_changed(self):
@@ -95,26 +130,27 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
 
     def get_current_settings(self):
         return {
+            "text_col": self.text_col_name,
             "target_col": self.target_col_name,
             "mentions_format_idx": self.mentions_format_idx,
             "is_multi": self.is_multi,
-            "num_threads": self.num_threads
+            "num_threads": self.num_threads,
+            "track_roles": self.track_roles,
+            "track_anaphora": self.track_anaphora
         }
 
     def on_settings_changed(self):
-        if not self.check_models_status():
+        models_ok = self.check_models_status()
+        if not hasattr(self, "apply_btn"):
             return
-        if not (self.corpus and len(self.corpus) > 0):
-            return
-
-        current_settings = self.get_current_settings()
-        if not hasattr(self, "_last_applied_settings") or self._last_applied_settings != current_settings:
-            if hasattr(self, "apply_btn"):
-                self.apply_btn.setEnabled(True)
-                self.apply_btn.setText("ANALYZE ENTITY SENTIMENT")
+        if self.corpus is not None and len(self.corpus) > 0 and models_ok:
+            current_settings = self.get_current_settings()
+            if not hasattr(self, "_last_applied_settings") or self._last_applied_settings != current_settings:
+                self._set_apply_pending()
+            else:
+                self._set_applied()
         else:
-            if hasattr(self, "apply_btn"):
-                self.apply_btn.setEnabled(False)
+            self._set_applied()
 
     def update_entity_source_ui(self):
         if not hasattr(self, "cb_target_col"):
@@ -155,17 +191,35 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
             count = len(extracted)
             self.lbl_entity_stats.setText(f"Found {count} entities in corpus NER (freq >= {self.min_freq}).")
             self.lbl_entity_stats.setStyleSheet("color: #1e40af; font-size: 10px; font-weight: 500; margin-top: 2px; margin-bottom: 4px;")
-        else:
-            self.cb_target_col.addItem("(No Data Connected)")
-            self.cb_target_col.setCurrentIndex(0)
-            self.cb_target_col.setEnabled(False)
-            self.lbl_entity_stats.setText("Connect a Corpus and/or Entities Table.")
-            self.lbl_entity_stats.setStyleSheet("color: #64748b; font-size: 10px; margin-top: 2px; margin-bottom: 4px;")
+        if hasattr(self, "cb_text_col"):
+            self.cb_text_col.blockSignals(True)
+            self.cb_text_col.clear()
+            if self.corpus is not None and len(self.corpus) > 0:
+                dom = self.corpus.domain
+                text_candidates = ["Auto-detect"]
+                for v in list(dom.metas) + list(dom.attributes):
+                    if v.is_string or getattr(v, "is_primitive", False) is False:
+                        if v.name not in text_candidates:
+                            text_candidates.append(v.name)
+                if hasattr(self.corpus, "text_features") and self.corpus.text_features:
+                    for tf in self.corpus.text_features:
+                        if tf.name not in text_candidates:
+                            text_candidates.append(tf.name)
+                self.cb_text_col.addItems(text_candidates)
+                self.cb_text_col.setEnabled(True)
+                idx = self.cb_text_col.findText(self.text_col_name)
+                if idx >= 0:
+                    self.cb_text_col.setCurrentIndex(idx)
+                else:
+                    self.cb_text_col.setCurrentIndex(0)
+                    self.text_col_name = "Auto-detect"
+            else:
+                self.cb_text_col.addItem("(No Corpus)")
+                self.cb_text_col.setCurrentIndex(0)
+                self.cb_text_col.setEnabled(False)
+            self.cb_text_col.blockSignals(False)
 
         self.cb_target_col.blockSignals(False)
-
-    def on_settings_changed(self):
-        self.check_models_status()
 
     def check_models_status(self):
         is_ready = is_sentiment_model_available("robeczech")
@@ -185,10 +239,6 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
             self.status_lbl.setStyleSheet("color: #3c763d; font-weight: bold;")
         if hasattr(self, "download_btn"):
             self.download_btn.setVisible(False)
-
-        can_run = (self.corpus is not None and len(self.corpus) > 0)
-        if hasattr(self, "apply_btn"):
-            self.apply_btn.setEnabled(can_run)
         return True
 
     def start_manual_download(self):
@@ -219,11 +269,14 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
             return
 
         if self.worker is not None and self.worker.isRunning():
-            return
+            self.worker.stop()
+            if not self.worker.wait(500):
+                self.worker.terminate()
+                self.worker.wait()
+            self.worker = None
 
         self._last_applied_settings = self.get_current_settings()
-        self.apply_btn.setEnabled(False)
-        self.apply_btn.setText("ANALYZING...")
+        self._set_analyzing()
         self.progressBarInit()
         self.log_activity("Starting Entity Sentiment Analysis...")
 
@@ -240,7 +293,10 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
             macro_average=True,
             num_threads=threads_count,
             target_col=self.target_col_name,
-            mentions_format=mentions_fmt
+            text_col=self.text_col_name,
+            mentions_format=mentions_fmt,
+            track_roles=self.track_roles,
+            track_anaphora=self.track_anaphora
         )
         self.worker.progress.connect(self.set_inference_progress)
         self.worker.log_msg.connect(self.log_activity)
@@ -253,8 +309,7 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
 
     def on_worker_finished(self, ent_table, ment_table, enriched_corpus):
         self.progressBarFinished()
-        self.apply_btn.setEnabled(True)
-        self.apply_btn.setText("ANALYZE ENTITY SENTIMENT")
+        self._set_applied()
 
         if ent_table is not None:
             self.log_activity(f"Analysis complete: {len(ent_table)} entities, {len(ment_table)} mentions.")
@@ -269,8 +324,7 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
 
     def on_worker_error(self, message):
         self.progressBarFinished()
-        self.apply_btn.setEnabled(True)
-        self.apply_btn.setText("ANALYZE ENTITY SENTIMENT")
+        self._set_apply_pending()
         self.log_activity(f"ERROR: {message}")
         QMessageBox.critical(self, "Entity Sentiment Error", f"An error occurred during analysis:\n\n{message}")
 

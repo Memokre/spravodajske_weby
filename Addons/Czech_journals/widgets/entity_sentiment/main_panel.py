@@ -2,7 +2,15 @@ from AnyQt.QtWidgets import QPushButton, QProgressBar, QLabel, QHBoxLayout
 from Orange.widgets import gui
 
 def build_entity_source_box(widget):
-    box = gui.widgetBox(widget.controls_panel, "Target Entities Source")
+    box = gui.widgetBox(widget.controls_panel, "Data Sources & Format")
+
+    widget.cb_text_col = gui.comboBox(
+        box, widget, "text_col_name",
+        items=["Auto-detect"],
+        label="Article Text:",
+        sendSelectedValue=True,
+        callback=widget.on_text_col_changed
+    )
 
     widget.cb_target_col = gui.comboBox(
         box, widget, "target_col_name",
@@ -14,7 +22,7 @@ def build_entity_source_box(widget):
 
     widget.cb_mentions_format = gui.comboBox(
         box, widget, "mentions_format_idx",
-        items=["Per sentence", "Per article"],
+        items=["Per mention", "Per article"],
         label="Mentions Data Format:",
         callback=widget.on_settings_changed
     )
@@ -22,6 +30,12 @@ def build_entity_source_box(widget):
     widget.lbl_entity_stats = QLabel("Connect a Corpus and/or Entities Table.")
     widget.lbl_entity_stats.setStyleSheet("color: #64748b; font-size: 10px; margin-top: 2px; margin-bottom: 4px;")
     box.layout().addWidget(widget.lbl_entity_stats)
+    return box
+
+def build_analysis_options_box(widget):
+    box = gui.widgetBox(widget.controls_panel, "Syntactic ABSA & Discourse")
+    gui.checkBox(box, widget, "track_roles", "Distinguish Source vs. Target roles", callback=widget.on_settings_changed)
+    gui.checkBox(box, widget, "track_anaphora", "Track discourse anaphora", callback=widget.on_settings_changed)
     return box
 
 def build_model_status_box(widget):
@@ -66,6 +80,7 @@ def build_action_controls(widget):
 
 def setup_entity_sentiment_ui(widget):
     build_entity_source_box(widget)
+    build_analysis_options_box(widget)
     build_model_status_box(widget)
     build_performance_box(widget)
     build_action_controls(widget)

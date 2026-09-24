@@ -36,7 +36,6 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
     analyze_emotion = Setting(True)
     polarity_model_idx = Setting(0)
     emotion_model_idx = Setting(0)
-    clear_article_cache = Setting(False, schema_only=True)
     is_multi = Setting(True)
     num_threads = Setting(4)
 
@@ -157,7 +156,6 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
             self.Outputs.corpus.send(None)
             self.Outputs.sentiment_data.send(None)
             self.progressBarFinished()
-            self.progress_bar.setVisible(False)
             self.apply_btn.setEnabled(False)
             self.apply_btn.setText("START SENTIMENT ANALYSIS")
             self.on_settings_changed()
@@ -169,8 +167,7 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
             "polarity_model_idx": self.polarity_model_idx,
             "emotion_model_idx": self.emotion_model_idx,
             "is_multi": self.is_multi,
-            "num_threads": self.num_threads,
-            "clear_article_cache": self.clear_article_cache
+            "num_threads": self.num_threads
         }
 
     def on_settings_changed(self):
@@ -221,16 +218,11 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         self._last_applied_settings = self.get_current_settings()
         self.apply_btn.setEnabled(False)
         self.apply_btn.setText("ANALYZING...")
-        self.progress_bar.setVisible(True)
-        self.progress_bar.setValue(0)
         self.progressBarInit()
         self.log_activity("Starting sentiment and emotion inference...")
 
         pol_key = self.polarity_keys[self.polarity_model_idx]
         emo_key = self.emotion_keys[self.emotion_model_idx]
-
-        clear_cache_flag = self.clear_article_cache
-        self.clear_article_cache = False
 
         self.worker = SentimentInferenceWorker(
             corpus=self.corpus,
@@ -240,7 +232,7 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
             emotion_model_key=emo_key,
             is_multi=self.is_multi,
             num_threads=self.num_threads,
-            clear_article_cache=clear_cache_flag,
+            clear_article_cache=False,
             widgets_dir=WIDGETS_DIR
         )
 
@@ -251,12 +243,10 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         self.worker.start()
 
     def set_inference_progress(self, val):
-        self.progress_bar.setValue(int(round(val)))
         self.progressBarSet(val)
 
     def on_inference_finished(self, result_corpus, details_table):
         self.progressBarFinished()
-        self.progress_bar.setVisible(False)
         self.apply_btn.setEnabled(True)
         self.apply_btn.setText("START SENTIMENT ANALYSIS")
         if result_corpus:
@@ -268,7 +258,6 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
 
     def on_inference_error(self, err_msg):
         self.progressBarFinished()
-        self.progress_bar.setVisible(False)
         self.apply_btn.setEnabled(True)
         self.apply_btn.setText("START SENTIMENT ANALYSIS")
         self.log_activity(f"ERROR: {err_msg}")

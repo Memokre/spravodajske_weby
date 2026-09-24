@@ -1,0 +1,145 @@
+import datetime
+import pandas as pd
+from AnyQt.QtCore import QTimer
+from Orange.widgets import gui
+from Orange.widgets.widget import Output
+from Orange.widgets.settings import Setting
+from Orange.data import Table
+
+TRY_CORPUS = False
+try:
+    from orangecontrib.text.corpus import Corpus
+    TRY_CORPUS = True
+except ImportError:
+    pass
+
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
+from Addons.Czech_journals.utils import database
+from Addons.Czech_journals.utils import funcs
+from Addons.Czech_journals.widgets.db_data_exporter.export_tab import ExportTab
+from Addons.Czech_journals.widgets.db_data_exporter.maintenance_tab import MaintenanceTab
+from Addons.Czech_journals.widgets.db_data_exporter.on_start_tab import OnStartTab
+from Addons.Czech_journals.widgets.db_data_exporter.startup_executor import execute_startup_export
+from Addons.Czech_journals.widgets.news_scraper.stats_tab import StatsTab
+
+
+class OWDbDataExporter(CzechJournalsBaseWidget):
+    name = "DB Data Exporter"
+    description = "Exports articles from local database to Orange Data/Corpus and manages database cache & defragmentation."
+    icon = "icons/db_data_exporter.svg"
+    priority = 11
+    category = "Czech Journals"
+    keywords = ["database", "export", "cache", "vacuum", "defragment", "czech"]
+
+    want_main_area = False
+    resizing_enabled = True
+    width = 780
+    height = 450
+
+    db_selected_table = Setting(0, schema_only=True)
+    db_table_limit = Setting(1000, schema_only=True)
+    db_stanza_pos_selected = Setting(["NOUN", "PROPN", "VERB", "ADJ", "ADV", "NUM", "OTHER"], schema_only=True)
+    db_stanza_word_type_selected = Setting(["single", "multi"], schema_only=True)
+    db_stanza_limit_mode = Setting(0, schema_only=True)
+    db_stanza_sort = Setting(0, schema_only=True)
+    db_model_task = Setting(0, schema_only=True)
+    db_model_limit_mode = Setting(0, schema_only=True)
+    db_model_tasks_selected = Setting(["NER", "TOPIC", "EMOTION", "POLARITY", "ENTITY_SENTIMENT", "INSIGHTS"], schema_only=True)
+    db_model_sort = Setting(0, schema_only=True)
+    db_articles_limit_mode = Setting(0, schema_only=True)
+    db_timeframe_mode = Setting(0, schema_only=True)
+    db_spin_year = Setting(datetime.datetime.now().year, schema_only=True)
+    db_combo_month = Setting(datetime.datetime.now().month - 1, schema_only=True)
+    db_date_newer = Setting("", schema_only=True)
+    db_date_older = Setting("", schema_only=True)
+    db_date_from = Setting("", schema_only=True)
+    db_date_to = Setting("", schema_only=True)
+    db_limit = Setting(1000, schema_only=True)
+    db_sort_newest = Setting(True, schema_only=True)
+    db_cache_filter = Setting(2, schema_only=True)
+    db_selected_domains = Setting([], schema_only=True)
+    db_last_n_days = Setting(7, schema_only=True)
+    startup_export = Setting(False, schema_only=True)
+    startup_settings = Setting({}, schema_only=True)
+
+    TRY_CORPUS = TRY_CORPUS
+
+    class Outputs:
+        data = Output("Data", Table)
+        corpus = Output("Corpus", Corpus) if TRY_CORPUS else None
+
+    def __init__(self):
+        super().__init__()
+
+        self.main_h_layout.setStretchFactor(self.controls_panel, 3)
+        self.main_h_layout.setStretchFactor(self.log_panel, 1)
+
+        self.tabs_widget = gui.tabWidget(self.controls_panel)
+        self.controls_layout.addWidget(self.tabs_widget)
+
+        t1 = gui.createTabPage(self.tabs_widget, "Export Data")
+        self.export_tab = ExportTab(t1, self)
+        t1.layout().addWidget(self.export_tab)
+
+        t2 = gui.createTabPage(self.tabs_widget, "Maintenance")
+        self.maintenance_tab = MaintenanceTab(t2, self)
+        t2.layout().addWidget(self.maintenance_tab)
+
+        t3 = gui.createTabPage(self.tabs_widget, "On Start")
+        self.on_start_tab = OnStartTab(t3, self)
+        t3.layout().addWidget(self.on_start_tab)
+
+        t4 = gui.createTabPage(self.tabs_widget, "Stats")
+        self.stats_tab = StatsTab(t4, self)
+        t4.layout().addWidget(self.stats_tab)
+
+        self.tabs_widget.currentChanged.connect(self.on_tab_changed)
+
+        database.init_db()
+
+        QTimer.singleShot(1000, self.check_startup_export)
+
+    def on_tab_changed(self, index):
+        if index == 1:
+            self.maintenance_tab.update_storage_size_label()
+        elif index == 2:
+            self.on_start_tab.refresh_ui()
+        elif index == 3:
+            if not self.stats_tab.loaded:
+                self.stats_tab.refresh_stats()
+
+    def check_startup_export(self):
+        execute_startup_export(self)
+
+    def process_output(self, rows_or_df):
+        if rows_or_df is None:
+            return
+        data_list = rows_or_df.to_dict('records') if hasattr(rows_or_df, "to_dict") else rows_or_df
+
+        for row in data_list:
+            if 'date' in row and 'date_published' not in row:
+                row['date_published'] = row['date']
+            if 'full_content' in row and 'body' not in row:
+                row['body'] = row['full_content']
+            for key in list(row.keys()):
+                if key in ('date', 'date_published', 'scraped_at'):
+                    row[key] = funcs.to_unix_timestamp(row[key])
+
+        try:
+            corpus = funcs.transform_to_corpus(data_list)
+            if corpus is not None:
+                if TRY_CORPUS and isinstance(corpus, Corpus):
+                    self.Outputs.corpus.send(corpus)
+                self.Outputs.data.send(corpus)
+        except Exception as e:
+            self.log_activity(f"Orange Output Error: {e}")
+
+    def onDeleteWidget(self):
+        if hasattr(self, "export_tab") and self.export_tab:
+            self.export_tab.stop_workers()
+        super().onDeleteWidget()
+
+
+if __name__ == "__main__":
+    from Orange.widgets.utils.widgetpreview import WidgetPreview
+    WidgetPreview(OWDbDataExporter).run()

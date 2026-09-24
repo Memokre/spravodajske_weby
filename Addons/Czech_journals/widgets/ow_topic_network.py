@@ -21,11 +21,11 @@ from .topic_network.relationship_engine import (
     build_orange_outputs,
     aggregate_by_target
 )
-from .topic_network.node_selector_dialog import (
-    NodeSelectorDialog,
-    NumericTableWidgetItem
-)
+from .topic_network.node_selector_dialog import NodeSelectorDialog
 from .topic_network.toggle_dropdown import ToggleDropdown
+from .topic_network.results_view import ResultsViewManager
+from .topic_network.ui_builder import build_topic_network_ui
+from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 
 class OWTopicNetwork(OWWidget):
     name = "Relationship Explorer"
@@ -38,28 +38,30 @@ class OWTopicNetwork(OWWidget):
     want_main_area = False
     resizing_enabled = True
 
-    query_mode = Setting(0)
-    output_aggregation = Setting(0)
-    start_node = Setting("")
-    finish_node = Setting("")
-    hop_count = Setting(1)
-    min_weight = Setting(1)
-    top_k = Setting(50)
-    top_paths = Setting(5)
-    unique_traversal_nodes = Setting(False)
-    included_types = Setting(["Topic", "Person", "Organization", "Location", "Misc", "Source", "Article"])
-    output_types = Setting(["Topic", "Person", "Organization", "Location", "Misc", "Source", "Article"])
-    topic_prob_threshold = Setting(0.1)
+    query_mode = Setting(0, schema_only=True)
+    output_aggregation = Setting(0, schema_only=True)
+    start_node = Setting("", schema_only=True)
+    finish_node = Setting("", schema_only=True)
+    hop_count = Setting(1, schema_only=True)
+    min_weight = Setting(1, schema_only=True)
+    top_k = Setting(50, schema_only=True)
+    top_paths = Setting(5, schema_only=True)
+    unique_traversal_nodes = Setting(False, schema_only=True)
+    included_types = Setting(["Topic", "Person", "Organization", "Location", "Misc", "Source", "Article"], schema_only=True)
+    output_types = Setting(["Topic", "Person", "Organization", "Location", "Misc", "Source", "Article"], schema_only=True)
+    topic_prob_threshold = Setting(0.1, schema_only=True)
 
     class Inputs:
         data = Input("Corpus", Corpus) if Corpus else None
 
     class Outputs:
         visualizer_table = Output("Visualizer Table", Table)
+        results_table = Output("Results Table", Table)
         selected_corpus = Output("Selected Corpus", Corpus) if Corpus else None
 
     class Warning(OWWidget.Warning):
         no_data = Msg("No valid entities or topics found in the Corpus.")
+        no_topics = Msg("Input Corpus lacks 'TOPICS' metadata. Please connect a Topic Map Labeler.")
         no_path = Msg("No connecting path found between selected nodes.")
         no_node = Msg("Selected start node is not present in the graph.")
 
@@ -74,255 +76,7 @@ class OWTopicNetwork(OWWidget):
         self._is_pending = False
 
         self.resize(1150, 680)
-        self.controlArea.layout().setContentsMargins(8, 8, 8, 8)
-
-        self.main_h_layout = QHBoxLayout()
-        self.controlArea.layout().addLayout(self.main_h_layout)
-
-        self.sidebar = QWidget()
-        self.sidebar_layout = QVBoxLayout()
-        self.sidebar_layout.setContentsMargins(0, 0, 8, 0)
-        self.sidebar.setLayout(self.sidebar_layout)
-        self.sidebar.setMinimumWidth(280)
-        self.sidebar.setMaximumWidth(340)
-
-        box_mode = gui.widgetBox(self.sidebar, "Query Mode")
-        gui.radioButtons(
-            box_mode, self, "query_mode",
-            ["Proximity (k-Hop)", "Shortest Path", "Top Connections"],
-            callback=self._on_param_changed
-        )
-
-        self.box_nodes = gui.widgetBox(self.sidebar, "Node Selection")
-
-        lbl_start = QLabel("Start Node:")
-        lbl_start.setStyleSheet("font-weight: bold; font-size: 11px; color: #334155; margin-top: 2px;")
-        self.box_nodes.layout().addWidget(lbl_start)
-
-        self.btn_choose_start = QPushButton("Select Start Node...")
-        self.btn_choose_start.setStyleSheet("""
-            QPushButton {
-                padding: 6px 10px;
-                border: 1px solid #cbd5e1;
-                border-radius: 6px;
-                background: #ffffff;
-                text-align: left;
-                font-weight: bold;
-                color: #1e293b;
-            }
-            QPushButton:hover {
-                background: #f8fafc;
-                border-color: #94a3b8;
-            }
-        """)
-        self.btn_choose_start.clicked.connect(self._open_start_node_selector)
-        self.box_nodes.layout().addWidget(self.btn_choose_start)
-
-        self.box_finish_container = gui.widgetBox(self.box_nodes)
-        lbl_finish = QLabel("Finish Node:")
-        lbl_finish.setStyleSheet("font-weight: bold; font-size: 11px; color: #334155; margin-top: 4px;")
-        self.box_finish_container.layout().addWidget(lbl_finish)
-
-        self.btn_choose_finish = QPushButton("Select Finish Node...")
-        self.btn_choose_finish.setStyleSheet("""
-            QPushButton {
-                padding: 6px 10px;
-                border: 1px solid #cbd5e1;
-                border-radius: 6px;
-                background: #ffffff;
-                text-align: left;
-                font-weight: bold;
-                color: #1e293b;
-            }
-            QPushButton:hover {
-                background: #f8fafc;
-                border-color: #94a3b8;
-            }
-        """)
-        self.btn_choose_finish.clicked.connect(self._open_finish_node_selector)
-        self.box_finish_container.layout().addWidget(self.btn_choose_finish)
-
-        box_scope = gui.widgetBox(self.sidebar, "Node Type Filters")
-
-        lbl_inc = QLabel("Included Nodes (Traversal):")
-        lbl_inc.setStyleSheet("font-size: 11px; color: #475569;")
-        box_scope.layout().addWidget(lbl_inc)
-
-        self.dropdown_included = ToggleDropdown(selected=self.included_types)
-        self.dropdown_included.changed.connect(self._on_included_types_changed)
-        box_scope.layout().addWidget(self.dropdown_included)
-
-        self.box_output_filter = gui.widgetBox(box_scope)
-        self.lbl_out = QLabel("Output Nodes (Target Filter):")
-        self.lbl_out.setStyleSheet("font-size: 11px; color: #475569; margin-top: 6px;")
-        self.box_output_filter.layout().addWidget(self.lbl_out)
-
-        self.dropdown_output = ToggleDropdown(selected=self.output_types)
-        self.dropdown_output.changed.connect(self._on_output_types_changed)
-        self.box_output_filter.layout().addWidget(self.dropdown_output)
-
-        self.box_agg = gui.widgetBox(self.sidebar, "Output Grouping")
-        gui.radioButtons(
-            self.box_agg, self, "output_aggregation",
-            ["Raw Connections (Edges)", "Merge by Target Nodes"],
-            callback=self._on_param_changed
-        )
-
-        self.box_params = gui.widgetBox(self.sidebar, "Query Parameters")
-
-        self.box_hops = gui.widgetBox(self.box_params)
-        gui.spin(
-            self.box_hops, self, "hop_count", 1, 5, 1,
-            label="Max Hops:",
-            callback=self._on_param_changed
-        )
-
-        self.box_paths = gui.widgetBox(self.box_params)
-        gui.spin(
-            self.box_paths, self, "top_paths", 1, 20, 1,
-            label="Top Shortest Paths:",
-            callback=self._on_param_changed
-        )
-        gui.checkBox(
-            self.box_paths, self, "unique_traversal_nodes",
-            "Unique intermediate nodes per path",
-            callback=self._on_param_changed
-        )
-
-        self.box_topk = gui.widgetBox(self.box_params)
-        gui.spin(
-            self.box_topk, self, "top_k", 5, 500, 5,
-            label="Top Connections Limit:",
-            callback=self._on_param_changed
-        )
-
-        gui.spin(
-            self.box_params, self, "min_weight", 1, 1000, 1,
-            label="Min Co-occurrence Weight:",
-            callback=self._on_param_changed
-        )
-
-        gui.doubleSpin(
-            self.box_params, self, "topic_prob_threshold", 0.0, 1.0, 0.05,
-            label="Topic Prob Threshold:",
-            callback=self._reindex_data
-        )
-
-        self.sidebar_layout.addStretch()
-
-        self.btn_calculate = QPushButton("CALCULATE RELATIONSHIPS")
-        self.btn_calculate.clicked.connect(self.execute_query)
-        self.sidebar_layout.addWidget(self.btn_calculate)
-
-        self.main_h_layout.addWidget(self.sidebar)
-
-        self.content_widget = QWidget()
-        self.content_layout = QVBoxLayout(self.content_widget)
-        self.content_layout.setContentsMargins(8, 0, 0, 0)
-        self.content_layout.setSpacing(8)
-
-        self.header_frame = QFrame()
-        self.header_frame.setStyleSheet("""
-            QFrame {
-                background-color: #ffffff;
-                border: 1px solid #e2e8f0;
-                border-radius: 6px;
-                padding: 6px 12px;
-            }
-        """)
-        header_layout = QHBoxLayout(self.header_frame)
-        header_layout.setContentsMargins(4, 4, 4, 4)
-
-        self.lbl_status = QLabel("No corpus connected.")
-        self.lbl_status.setStyleSheet("color: #334155; font-size: 12px; font-weight: bold;")
-        header_layout.addWidget(self.lbl_status)
-        header_layout.addStretch()
-
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setRange(0, 100)
-        self.progress_bar.setValue(0)
-        self.progress_bar.setTextVisible(False)
-        self.progress_bar.setFixedHeight(14)
-        self.progress_bar.setFixedWidth(160)
-        self.progress_bar.setStyleSheet("""
-            QProgressBar {
-                border: 1px solid #cbd5e1;
-                border-radius: 4px;
-                background-color: #f1f5f9;
-            }
-            QProgressBar::chunk {
-                background-color: #ea580c;
-                border-radius: 3px;
-            }
-        """)
-        self.progress_bar.hide()
-        header_layout.addWidget(self.progress_bar)
-
-        self.content_layout.addWidget(self.header_frame)
-
-        self.banner_frame = QFrame()
-        self.banner_frame.setStyleSheet("""
-            QFrame {
-                background-color: #fff7ed;
-                border: 1px solid #fdba74;
-                border-radius: 6px;
-                padding: 6px 12px;
-            }
-        """)
-        banner_layout = QHBoxLayout(self.banner_frame)
-        banner_layout.setContentsMargins(4, 4, 4, 4)
-        self.lbl_banner = QLabel("Query changed, recalculate")
-        self.lbl_banner.setStyleSheet("color: #c2410c; font-size: 12px; font-weight: bold;")
-        banner_layout.addWidget(self.lbl_banner)
-        banner_layout.addStretch()
-        self.banner_frame.hide()
-        self.content_layout.addWidget(self.banner_frame)
-
-        self.results_stack = QStackedWidget()
-
-        self.results_table = QTableWidget()
-        self.results_table.setColumnCount(8)
-        self.results_table.setHorizontalHeaderLabels([
-            "Source", "Type", "Target", "Type", "Weight", "Hop", "Articles", "Sample Title"
-        ])
-        self.results_table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.results_table.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.results_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.results_table.setAlternatingRowColors(True)
-        self.results_table.setSortingEnabled(True)
-        self.results_table.setStyleSheet("""
-            QTableWidget {
-                border: 1px solid #cbd5e1;
-                border-radius: 6px;
-                background-color: #ffffff;
-                gridline-color: #f1f5f9;
-            }
-            QTableWidget::item:selected {
-                background-color: #ffedd5;
-                color: #7c2d12;
-            }
-            QHeaderView::section {
-                background-color: #f8fafc;
-                color: #475569;
-                font-weight: bold;
-                padding: 6px;
-                border: none;
-                border-bottom: 1px solid #cbd5e1;
-            }
-        """)
-
-        self.results_stack.addWidget(self.results_table)
-
-        self.loading_widget = QWidget()
-        loading_layout = QVBoxLayout(self.loading_widget)
-        loading_layout.setAlignment(Qt.AlignCenter)
-        self.lbl_loading = QLabel("Calculating relationships in background...")
-        self.lbl_loading.setStyleSheet("font-size: 14px; font-weight: bold; color: #ea580c;")
-        loading_layout.addWidget(self.lbl_loading)
-        self.results_stack.addWidget(self.loading_widget)
-
-        self.content_layout.addWidget(self.results_stack, 1)
-        self.main_h_layout.addWidget(self.content_widget, 1)
+        build_topic_network_ui(self)
 
         self._update_visibility()
         self._update_button_labels()
@@ -382,7 +136,6 @@ class OWTopicNetwork(OWWidget):
 
     def _mark_pending(self):
         self._is_pending = True
-        self.banner_frame.show()
         self.btn_calculate.setEnabled(True)
         self.btn_calculate.setStyleSheet("""
             QPushButton {
@@ -402,7 +155,6 @@ class OWTopicNetwork(OWWidget):
 
     def _clear_pending(self):
         self._is_pending = False
-        self.banner_frame.hide()
         self.btn_calculate.setEnabled(False)
         self.btn_calculate.setStyleSheet("""
             QPushButton {
@@ -420,16 +172,23 @@ class OWTopicNetwork(OWWidget):
     def _on_param_changed(self):
         self._update_visibility()
         self._mark_pending()
+        mark_workflow_unsaved(self)
 
     def _on_included_types_changed(self, types):
         self.included_types = types
         self.dropdown_output.set_available_options(self.included_types)
         self.output_types = self.dropdown_output.get_selected()
         self._mark_pending()
+        mark_workflow_unsaved(self)
 
     def _on_output_types_changed(self, types):
         self.output_types = types
         self._mark_pending()
+        mark_workflow_unsaved(self)
+
+    def _on_prob_threshold_changed(self):
+        mark_workflow_unsaved(self)
+        self._reindex_data()
 
     def _open_start_node_selector(self):
         if not self.node_catalog:
@@ -441,6 +200,7 @@ class OWTopicNetwork(OWWidget):
                 self.start_node = sel
                 self._update_button_labels()
                 self._mark_pending()
+                mark_workflow_unsaved(self)
 
     def _open_finish_node_selector(self):
         if not self.node_catalog:
@@ -452,6 +212,7 @@ class OWTopicNetwork(OWWidget):
                 self.finish_node = sel
                 self._update_button_labels()
                 self._mark_pending()
+                mark_workflow_unsaved(self)
 
     @Inputs.data
     def set_data(self, corpus):
@@ -468,6 +229,7 @@ class OWTopicNetwork(OWWidget):
             self._update_button_labels()
             self._clear_pending()
             self.Outputs.visualizer_table.send(None)
+            self.Outputs.results_table.send(None)
             self.Outputs.selected_corpus.send(None)
             return
 
@@ -515,20 +277,32 @@ class OWTopicNetwork(OWWidget):
             self.lbl_status.setText("Corpus connected, but no entities or topics were extracted.")
             self.results_table.setRowCount(0)
             self.Outputs.visualizer_table.send(None)
+            self.Outputs.results_table.send(None)
             self.Outputs.selected_corpus.send(None)
             return
 
+        has_topics = any(v.get("type") == "Topic" for v in node_catalog.values())
+        if not has_topics:
+            self.Warning.no_topics()
+
+        valid_nodes = [k for k, v in node_catalog.items() if v.get("type") in self.included_types]
+        if not valid_nodes:
+            valid_nodes = list(node_catalog.keys())
+
         if not self.start_node or self.start_node not in node_catalog:
-            best_node = max(node_catalog.keys(), key=lambda k: node_catalog[k].get("degree", 0))
+            best_node = max(valid_nodes, key=lambda k: node_catalog[k].get("degree", 0))
             self.start_node = best_node
 
         if not self.finish_node or self.finish_node not in node_catalog:
-            candidates = [k for k in node_catalog.keys() if k != self.start_node]
+            candidates = [k for k in valid_nodes if k != self.start_node]
+            if not candidates:
+                candidates = [k for k in node_catalog.keys() if k != self.start_node]
             if candidates:
                 self.finish_node = max(candidates, key=lambda k: node_catalog[k].get("degree", 0))
 
         self._update_button_labels()
         self.execute_query()
+
 
     def execute_query(self):
         self.Warning.no_path.clear()
@@ -578,179 +352,33 @@ class OWTopicNetwork(OWWidget):
         self.lbl_status.setText(f"Query error: {err_msg}")
         self._mark_pending()
 
-    def _on_query_finished(self, results, rel_table, sub_corpus, nodes_table=None):
+    def _on_query_finished(self, results, rel_table, sub_corpus, reformatted_table=None):
         self.results_stack.setCurrentIndex(0)
 
         if self.query_mode == 1 and not results:
             self.Warning.no_path()
 
-        self._render_results(results, rel_table, sub_corpus, nodes_table)
+        self._render_results(results, rel_table, sub_corpus, reformatted_table)
         self._clear_pending()
 
-    def _render_results(self, results, rel_table, sub_corpus, nodes_table=None):
+    def _render_results(self, results, rel_table, sub_corpus, reformatted_table=None):
         self.current_results = results
-        max_gui_rows = 500
-        total_nodes = self.graph.number_of_nodes() if self.graph else 0
-        total_edges = self.graph.number_of_edges() if self.graph else 0
-        distinct_articles = set()
+        status_text = ResultsViewManager.render(
+            self.results_table, results, self.query_mode, self.output_aggregation, self.output_types, self.graph,
+            start_node=self.start_node, node_catalog=self.node_catalog
+        )
+        self.lbl_status.setText(status_text)
 
-        self.results_table.setSortingEnabled(False)
-
-        effective_agg = 0 if self.query_mode == 1 else self.output_aggregation
-        if effective_agg == 1:
-            agg_items = aggregate_by_target(results, self.output_types)
-            display_results = agg_items[:max_gui_rows]
-
-            self.results_table.setColumnCount(7)
-            self.results_table.setHorizontalHeaderLabels([
-                "Target Node", "Type", "Total Weight", "Min Hop", "Articles", "Connected Via", "Sample Title"
-            ])
-            tbl_header = self.results_table.horizontalHeader()
-            tbl_header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
-            tbl_header.setSectionResizeMode(1, QHeaderView.ResizeToContents)
-            tbl_header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
-            tbl_header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
-            tbl_header.setSectionResizeMode(4, QHeaderView.ResizeToContents)
-            tbl_header.setSectionResizeMode(5, QHeaderView.ResizeToContents)
-            tbl_header.setSectionResizeMode(6, QHeaderView.Stretch)
-
-            self.results_table.setRowCount(len(display_results))
-
-            for r_idx, item in enumerate(display_results):
-                entity = str(item.get("entity", ""))
-                etype = str(item.get("type", ""))
-                tot_weight = int(item.get("total_weight", 0))
-                min_hop = int(item.get("min_hop", 1))
-                art_count = int(item.get("articles_count", 0))
-                via = str(item.get("connected_via", ""))
-                sample_title = str(item.get("sample_title", ""))
-                sample_url = str(item.get("sample_url", ""))
-
-                for a in item.get("article_indices", []):
-                    distinct_articles.add(a)
-
-                item_ent = QTableWidgetItem(entity)
-                item_type = QTableWidgetItem(etype)
-                item_w = NumericTableWidgetItem(tot_weight)
-                item_h = NumericTableWidgetItem(min_hop)
-                item_art = NumericTableWidgetItem(art_count)
-                item_via = QTableWidgetItem(via)
-                item_title = QTableWidgetItem(sample_title)
-
-                if sample_url:
-                    item_title.setToolTip(f"URL: {sample_url}")
-                    item_title.setData(Qt.UserRole, sample_url)
-
-                self.results_table.setItem(r_idx, 0, item_ent)
-                self.results_table.setItem(r_idx, 1, item_type)
-                self.results_table.setItem(r_idx, 2, item_w)
-                self.results_table.setItem(r_idx, 3, item_h)
-                self.results_table.setItem(r_idx, 4, item_art)
-                self.results_table.setItem(r_idx, 5, item_via)
-                self.results_table.setItem(r_idx, 6, item_title)
-
-            self.results_table.setSortingEnabled(True)
-
-            if len(agg_items) > max_gui_rows:
-                self.lbl_status.setText(
-                    f"Graph: {total_nodes:,} nodes | Found: {len(agg_items):,} unique target nodes (displaying top {max_gui_rows:,}) across {len(distinct_articles):,} articles"
-                )
-            else:
-                self.lbl_status.setText(
-                    f"Graph: {total_nodes:,} nodes | Found: {len(agg_items):,} unique target nodes across {len(distinct_articles):,} articles"
-                )
-
-        else:
-            display_results = results[:max_gui_rows]
-            if self.query_mode == 1:
-                self.results_table.setColumnCount(9)
-                self.results_table.setHorizontalHeaderLabels([
-                    "Path", "Hop", "Source", "Type", "Target", "Type", "Weight", "Articles", "Sample Title"
-                ])
-                tbl_header = self.results_table.horizontalHeader()
-                for i in range(8):
-                    tbl_header.setSectionResizeMode(i, QHeaderView.ResizeToContents)
-                tbl_header.setSectionResizeMode(8, QHeaderView.Stretch)
-            else:
-                self.results_table.setColumnCount(8)
-                self.results_table.setHorizontalHeaderLabels([
-                    "Source", "Type", "Target", "Type", "Weight", "Hop", "Articles", "Sample Title"
-                ])
-                tbl_header = self.results_table.horizontalHeader()
-                for i in range(7):
-                    tbl_header.setSectionResizeMode(i, QHeaderView.ResizeToContents)
-                tbl_header.setSectionResizeMode(7, QHeaderView.Stretch)
-
-            self.results_table.setRowCount(len(display_results))
-
-            for r_idx, item in enumerate(display_results):
-                source = str(item.get("source", ""))
-                stype = str(item.get("source_type", ""))
-                target = str(item.get("target", ""))
-                ttype = str(item.get("target_type", ""))
-                weight = int(item.get("weight", 0))
-                hop = int(item.get("hop", 1))
-                path_id = int(item.get("path_id", 1))
-                articles = item.get("article_indices", [])
-                for a in articles:
-                    distinct_articles.add(a)
-                art_count = len(articles)
-                sample_title = str(item.get("sample_title", ""))
-                sample_url = str(item.get("sample_url", ""))
-
-                item_source = QTableWidgetItem(source)
-                item_stype = QTableWidgetItem(stype)
-                item_target = QTableWidgetItem(target)
-                item_ttype = QTableWidgetItem(ttype)
-                item_weight = NumericTableWidgetItem(weight)
-                item_hop = NumericTableWidgetItem(hop)
-                item_art = NumericTableWidgetItem(art_count)
-                item_title = QTableWidgetItem(sample_title)
-
-                if sample_url:
-                    item_title.setToolTip(f"URL: {sample_url}")
-                    item_title.setData(Qt.UserRole, sample_url)
-
-                if self.query_mode == 1:
-                    item_path = NumericTableWidgetItem(path_id)
-                    self.results_table.setItem(r_idx, 0, item_path)
-                    self.results_table.setItem(r_idx, 1, item_hop)
-                    self.results_table.setItem(r_idx, 2, item_source)
-                    self.results_table.setItem(r_idx, 3, item_stype)
-                    self.results_table.setItem(r_idx, 4, item_target)
-                    self.results_table.setItem(r_idx, 5, item_ttype)
-                    self.results_table.setItem(r_idx, 6, item_weight)
-                    self.results_table.setItem(r_idx, 7, item_art)
-                    self.results_table.setItem(r_idx, 8, item_title)
-                else:
-                    self.results_table.setItem(r_idx, 0, item_source)
-                    self.results_table.setItem(r_idx, 1, item_stype)
-                    self.results_table.setItem(r_idx, 2, item_target)
-                    self.results_table.setItem(r_idx, 3, item_ttype)
-                    self.results_table.setItem(r_idx, 4, item_weight)
-                    self.results_table.setItem(r_idx, 5, item_hop)
-                    self.results_table.setItem(r_idx, 6, item_art)
-                    self.results_table.setItem(r_idx, 7, item_title)
-
-            self.results_table.setSortingEnabled(True)
-
-            if len(results) > max_gui_rows:
-                self.lbl_status.setText(
-                    f"Graph: {total_nodes:,} nodes, {total_edges:,} ties | Found: {len(results):,} connections (displaying top {max_gui_rows:,}) across {len(distinct_articles):,} articles"
-                )
-            else:
-                self.lbl_status.setText(
-                    f"Graph: {total_nodes:,} nodes, {total_edges:,} ties | Found: {len(results):,} connections across {len(distinct_articles):,} articles"
-                )
-
-        if rel_table is None:
+        if rel_table is None or reformatted_table is None:
             eff_agg = 0 if self.query_mode == 1 else self.output_aggregation
             eff_out = "ALL" if self.query_mode == 1 else self.output_types
-            rel_table, sub_corpus, nodes_table = build_orange_outputs(
-                results, self.corpus, eff_agg, eff_out, self.node_catalog
+            rel_table, sub_corpus, reformatted_table = build_orange_outputs(
+                results, self.corpus, eff_agg, eff_out, self.node_catalog,
+                query_mode=self.query_mode, start_node=self.start_node, graph=self.graph
             )
 
         self.Outputs.visualizer_table.send(rel_table)
+        self.Outputs.results_table.send(reformatted_table)
         self.Outputs.selected_corpus.send(sub_corpus)
 
     def onDeleteWidget(self):

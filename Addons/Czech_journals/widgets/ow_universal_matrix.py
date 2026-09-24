@@ -21,6 +21,7 @@ from .universal_matrix.data_processor import (
     get_available_matrix_axes,
     compute_matrix_crosstab
 )
+from .universal_matrix.workers import MatrixComputeWorker
 
 class OWUniversalMatrix(OWWidget):
     name = "Universal Co-occurrence Matrix"
@@ -59,6 +60,7 @@ class OWUniversalMatrix(OWWidget):
         self._debounce_timer.timeout.connect(self.recompute_matrix)
         self._html_loaded = False
         self._current_payload = None
+        self.worker = None
 
         self.resize(1150, 680)
         self.controlArea.layout().setContentsMargins(8, 8, 8, 8)
@@ -190,6 +192,18 @@ class OWUniversalMatrix(OWWidget):
         self.main_h_layout.addWidget(self.vis_area, stretch=1)
         self.webview.hide()
 
+    def _stop_workers(self):
+        if self.worker and self.worker.isRunning():
+            self.worker.stop()
+            if not self.worker.wait(500):
+                self.worker.terminate()
+                self.worker.wait()
+            self.worker = None
+
+    def onDeleteWidget(self):
+        self._stop_workers()
+        super().onDeleteWidget()
+
     def _update_size_visibility(self):
         is_symmetric = (self.row_axis == self.col_axis)
         self.container_sym_size.setVisible(is_symmetric)
@@ -291,6 +305,7 @@ class OWUniversalMatrix(OWWidget):
         self._debounce_timer.start()
 
     def recompute_matrix(self):
+        self._stop_workers()
         self.Warning.clear()
         if not self.corpus or len(self.corpus) == 0:
             self.webview.hide()
@@ -310,18 +325,22 @@ class OWUniversalMatrix(OWWidget):
         n_rows = self.matrix_size if is_symmetric else self.row_size
         n_cols = self.matrix_size if is_symmetric else self.col_size
 
-        rows_meta, cols_meta, matrix, raw_counts = compute_matrix_crosstab(
+        self.worker = MatrixComputeWorker(
             self.corpus,
             self.v_info,
             self.row_axis,
             self.col_axis,
-            metric_mode=self.metric_mode,
-            top_n_row=n_rows,
-            top_n_col=n_cols,
-            min_cell_count=self.min_cell_count,
+            self.metric_mode,
+            n_rows,
+            n_cols,
+            self.min_cell_count,
             filter_empty=True
         )
+        self.worker.finished.connect(self._on_matrix_computed)
+        self.worker.start()
 
+    def _on_matrix_computed(self, result):
+        rows_meta, cols_meta, matrix, raw_counts = result
         if not rows_meta or not cols_meta:
             self.Warning.insufficient_data()
             self.webview.hide()

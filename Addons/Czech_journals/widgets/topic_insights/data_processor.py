@@ -2,14 +2,33 @@ import os
 import json
 import re
 import numpy as np
-from Orange.data import Table, Domain, StringVariable
+from Orange.data import Table, Domain, StringVariable, ContinuousVariable
 
-def get_cache_path(addon_root, model_name):
+try:
+    from Addons.Czech_journals.utils.database import (
+        get_insights_cache,
+        save_insights_cache
+    )
+except Exception:
+    get_insights_cache = None
+    save_insights_cache = None
+
+def get_cache_path(addon_root, model_name, level="sub"):
     safe_name = model_name.replace(" ", "_").replace("/", "_").replace("\\", "_")
+    if level and level != "sub":
+        return os.path.join(addon_root, "DATA", "topicinsight", f"{safe_name}_{level}_map.json")
     return os.path.join(addon_root, "DATA", "topicinsight", f"{safe_name}_map.json")
 
-def load_model_cache(addon_root, model_name):
-    cache_path = get_cache_path(addon_root, model_name)
+def load_model_cache(addon_root, model_name, level="sub"):
+    if get_insights_cache is not None:
+        try:
+            res = get_insights_cache(model_name, level)
+            if res is not None:
+                return res
+        except Exception:
+            pass
+
+    cache_path = get_cache_path(addon_root, model_name, level)
     if not os.path.exists(cache_path):
         return None
     try:
@@ -18,12 +37,20 @@ def load_model_cache(addon_root, model_name):
     except Exception:
         return None
 
-def save_model_cache(addon_root, model_name, model_file, raw_topics, stored_n):
-    cache_path = get_cache_path(addon_root, model_name)
+def save_model_cache(addon_root, model_name, model_file, raw_topics, stored_n, level="sub"):
+    if save_insights_cache is not None:
+        try:
+            save_insights_cache(model_name, level, stored_n, raw_topics)
+            return
+        except Exception:
+            pass
+
+    cache_path = get_cache_path(addon_root, model_name, level)
     os.makedirs(os.path.dirname(cache_path), exist_ok=True)
     entry = {
         "model_name": model_name,
         "model_file": os.path.basename(model_file),
+        "level": level,
         "stored_n": stored_n,
         "raw_topics": raw_topics
     }
@@ -37,7 +64,7 @@ def apply_topic_map(raw_topics, model_config, limit=30):
     from Addons.Czech_journals.utils.theme import get_color_for_topic
 
     map_file = model_config.get("map_file", "") if model_config else ""
-    map_mode = model_config.get("map_mode", 1) if model_config else 1
+    map_mode = model_config.get("map_mode", 0) if model_config else 0
     model_type = model_config.get("model_name", "") if model_config else ""
 
     topic_map = {}
@@ -67,7 +94,7 @@ def apply_topic_map(raw_topics, model_config, limit=30):
         if map_mode == 2:
             label = f"Topic {tid}"
         elif isinstance(dist, dict) and ("general" in dist or "narrow" in dist):
-            target_key = "general" if map_mode == 0 else "narrow"
+            target_key = "narrow" if map_mode == 0 else "general"
             target_dist = dist.get(target_key, {})
             if target_dist:
                 label = max(target_dist.items(), key=lambda x: float(x[1]))[0]
@@ -85,6 +112,8 @@ def apply_topic_map(raw_topics, model_config, limit=30):
         tid = entry["tid"]
         keywords = entry["keywords"][:limit]
         label = topic_names.get(tid, f"Topic {tid}")
+        if label.strip().lower() in ("datový šum", "datovy sum", "šum", "noise"):
+            continue
 
         if label not in grouped:
             grouped[label] = {
@@ -127,12 +156,12 @@ def apply_topic_map(raw_topics, model_config, limit=30):
 
     return output
 
-def compute_corpus_matching(corpus, global_topics, use_weighted=True):
-    if not corpus or not global_topics or len(corpus) == 0:
+def compute_corpus_matching(corpus, global_topics, use_weighted=True, is_stopped_cb=None):
+    if not corpus or not global_topics:
         return global_topics
 
-    topic_kw_map = {}
     topic_word_counts = {}
+    topic_kw_map = {}
 
     for gt in global_topics:
         tname = gt.get("name")
@@ -185,6 +214,8 @@ def compute_corpus_matching(corpus, global_topics, use_weighted=True):
     total = len(corpus)
 
     for i in range(total):
+        if is_stopped_cb and is_stopped_cb():
+            return None
         inst = corpus[i]
         text = get_text_from_inst(inst, filtered_var)
         if not text:
@@ -262,9 +293,11 @@ def compute_corpus_matching(corpus, global_topics, use_weighted=True):
                         break
 
         if not matched_keys:
-            matched_keys = {gt.get("name"): 1.0 for gt in global_topics}
+            continue
 
         for tname, tweight in matched_keys.items():
+            if tname.strip().lower() in ("datový šum", "datovy sum", "šum", "noise"):
+                continue
             kw_map = topic_kw_map.get(tname, {})
             for token, count in token_counts.items():
                 if token in kw_map:
@@ -289,39 +322,88 @@ def compute_corpus_matching(corpus, global_topics, use_weighted=True):
 
     return out_topics
 
+def filter_unique_topics(topics, base_topics=None):
+    if not topics:
+        return []
+    reference_topics = base_topics if base_topics else topics
+    has_positive = any(
+        kw.get("weight", 0.0) > 0
+        for t in reference_topics
+        for kw in t.get("keywords", [])
+    )
+    word_topic_count = {}
+    for t in reference_topics:
+        seen = set()
+        for kw in t.get("keywords", []):
+            if not has_positive or kw.get("weight", 0.0) > 0:
+                w = str(kw.get("word", "")).strip().lower()
+                if w and w not in seen:
+                    seen.add(w)
+                    word_topic_count[w] = word_topic_count.get(w, 0) + 1
+
+    shared_words = {w for w, count in word_topic_count.items() if count > 1}
+
+    filtered = []
+    for t in topics:
+        t_copy = t.copy()
+        new_kws = [
+            kw for kw in t.get("keywords", [])
+            if str(kw.get("word", "")).strip().lower() not in shared_words
+        ]
+        t_copy["keywords"] = new_kws
+        filtered.append(t_copy)
+    return filtered
+
 def create_topic_words_table(matched_topics):
     if not matched_topics:
         return None
 
-    max_words = 0
-    for t in matched_topics:
-        valid_words = [kw for kw in t.get("keywords", []) if kw.get("weight", 0) > 0]
-        if len(valid_words) > max_words:
-            max_words = len(valid_words)
+    topics = [
+        t for t in matched_topics
+        if any(kw.get("weight", 0) > 0 for kw in t.get("keywords", []))
+    ]
+    if not topics:
+        return None
 
-    metas = [StringVariable("Topic")]
-    for i in range(1, max_words + 1):
-        metas.append(StringVariable(f"Word {i}"))
+    word_totals = {}
+    topic_word_weights = []
 
-    domain = Domain([], metas=metas)
-
-    data_metas = []
-    for t in matched_topics:
+    for t in topics:
         tname = t.get("name", "Unknown")
-        valid_words = [kw for kw in t.get("keywords", []) if kw.get("weight", 0) > 0]
-        if not valid_words:
-            continue
+        weights = {}
+        for kw in t.get("keywords", []):
+            word = str(kw.get("word", "")).strip()
+            w = float(kw.get("weight", 0.0))
+            if word and w > 0:
+                if word in weights:
+                    weights[word] = max(weights[word], w)
+                else:
+                    weights[word] = w
+        for word, w in weights.items():
+            word_totals[word] = word_totals.get(word, 0.0) + w
+        topic_word_weights.append((tname, weights))
 
-        row = [tname]
-        for kw in valid_words:
-            row.append(f"{kw['word']}, {round(kw['weight'], 4)}")
+    if not word_totals:
+        return None
 
-        while len(row) < max_words + 1:
-            row.append("")
+    unique_words = sorted(word_totals.keys(), key=lambda w: (-word_totals[w], w))
 
-        data_metas.append(row)
+    domain_attrs = [ContinuousVariable(word) for word in unique_words]
+    domain_metas = [StringVariable("Topic")]
+    domain = Domain(attributes=domain_attrs, metas=domain_metas)
 
-    if data_metas:
-        M = np.array(data_metas, dtype=object)
-        return Table.from_numpy(domain, np.empty((len(data_metas), 0)), metas=M)
-    return Table.from_list(domain, [])
+    n_rows = len(topic_word_weights)
+    n_cols = len(unique_words)
+
+    word_to_col = {word: idx for idx, word in enumerate(unique_words)}
+    X = np.zeros((n_rows, n_cols), dtype=float)
+    M = np.empty((n_rows, 1), dtype=object)
+
+    for row_idx, (tname, weights) in enumerate(topic_word_weights):
+        M[row_idx, 0] = tname
+        for word, w in weights.items():
+            col_idx = word_to_col.get(word)
+            if col_idx is not None:
+                X[row_idx, col_idx] = round(w, 4)
+
+    return Table.from_numpy(domain, X=X, metas=M)

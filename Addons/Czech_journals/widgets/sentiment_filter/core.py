@@ -48,14 +48,14 @@ def get_row_value(row, var):
         return None
     return val
 
-def extract_sentiment_records(corpus):
+def extract_sentiment_records(corpus, is_stopped_cb=None):
     if not corpus or len(corpus) == 0:
         empty_stats = {
             "total": 0,
             "has_polarity_data": False,
             "has_emotion_data": False,
-            "polarity": {k: {"count": 0, "percent": 0.0, "avg_prob": 0.0} for k in POLARITY_KEYS},
-            "emotion": {k: {"count": 0, "percent": 0.0, "avg_prob": 0.0} for k in EMOTION_KEYS}
+            "polarity": {k: {"count": 0, "percent": 0.0, "avg_prob": 0.0, "median_prob": 0.50} for k in POLARITY_KEYS},
+            "emotion": {k: {"count": 0, "percent": 0.0, "avg_prob": 0.0, "median_prob": 0.50} for k in EMOTION_KEYS}
         }
         return [], empty_stats
 
@@ -68,11 +68,15 @@ def extract_sentiment_records(corpus):
 
     pol_counts = {k: 0 for k in POLARITY_KEYS}
     pol_prob_sums = {k: 0.0 for k in POLARITY_KEYS}
+    pol_vals = {k: [] for k in POLARITY_KEYS}
 
     emo_counts = {k: 0 for k in EMOTION_KEYS}
     emo_prob_sums = {k: 0.0 for k in EMOTION_KEYS}
+    emo_vals = {k: [] for k in EMOTION_KEYS}
 
     for row in corpus:
+        if is_stopped_cb and is_stopped_cb():
+            return [], {}
         rec = {
             "has_polarity": False,
             "polarity_label": None,
@@ -184,13 +188,31 @@ def extract_sentiment_records(corpus):
             has_global_polarity = True
             pol_counts[rec["polarity_label"]] += 1
             for k in POLARITY_KEYS:
-                pol_prob_sums[k] += rec["polarity_probs"].get(k, 0.0)
+                p_val = rec["polarity_probs"].get(k, 0.0)
+                pol_prob_sums[k] += p_val
+                pol_vals[k].append(p_val)
+            sorted_p = sorted(POLARITY_KEYS, key=lambda k: rec["polarity_probs"].get(k, 0.0), reverse=True)
+            if rec["polarity_label"] and rec["polarity_probs"].get(sorted_p[0], 0.0) == 0.0:
+                sorted_p.remove(rec["polarity_label"])
+                sorted_p.insert(0, rec["polarity_label"])
+            rec["top_polarities"] = sorted_p
+        else:
+            rec["top_polarities"] = []
 
         if rec["has_emotion"]:
             has_global_emotion = True
             emo_counts[rec["emotion_label"]] += 1
             for k in EMOTION_KEYS:
-                emo_prob_sums[k] += rec["emotion_probs"].get(k, 0.0)
+                e_val = rec["emotion_probs"].get(k, 0.0)
+                emo_prob_sums[k] += e_val
+                emo_vals[k].append(e_val)
+            sorted_e = sorted(EMOTION_KEYS, key=lambda k: rec["emotion_probs"].get(k, 0.0), reverse=True)
+            if rec["emotion_label"] and rec["emotion_probs"].get(sorted_e[0], 0.0) == 0.0:
+                sorted_e.remove(rec["emotion_label"])
+                sorted_e.insert(0, rec["emotion_label"])
+            rec["top_emotions"] = sorted_e
+        else:
+            rec["top_emotions"] = []
 
         records.append(rec)
 
@@ -205,26 +227,35 @@ def extract_sentiment_records(corpus):
     for k in POLARITY_KEYS:
         cnt = pol_counts[k]
         pct = (cnt / total * 100.0) if total > 0 else 0.0
+        p_list = pol_vals[k]
         avg_p = (pol_prob_sums[k] / total) if total > 0 else 0.0
+        med_p = float(np.median(p_list)) if p_list else 0.50
         stats["polarity"][k] = {
             "count": cnt,
             "percent": round(pct, 1),
-            "avg_prob": round(avg_p, 2)
+            "avg_prob": round(avg_p, 2),
+            "median_prob": round(med_p, 2)
         }
 
     for k in EMOTION_KEYS:
         cnt = emo_counts[k]
         pct = (cnt / total * 100.0) if total > 0 else 0.0
+        e_list = emo_vals[k]
         avg_p = (emo_prob_sums[k] / total) if total > 0 else 0.0
+        med_p = float(np.median(e_list)) if e_list else 0.50
         stats["emotion"][k] = {
             "count": cnt,
             "percent": round(pct, 1),
-            "avg_prob": round(avg_p, 2)
+            "avg_prob": round(avg_p, 2),
+            "median_prob": round(med_p, 2)
         }
 
     return records, stats
 
-def evaluate_sentiment_filter(records, polarity_rules, emotion_rules, combination_mode, rule_match_mode, exclude_unlabeled):
+def evaluate_sentiment_filter(records, polarity_rules, emotion_rules, combination_mode=0, polarity_match_mode=0, emotion_match_mode=None, exclude_unlabeled=False, is_stopped_cb=None):
+    if emotion_match_mode is None:
+        emotion_match_mode = polarity_match_mode
+
     matching_indices = []
     opposite_indices = []
 
@@ -232,6 +263,8 @@ def evaluate_sentiment_filter(records, polarity_rules, emotion_rules, combinatio
     active_emo = {k: v for k, v in emotion_rules.items() if v.get("rule", "none") != "none"}
 
     for idx, rec in enumerate(records):
+        if is_stopped_cb and is_stopped_cb():
+            return [], []
         has_pol = rec["has_polarity"]
         has_emo = rec["has_emotion"]
 
@@ -252,15 +285,20 @@ def evaluate_sentiment_filter(records, polarity_rules, emotion_rules, combinatio
             pol_results = []
             for key, rinfo in active_pol.items():
                 rule = rinfo.get("rule", "none")
-                if rule == "dominant":
-                    m = (rec["polarity_label"] == key and rec["polarity_score"] >= rinfo.get("min_score", 0.0))
+                if rule in ("top", "dominant"):
+                    top_x = rinfo.get("top_x", 1)
+                    if top_x == 1 and rec.get("polarity_label"):
+                        m = rec["polarity_label"] == key
+                    else:
+                        top_list = rec.get("top_polarities", [])
+                        m = (key in top_list[:top_x]) and (rec.get("polarity_label") == key or rec["polarity_probs"].get(key, 0.0) > 0)
                 elif rule == "prob":
-                    m = (rec["polarity_probs"].get(key, 0.0) >= rinfo.get("min_prob", 0.50))
+                    m = rec["polarity_probs"].get(key, 0.0) >= rinfo.get("min_prob", 0.50)
                 else:
                     m = False
                 pol_results.append(m)
 
-            if rule_match_mode == 0:
+            if polarity_match_mode == 0:
                 pol_match = any(pol_results)
             else:
                 pol_match = all(pol_results)
@@ -271,15 +309,20 @@ def evaluate_sentiment_filter(records, polarity_rules, emotion_rules, combinatio
             emo_results = []
             for key, rinfo in active_emo.items():
                 rule = rinfo.get("rule", "none")
-                if rule == "dominant":
-                    m = (rec["emotion_label"] == key and rec["emotion_score"] >= rinfo.get("min_score", 0.0))
+                if rule in ("top", "dominant"):
+                    top_x = rinfo.get("top_x", 1)
+                    if top_x == 1 and rec.get("emotion_label"):
+                        m = rec["emotion_label"] == key
+                    else:
+                        top_list = rec.get("top_emotions", [])
+                        m = (key in top_list[:top_x]) and (rec.get("emotion_label") == key or rec["emotion_probs"].get(key, 0.0) > 0)
                 elif rule == "prob":
-                    m = (rec["emotion_probs"].get(key, 0.0) >= rinfo.get("min_prob", 0.50))
+                    m = rec["emotion_probs"].get(key, 0.0) >= rinfo.get("min_prob", 0.50)
                 else:
                     m = False
                 emo_results.append(m)
 
-            if rule_match_mode == 0:
+            if emotion_match_mode == 0:
                 emo_match = any(emo_results)
             else:
                 emo_match = all(emo_results)

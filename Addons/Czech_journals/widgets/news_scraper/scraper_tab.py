@@ -72,10 +72,13 @@ class ScraperTab(QWidget):
         gui.separator(box_settings, height=10)
         
         limit_box = gui.hBox(box_settings)
-        gui.label(limit_box, self, "Article Limit (per source):")
-        self.spin_limit = gui.spin(limit_box, self.main, "scraper_article_limit", 1, 1000)
+        gui.label(limit_box, self, "Article Limit:")
+        self.spin_limit = gui.spin(limit_box, self.main, "scraper_article_limit", 1, 100000)
         self.spin_limit.setValue(self.main.scraper_article_limit)
-        limit_box.layout().addWidget(self.spin_limit)
+        self.combo_articles_limit_mode = gui.comboBox(
+            limit_box, self.main, "scraper_articles_limit_mode",
+            items=["Total limit", "Per category limit"]
+        )
         self.main_layout.addWidget(box_settings)
 
         # Row 3: Control
@@ -213,10 +216,12 @@ class ScraperTab(QWidget):
             QMessageBox.warning(self, "Error", "Please select at least one source to save as startup action.")
             return
             
+        limit_mode = getattr(self.main, "scraper_articles_limit_mode", 1)
         self.main.startup_action = "scrape"
         self.main.startup_settings = {
             "sources": selected,
-            "limit": self.spin_limit.value()
+            "limit": self.spin_limit.value(),
+            "limit_mode": limit_mode
         }
         self.main.log_activity("Saved Scraper startup action.")
         self.main.switch_to_startup_tab()
@@ -244,13 +249,14 @@ class ScraperTab(QWidget):
         self.update_button_style(scraping=True)
         self.btn_toggle.setEnabled(True)
         self.main.should_stop = False
-        self.main.start_scraping(selected, self.spin_limit.value())
+        limit_mode = getattr(self.main, "scraper_articles_limit_mode", 1)
+        self.main.start_scraping(selected, self.spin_limit.value(), limit_mode=limit_mode)
 
     def stop_scraping(self):
-        self.main.should_stop = True
-        self.main.log("Stopping requested...")
+        self.main.log_activity("Stopping requested...")
         self.btn_toggle.setText("Stopping...")
         self.btn_toggle.setEnabled(False)
+        self.main.stop_scraping()
 
     def update_status(self, source_id, color):
         for i in range(self.source_list.count()):

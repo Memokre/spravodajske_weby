@@ -79,3 +79,6 @@ def prune_lemmas_cache(limit=500000):
         pass
     finally:
         conn.close()
+
+get_cached_stanza_lemmas = get_lemmas_batch
+save_cached_stanza_lemmas = save_lemmas_batch

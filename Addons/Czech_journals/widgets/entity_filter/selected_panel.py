@@ -13,7 +13,7 @@ class SelectedEntitiesPanel(QFrame):
         self.setMinimumWidth(220)
         self.setMaximumWidth(300)
         self.setFrameShape(QFrame.StyledPanel)
-        self.setStyleSheet("QFrame { border: 1px solid #e2e8f0; border-radius: 6px; background: white; }")
+        self.setStyleSheet("SelectedEntitiesPanel { border: 1px solid #e2e8f0; border-radius: 6px; background: white; }")
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
@@ -50,7 +50,7 @@ class SelectedEntitiesPanel(QFrame):
         for name in sorted_names:
             ent_type = entity_type_map.get(name, "MISC")
             item = QListWidgetItem()
-            item.setSizeHint(QSize(0, 34))
+            item.setSizeHint(QSize(200, 34))
             row_widget = SelectedEntityRowWidget(
                 name, ent_type,
                 on_remove=lambda checked=False, n=name: self.entity_removed.emit(n)

@@ -136,10 +136,16 @@ class HighlightTypeDropdown(QPushButton):
         self.clicked.connect(self._show_popup)
 
     def set_available_types(self, available_types):
+        prev_options = set(self.options)
+        new_types = [t for t in available_types if t not in prev_options]
         self.options = list(available_types)
-        self.selected = [t for t in self.selected if t in self.options]
-        if not self.selected and self.options:
-            self.selected = list(self.options)
+        valid_selected = [t for t in self.selected if t in self.options]
+        for nt in new_types:
+            if nt not in valid_selected:
+                valid_selected.append(nt)
+        if not valid_selected and self.options:
+            valid_selected = list(self.options)
+        self.selected = valid_selected
         self._update_text()
         self.selectionChanged.emit(self.selected)
 

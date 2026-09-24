@@ -13,6 +13,17 @@ class StatsWorker(QThread):
         stats = database.get_database_stats()
         self.sig_done.emit(stats)
 
+class NumericTableWidgetItem(QTableWidgetItem):
+    def __init__(self, text, sort_key):
+        super().__init__(text)
+        self.sort_key = sort_key
+
+    def __lt__(self, other):
+        if hasattr(other, 'sort_key'):
+            return self.sort_key < other.sort_key
+        return super().__lt__(other)
+
+
 class StatsTab(QWidget):
     def __init__(self, parent_tab, main_widget):
         super().__init__(parent_tab)
@@ -56,6 +67,7 @@ class StatsTab(QWidget):
         self.table_domains.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
         self.table_domains.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table_domains.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table_domains.setSortingEnabled(True)
         box_domains.layout().addWidget(self.table_domains)
         layout.addWidget(box_domains)
 
@@ -91,17 +103,21 @@ class StatsTab(QWidget):
         self.lbl_models_total.setText(f"Model Cache: {model_entries}")
 
         breakdown = stats.get("domain_breakdown", [])
+        self.table_domains.setSortingEnabled(False)
         self.table_domains.setRowCount(len(breakdown))
         for row_idx, item in enumerate(breakdown):
             dom_item = QTableWidgetItem(str(item.get("domain", "")))
-            tot_item = QTableWidgetItem(str(item.get("total", 0)))
+
+            tot_val = item.get("total", 0)
+            tot_item = NumericTableWidgetItem(f"{tot_val}", int(tot_val))
             tot_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+
             c_val = item.get("cached", 0)
-            t_val = item.get("total", 0)
-            d_pct = (c_val / t_val * 100.0) if t_val > 0 else 0.0
-            cach_item = QTableWidgetItem(f"{c_val} ({d_pct:.1f}%)")
+            d_pct = (c_val / tot_val * 100.0) if tot_val > 0 else 0.0
+            cach_item = NumericTableWidgetItem(f"{c_val} ({d_pct:.1f}%)", float(d_pct))
             cach_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
             self.table_domains.setItem(row_idx, 0, dom_item)
             self.table_domains.setItem(row_idx, 1, tot_item)
             self.table_domains.setItem(row_idx, 2, cach_item)
+        self.table_domains.setSortingEnabled(True)

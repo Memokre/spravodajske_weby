@@ -9,7 +9,7 @@ from AnyQt.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
                              QTextBrowser, QListWidget, QListWidgetItem)
 
 from Orange.widgets import gui
-from Orange.widgets.widget import OWWidget, Input, Output
+from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Orange.data import Table
 
@@ -18,15 +18,32 @@ try:
 except ImportError:
     Corpus = None
 
-from Addons.Czech_journals.widgets.topic_insights.worker import InsightWorker, VisContainer
+from Addons.Czech_journals.widgets.topic_insights.worker import InsightWorker, CorpusMatchWorker, VisContainer
+from Addons.Czech_journals.widgets.topic_insights.ui_builder import build_topic_insights_ui
+from Addons.Czech_journals.widgets.topic_insights.article_helper import (
+    find_corpus_variable,
+    populate_article_list,
+    prepare_article_topics_for_render
+)
 from Addons.Czech_journals.widgets.topic_insights.data_processor import (
     get_cache_path,
     load_model_cache,
     save_model_cache,
     apply_topic_map,
     compute_corpus_matching,
-    create_topic_words_table
+    create_topic_words_table,
+    filter_unique_topics
 )
+from Addons.Czech_journals.widgets.topic_insights.html_generator import (
+    get_topic_sort_id,
+    get_topic_id_display,
+    extract_raw_article_topics,
+    parse_article_topics,
+    match_article_topics_to_global,
+    sort_topics_for_render,
+    generate_topics_table_html
+)
+from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 
 WIDGETS_DIR = os.path.dirname(os.path.abspath(__file__))
 ADDON_ROOT = os.path.abspath(os.path.join(WIDGETS_DIR, '..'))
@@ -43,120 +60,58 @@ class OWTopicInsights(OWWidget):
     want_main_area = False
     resizing_enabled = True
 
-    view_mode = Setting("CORPUS")
-    top_words_limit = Setting(30)
-    use_weighted = Setting(True)
-    clear_insights_cache = Setting(False)
-    sort_column = Setting("id")
-    sort_reverse = Setting(False)
+    view_mode = Setting("CORPUS", schema_only=True)
+    top_words_limit = Setting(30, schema_only=True)
+    use_weighted = Setting(True, schema_only=True)
+    unique_words_only = Setting(False, schema_only=True)
+    sort_column = Setting("id", schema_only=True)
+    sort_reverse = Setting(False, schema_only=True)
 
     class Inputs:
         data = Input("Corpus", Corpus) if Corpus else None
         model_config = Input("Model Config", dict, auto_summary=False)
 
     class Outputs:
-        topic_words = Output("Topic Words", Table)
+        topic_words = Output("Topic-Term Matrix", Table)
+
+    class Warning(OWWidget.Warning):
+        no_topics = Msg("Input Corpus lacks 'TOPICS' metadata. Please connect a Topic Map Labeler.")
 
     def __init__(self):
         super().__init__()
         self.corpus = None
         self.model_config = None
         self.worker = None
+        self.match_worker = None
         self.current_article_idx = None
         self.global_topics = []
         self.matched_topics = []
         self._raw_topics = []
         self._stored_n = 0
         self._current_model_file = None
+        self._current_model_sig = None
+        self._current_map_sig = None
 
-        self.resize(1100, 600)
-
-        self.controlArea.layout().setContentsMargins(8, 8, 8, 8)
-        self.main_h_layout = QHBoxLayout()
-        self.controlArea.layout().addLayout(self.main_h_layout)
-
-        self.sidebar = QWidget()
-        self.sidebar_layout = QVBoxLayout()
-        self.sidebar_layout.setContentsMargins(0, 0, 8, 0)
-        self.sidebar.setLayout(self.sidebar_layout)
-        self.sidebar.setMinimumWidth(250)
-        self.sidebar.setMaximumWidth(350)
-
-        box_mode = gui.widgetBox(self.sidebar, "View Mode")
-        hbox_mode = gui.hBox(box_mode)
-        self.radio_corpus = QRadioButton("CORPUS Level")
-        self.radio_article = QRadioButton("ARTICLE Level")
-
-        if self.view_mode == "CORPUS":
-            self.radio_corpus.setChecked(True)
-        else:
-            self.radio_article.setChecked(True)
-
-        self.radio_corpus.toggled.connect(self.on_mode_changed)
-        hbox_mode.layout().addWidget(self.radio_corpus)
-        hbox_mode.layout().addWidget(self.radio_article)
-
-        gui.separator(box_mode)
-        gui.spin(box_mode, self, "top_words_limit", 1, 500, step=1,
-                 label="Words from model:", callback=self.on_limit_changed)
-        gui.checkBox(box_mode, self, "use_weighted", "Use weighted counts (probabilities)", callback=self.on_weighted_changed)
-        gui.checkBox(box_mode, self, "clear_insights_cache", "Clear topic insights cache", callback=self.on_clear_cache_toggled)
-
-        self.btn_random = QPushButton("Choose Random Article")
-        self.btn_random.setStyleSheet("""
-            QPushButton {
-                background-color: #f1f5f9;
-                border: 1px solid #cbd5e1;
-                border-radius: 4px;
-                padding: 8px;
-                font-weight: bold;
-                color: #334155;
-            }
-            QPushButton:hover { background-color: #e2e8f0; }
-            QPushButton:disabled { color: #94a3b8; background-color: #f8fafc; }
-        """)
-        self.btn_random.clicked.connect(self.choose_random_article)
-        self.btn_random.setEnabled(self.view_mode == "ARTICLE")
-        self.sidebar_layout.addWidget(self.btn_random)
-
-        self.article_list = QListWidget()
-        self.article_list.setSpacing(2)
-        self.article_list.setStyleSheet("""
-            QListWidget::item {
-                padding: 5px;
-                border-bottom: 1px solid #e5e7eb;
-            }
-            QListWidget::item:selected {
-                background-color: #e0e7ff;
-                color: #3730a3;
-                font-weight: bold;
-            }
-        """)
-        self.article_list.setWordWrap(True)
-        self.article_list.currentRowChanged.connect(self.on_article_selected)
-        self.article_list.setEnabled(self.view_mode == "ARTICLE")
-        self.sidebar_layout.addWidget(self.article_list)
-
-        self.main_h_layout.addWidget(self.sidebar)
-
-        from Addons.Czech_journals.utils.theme import get_global_css
-        self.vis_area = VisContainer()
-        self.vis_layout = self.vis_area.layout
-
-        self.browser = QTextBrowser()
-        self.browser.setOpenExternalLinks(False)
-        self.browser.setOpenLinks(False)
-        self.browser.anchorClicked.connect(self.on_anchor_clicked)
-        self.browser.document().setDefaultStyleSheet(get_global_css())
-        self.vis_layout.addWidget(self.browser)
-
-        from Addons.Czech_journals.widgets.universal_drawer import UniversalDrawer
-        self.drawer = UniversalDrawer(self.vis_area)
-        self.vis_area.drawer = self.drawer
-
-        self.main_h_layout.addWidget(self.vis_area)
-        self.drawer.hide()
+        build_topic_insights_ui(self, VisContainer)
         self.render_empty()
+
+    def _stop_workers(self):
+        if self.worker and self.worker.isRunning():
+            self.worker.stop()
+            if not self.worker.wait(500):
+                self.worker.terminate()
+                self.worker.wait()
+            self.worker = None
+        if self.match_worker and self.match_worker.isRunning():
+            self.match_worker.stop()
+            if not self.match_worker.wait(500):
+                self.match_worker.terminate()
+                self.match_worker.wait()
+            self.match_worker = None
+
+    def onDeleteWidget(self):
+        self._stop_workers()
+        super().onDeleteWidget()
 
     def render_empty(self, msg="Awaiting valid Model and Corpus..."):
         self.browser.setHtml(f"<h1>Topic Anatomy ({self.view_mode})</h1><p>{msg}</p>")
@@ -190,44 +145,24 @@ class OWTopicInsights(OWWidget):
         self.corpus = data
         self.article_list.clear()
         self.drawer.hide()
+        self.Warning.no_topics.clear()
 
         if self.corpus and len(self.corpus) > 0:
+            all_vars = list(self.corpus.domain.metas) + list(self.corpus.domain.variables)
+            has_topics = any(v.name.lower() in ("topics", "topics_json", "raw_topics_json", "topics_mapped") for v in all_vars)
+            if not has_topics:
+                self.Warning.no_topics()
+
             if self.current_article_idx is None or self.current_article_idx >= len(self.corpus):
                 self.current_article_idx = 0
 
-            all_vars = self.corpus.domain.variables + self.corpus.domain.metas
-            var_names = [v.name for v in all_vars]
+            self.var_title = find_corpus_variable(self.corpus, ['title', 'nadpis'])
+            self.var_source = find_corpus_variable(self.corpus, ['source', 'zdroj', 'domain'])
+            self.var_author = find_corpus_variable(self.corpus, ['author', 'autor', 'by'])
+            self.var_date = find_corpus_variable(self.corpus, ['date_published', 'date', 'datum', 'published', 'time'])
+            self.var_body = find_corpus_variable(self.corpus, ['full_content', 'filtered_content', 'text', 'content', 'body', 'obsah', 'clanek'])
 
-            def find_var(cands):
-                for c in cands:
-                    if c in var_names:
-                        return all_vars[var_names.index(c)]
-                lowers = [n.lower() for n in var_names]
-                for c in cands:
-                    if c.lower() in lowers:
-                        return all_vars[lowers.index(c.lower())]
-                return None
-
-            self.var_title = find_var(['title', 'nadpis'])
-            self.var_source = find_var(['source', 'zdroj', 'domain'])
-            self.var_author = find_var(['author', 'autor', 'by'])
-            self.var_date = find_var(['date_published', 'date', 'datum', 'published', 'time'])
-            self.var_body = find_var(['full_content', 'filtered_content', 'text', 'content', 'body', 'obsah', 'clanek'])
-
-            self.article_list.setUniformItemSizes(True)
-            self.article_list.blockSignals(True)
-            for i in range(len(self.corpus)):
-                inst = self.corpus[i]
-                val = inst[self.var_title] if self.var_title else None
-                if val and not (isinstance(val, float) and __import__('math').isnan(val)) and str(val) != 'nan':
-                    title = str(val)
-                else:
-                    title = f"Article {i+1}"
-
-                item = QListWidgetItem(title)
-                item.setData(Qt.UserRole, i)
-                self.article_list.addItem(item)
-            self.article_list.blockSignals(False)
+            populate_article_list(self.article_list, self.corpus, self.var_title)
 
             if self.article_list.count() > 0:
                 self.article_list.setCurrentRow(self.current_article_idx)
@@ -236,22 +171,6 @@ class OWTopicInsights(OWWidget):
 
         self.update_status()
 
-    def on_clear_cache_toggled(self):
-        if self.clear_insights_cache:
-            cache_dir = os.path.join(ADDON_ROOT, "DATA", "topicinsight")
-            if os.path.exists(cache_dir):
-                for fname in os.listdir(cache_dir):
-                    if fname.endswith(".json"):
-                        try:
-                            os.remove(os.path.join(cache_dir, fname))
-                        except Exception:
-                            pass
-            self._raw_topics = []
-            self._stored_n = 0
-            self.clear_insights_cache = False
-            if self.model_config:
-                self.fetch_global_topics()
-
     @Inputs.model_config
     def set_model_config(self, config):
         if config is None:
@@ -259,29 +178,40 @@ class OWTopicInsights(OWWidget):
             self._raw_topics = []
             self._stored_n = 0
             self._current_model_file = None
+            self._current_model_sig = None
+            self._current_map_sig = None
             self.global_topics = []
             self.matched_topics = []
             self.update_status()
             return
 
         new_model_file = config.get("model_file")
-        model_changed = (new_model_file != self._current_model_file)
+        new_model_sig = (config.get("model_name"), new_model_file, config.get("level", "sub"))
+        new_map_sig = (config.get("map_file"), config.get("map_mode"))
+
+        model_changed = (new_model_sig != getattr(self, "_current_model_sig", None))
+        map_changed = (new_map_sig != getattr(self, "_current_map_sig", None))
 
         self.model_config = config
+        self._current_model_file = new_model_file
+        self._current_model_sig = new_model_sig
+        self._current_map_sig = new_map_sig
 
         if model_changed:
             self._raw_topics = []
             self._stored_n = 0
-            self._current_model_file = new_model_file
             self.global_topics = []
             self.matched_topics = []
             self.update_status()
-        else:
+        elif map_changed:
             if self._raw_topics:
                 self.global_topics = apply_topic_map(self._raw_topics, self.model_config, self.top_words_limit)
                 self.matched_topics = []
                 self.update_corpus_matching()
             else:
+                self.update_status()
+        else:
+            if not self.global_topics:
                 self.update_status()
 
     def choose_random_article(self):
@@ -303,6 +233,7 @@ class OWTopicInsights(OWWidget):
                 self.render_anatomy()
 
     def on_limit_changed(self):
+        mark_workflow_unsaved(self)
         if not self._raw_topics:
             if self.model_config and self.model_config.get("model_file"):
                 self.fetch_global_topics()
@@ -316,12 +247,20 @@ class OWTopicInsights(OWWidget):
             self.fetch_global_topics()
 
     def on_weighted_changed(self):
+        mark_workflow_unsaved(self)
         if self.global_topics:
             self.matched_topics = []
             self.update_corpus_matching()
 
+    def on_unique_words_changed(self):
+        mark_workflow_unsaved(self)
+        self.render_anatomy()
+        self.send_output_data()
+
     def on_mode_changed(self):
+        mark_workflow_unsaved(self)
         self.view_mode = "CORPUS" if self.radio_corpus.isChecked() else "ARTICLE"
+
         self.btn_random.setEnabled(self.view_mode == "ARTICLE")
         self.article_list.setEnabled(self.view_mode == "ARTICLE")
 
@@ -351,8 +290,9 @@ class OWTopicInsights(OWWidget):
 
         model_file = self.model_config.get("model_file")
         model_name = self.model_config.get("model_name", "unknown")
+        level = self.model_config.get("level", "sub")
 
-        entry = load_model_cache(ADDON_ROOT, model_name)
+        entry = load_model_cache(ADDON_ROOT, model_name, level)
         if entry is not None:
             stored_n = entry.get("stored_n", 0)
             if stored_n >= self.top_words_limit:
@@ -364,8 +304,11 @@ class OWTopicInsights(OWWidget):
                 return
 
         if self.worker and self.worker.isRunning():
-            self.worker.terminate()
-            self.worker.wait()
+            self.worker.stop()
+            if not self.worker.wait(500):
+                self.worker.terminate()
+                self.worker.wait()
+            self.worker = None
 
         self.browser.setHtml(
             f"<h1>Processing Topics...</h1><p>Extracting data from "
@@ -383,14 +326,22 @@ class OWTopicInsights(OWWidget):
 
         model_file = self.model_config.get("model_file")
         model_name = self.model_config.get("model_name", "unknown")
+        level = self.model_config.get("level", "sub")
         if model_file:
-            save_model_cache(ADDON_ROOT, model_name, model_file, data, self.top_words_limit)
+            save_model_cache(ADDON_ROOT, model_name, model_file, data, self.top_words_limit, level)
 
         self.global_topics = apply_topic_map(self._raw_topics, self.model_config, self.top_words_limit)
         self.matched_topics = []
         self.update_corpus_matching()
 
     def update_corpus_matching(self):
+        if self.match_worker and self.match_worker.isRunning():
+            self.match_worker.stop()
+            if not self.match_worker.wait(500):
+                self.match_worker.terminate()
+                self.match_worker.wait()
+            self.match_worker = None
+
         if not self.corpus or not self.global_topics:
             self.matched_topics = self.global_topics
             self.render_anatomy()
@@ -398,10 +349,23 @@ class OWTopicInsights(OWWidget):
             self.progressBarFinished()
             return
 
-        self.matched_topics = compute_corpus_matching(self.corpus, self.global_topics, self.use_weighted)
+        self.progressBarInit()
+        self.match_worker = CorpusMatchWorker(self.corpus, self.global_topics, self.use_weighted)
+        self.match_worker.finished.connect(self._on_match_worker_finished)
+        self.match_worker.error.connect(self._on_match_worker_error)
+        self.match_worker.start()
+
+    def _on_match_worker_finished(self, matched):
+        self.matched_topics = matched
         self.render_anatomy()
         self.send_output_data()
         self.progressBarFinished()
+
+    def _on_match_worker_error(self, err):
+        self.progressBarFinished()
+        self.matched_topics = self.global_topics
+        self.render_anatomy()
+        self.send_output_data()
 
     def on_anchor_clicked(self, url):
         url_str = url.toString()
@@ -421,41 +385,19 @@ class OWTopicInsights(OWWidget):
         self.render_anatomy()
 
     def _get_topic_sort_id(self, topic):
-        if "tids" in topic and topic["tids"]:
-            try:
-                return min(int(x) for x in topic["tids"])
-            except (ValueError, TypeError):
-                pass
-        if "tid" in topic and topic["tid"] is not None:
-            try:
-                return int(topic["tid"])
-            except (ValueError, TypeError):
-                pass
-        name = topic.get("name", "")
-        m = re.search(r'\d+', name)
-        if m:
-            try:
-                return int(m.group(0))
-            except (ValueError, TypeError):
-                pass
-        return 999999
+        return get_topic_sort_id(topic)
 
     def _get_topic_id_display(self, topic):
-        if "tids" in topic and topic["tids"]:
-            return ", ".join(str(t) for t in sorted(topic["tids"]))
-        if "tid" in topic and topic["tid"] is not None:
-            return str(topic["tid"])
-        name = topic.get("name", "")
-        m = re.search(r'\d+', name)
-        if m:
-            return m.group(0)
-        return "-"
+        return get_topic_id_display(topic)
 
     def send_output_data(self):
+        base_topics = self.matched_topics if self.matched_topics else self.global_topics
         active_topics = [
-            t for t in self.matched_topics
+            t for t in base_topics
             if any(kw.get("weight", 0) > 0 for kw in t.get("keywords", []))
-        ] if self.matched_topics else []
+        ] if base_topics else []
+        if self.unique_words_only and active_topics:
+            active_topics = filter_unique_topics(active_topics, base_topics)
         table = create_topic_words_table(active_topics)
         self.Outputs.topic_words.send(table)
 
@@ -480,171 +422,29 @@ class OWTopicInsights(OWWidget):
                 self.render_empty("Selected article index is out of range.")
                 return
 
-            inst = self.corpus[self.current_article_idx]
-
-            val = inst[self.var_title] if self.var_title else None
-            if val and not (isinstance(val, float) and __import__('math').isnan(val)) and str(val) != 'nan':
-                title = str(val)
-            else:
-                title = f"Article {self.current_article_idx+1}"
-
-            self.drawer.render_from_corpus(
-                inst,
-                self.var_title,
-                self.var_source,
-                self.var_author,
-                self.var_date,
-                self.var_body,
-                title
-            )
-            self.drawer.show()
-            self.drawer.update_geometry()
-
-            all_vars = list(self.corpus.domain.metas) + list(self.corpus.domain.variables)
-            topics_var = None
-            for v in all_vars:
-                if v.name.lower() in ("topics", "topics_json", "raw_topics_json", "topics_mapped"):
-                    topics_var = v
-                    break
-
-            raw_article_topics = None
-            if topics_var:
-                t_val = inst[topics_var]
-                if t_val is not None and not (isinstance(t_val, float) and __import__('math').isnan(t_val)):
-                    raw_str = topics_var.str_val(t_val) if hasattr(topics_var, "str_val") else str(t_val)
-                    if raw_str and raw_str not in ("nan", "Unknown", "?"):
-                        try:
-                            raw_article_topics = json.loads(raw_str)
-                        except Exception:
-                            try:
-                                raw_article_topics = json.loads(str(t_val))
-                            except Exception:
-                                pass
-
-            parsed_article_topics = []
-            if isinstance(raw_article_topics, list):
-                for item in raw_article_topics:
-                    if isinstance(item, dict):
-                        t_name = item.get("name") or item.get("topic") or item.get("label")
-                        t_val = item.get("value") if "value" in item else item.get("score", item.get("weight", 0.0))
-                        if t_name is not None:
-                            try:
-                                parsed_article_topics.append({"name": str(t_name), "value": float(t_val)})
-                            except Exception:
-                                pass
-                    elif isinstance(item, (list, tuple)) and len(item) >= 2:
-                        try:
-                            parsed_article_topics.append({"name": str(item[0]), "value": float(item[1])})
-                        except Exception:
-                            pass
-            elif isinstance(raw_article_topics, dict):
-                for k, v in raw_article_topics.items():
-                    try:
-                        parsed_article_topics.append({"name": str(k), "value": float(v)})
-                    except Exception:
-                        pass
-
-            if not parsed_article_topics:
-                self.render_empty("No topics found for the selected article. Did you run Topic Map Labeler on this corpus first?")
-                return
-
             source_topics = self.matched_topics if self.matched_topics else self.global_topics
-            for at in parsed_article_topics:
-                name = at.get("name", "")
-                val = at.get("value", 0.0)
-                norm_name = name.strip().lower()
-                matched_gt = None
-                for gt in source_topics:
-                    gt_name = str(gt.get("name", "")).strip().lower()
-                    gt_id = str(gt.get("id", "")).strip().lower()
-                    gt_tid = str(gt.get("tid", "")).strip().lower()
-                    if gt_name == norm_name or gt_id == norm_name or gt_tid == norm_name or f"topic {gt_tid}" == norm_name:
-                        matched_gt = gt
-                        break
-                if matched_gt:
-                    t_copy = matched_gt.copy()
-                    t_copy["prob"] = val
-                    topics_to_render.append(t_copy)
-
-            if not topics_to_render:
-                self.render_empty("The topics labeled on this article do not match the currently connected model.")
+            topics_to_render, err_msg = prepare_article_topics_for_render(
+                self.corpus, self.current_article_idx,
+                self.var_title, self.var_source, self.var_author, self.var_date, self.var_body,
+                self.drawer, source_topics
+            )
+            if err_msg:
+                self.render_empty(err_msg)
                 return
-
-            topics_to_render = [
-                t for t in topics_to_render
-                if any(kw.get("weight", 0) > 0 for kw in t.get("keywords", []))
-            ]
 
         if not topics_to_render:
             self.render_empty("No active topics found in the corpus.")
             return
 
-        if self.sort_column == "id":
-            topics_to_render.sort(key=self._get_topic_sort_id, reverse=self.sort_reverse)
-        elif self.sort_column == "name":
-            topics_to_render.sort(key=lambda x: str(x.get("name", "")).strip().lower(), reverse=self.sort_reverse)
-        elif self.sort_column == "count":
-            topics_to_render.sort(
-                key=lambda x: (
-                    sum(kw.get("weight", 0.0) for kw in x.get("keywords", [])),
-                    len([kw for kw in x.get("keywords", []) if kw.get("weight", 0.0) > 0])
-                ),
-                reverse=self.sort_reverse
-            )
+        if self.unique_words_only:
+            base_topics = self.matched_topics if self.matched_topics else self.global_topics
+            topics_to_render = filter_unique_topics(topics_to_render, base_topics)
 
-        up_arr = " &#9650;"
-        down_arr = " &#9660;"
-        id_arr = (down_arr if self.sort_reverse else up_arr) if self.sort_column == "id" else ""
-        name_arr = (down_arr if self.sort_reverse else up_arr) if self.sort_column == "name" else ""
-        count_arr = (down_arr if self.sort_reverse else up_arr) if self.sort_column == "count" else ""
+        topics_to_render = sort_topics_for_render(topics_to_render, self.sort_column, self.sort_reverse)
+        html = generate_topics_table_html(
+            topics_to_render, self.sort_column, self.sort_reverse, self.use_weighted, self.view_mode, self.unique_words_only
+        )
 
-        html = "<table style='border-collapse: collapse; width: 100%; border: 1px solid #e2e8f0;'>"
-        html += "<tr style='background-color: #334155; color: white;'>"
-        html += f"<th width='10%' style='padding: 10px; text-align: left;'><a href='sort:id' style='color: white; text-decoration: none;'>Topic ID{id_arr}</a></th>"
-        html += f"<th width='25%' style='padding: 10px; text-align: left;'><a href='sort:name' style='color: white; text-decoration: none;'>Topic{name_arr}</a></th>"
-        html += f"<th width='15%' style='padding: 10px; text-align: left;'><a href='sort:count' style='color: white; text-decoration: none;'>Word Count{count_arr}</a></th>"
-        html += "<th width='50%' style='padding: 10px; text-align: left;'>Keywords</th>"
-        html += "</tr>"
-
-        for idx, topic in enumerate(topics_to_render):
-            name = topic.get("name", "Unknown")
-            prob = topic.get("prob")
-            id_str = self._get_topic_id_display(topic)
-            row_bg = "#f1f5f9" if idx % 2 == 0 else "#ffffff"
-
-            total_count = sum(kw.get("weight", 0.0) for kw in topic.get("keywords", []))
-            active_words = [kw for kw in topic.get("keywords", []) if kw.get("weight", 0.0) > 0]
-            num_words = len(active_words)
-
-            if self.use_weighted:
-                count_str = f"{total_count:.1f}"
-            else:
-                count_str = f"{int(round(total_count))}"
-
-            id_col = f"<div style='font-family: monospace; font-weight: bold; color: #475569;'>{id_str}</div>"
-
-            topic_col = f"<div class='topic-name' style='background: transparent; font-weight: bold;'>{name}</div>"
-            if self.view_mode == "ARTICLE" and prob is not None:
-                topic_col += f"<div class='topic-prob'>Weight: {(prob * 100):.1f}%</div>"
-
-            count_col = f"<div style='font-weight: bold; color: #1e293b;'>{count_str}</div><div style='font-size: 11px; color: #64748b;'>{num_words} terms</div>"
-
-            keywords_html = ""
-            for kw in active_words:
-                word = kw.get("word", "")
-                weight = kw.get("weight", 0.0)
-                keywords_html += f"<span class='keyword-box'>{word} <span class='keyword-weight'>({weight:.2f})</span></span>"
-
-            html += (
-                f"<tr style='background-color: {row_bg}; border-bottom: 1px solid #e2e8f0;'>"
-                f"<td style='padding: 10px; vertical-align: top;'>{id_col}</td>"
-                f"<td style='padding: 10px; vertical-align: top;'>{topic_col}</td>"
-                f"<td style='padding: 10px; vertical-align: top;'>{count_col}</td>"
-                f"<td style='padding: 10px; vertical-align: top;'>{keywords_html}</td>"
-                f"</tr>"
-            )
-
-        html += "</table>"
         scroll_bar = self.browser.verticalScrollBar()
         scroll_val = scroll_bar.value()
         self.browser.setHtml(html)

@@ -57,7 +57,9 @@ class OnStartTab(QWidget):
             self.lbl_timeframe.setVisible(False)
             sources = ", ".join([s[1] for s in settings.get("sources", [])])
             limit = settings.get("limit", 0)
-            self.lbl_details.setText(f"<b>Configuration:</b> {limit} articles limit per source.")
+            limit_mode = settings.get("limit_mode", getattr(self.main, "scraper_articles_limit_mode", 1))
+            limit_mode_str = "per category" if limit_mode == 1 else "total"
+            self.lbl_details.setText(f"<b>Configuration:</b> {limit} articles limit ({limit_mode_str}).")
             self.lbl_domains.setText(f"<b>Sources:</b> {sources}")
             self.lbl_domains.setVisible(True)
             self.btn_delete.setEnabled(True)
@@ -82,7 +84,8 @@ class OnStartTab(QWidget):
             sort_str = "Newest First" if settings.get("sort_newest", True) else "Oldest First"
             cache_mode = settings.get("cache_filter", 2)
             cache_str = "All" if cache_mode == 2 else ("Cached Only" if cache_mode == 0 else "Uncached Only")
-            self.lbl_details.setText(f"<b>Configuration:</b> {limit} articles limit per domain | Sort: {sort_str} | Cache: {cache_str}")
+            limit_mode_str = "per category" if settings.get("limit_mode", 1) == 1 else "total"
+            self.lbl_details.setText(f"<b>Configuration:</b> {limit} articles limit ({limit_mode_str}) | Sort: {sort_str} | Cache: {cache_str}")
             
             all_doms = settings.get("all_domains", False)
             doms_list = settings.get("domains", [])

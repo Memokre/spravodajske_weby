@@ -57,8 +57,6 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
 
     do_lemma = Setting(True)
     is_multi = Setting(False)
-    clear_article_cache = Setting(False)
-    clear_word_cache = Setting(False)
     num_threads = Setting(2)
 
     class Inputs:
@@ -76,8 +74,6 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         box = gui.widgetBox(self.controls_panel, "Lemmatization Settings")
         
         gui.checkBox(box, self, "do_lemma", "LEMMATIZATION", callback=self.on_settings_changed)
-        gui.checkBox(box, self, "clear_article_cache", "Clear article cache", callback=self.on_settings_changed)
-        gui.checkBox(box, self, "clear_word_cache", "Wipe word cache", callback=self.on_settings_changed)
         gui.checkBox(box, self, "is_multi", "MULTITHREAD", callback=self.toggle_multithread)
         
         self.spin_threads = gui.spin(
@@ -116,8 +112,6 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         return {
             "do_lemma": self.do_lemma,
             "is_multi": self.is_multi,
-            "clear_article_cache": self.clear_article_cache,
-            "clear_word_cache": self.clear_word_cache,
             "num_threads": self.num_threads
         }
 
@@ -142,27 +136,6 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
             self.worker.stop()
             self.worker.terminate()
             self.worker.wait(1000)
-
-        # Clear Caches if checked
-        if self.clear_article_cache or self.clear_word_cache:
-            from Addons.Czech_journals.utils import database
-            try:
-                database.init_db()
-                conn = database.get_connection()
-                c = conn.cursor()
-                if self.clear_article_cache:
-                    c.execute('UPDATE articles SET tagged_content = NULL')
-                    self.log_activity("Article cache successfully wiped.")
-                if self.clear_word_cache:
-                    c.execute('DELETE FROM stanza_cache')
-                    self.log_activity("Shared word cache successfully wiped.")
-                conn.commit()
-                conn.close()
-            except Exception as e:
-                self.log_activity(f"Failed to clear caches: {e}")
-            
-            self.clear_article_cache = False
-            self.clear_word_cache = False
 
         self._last_applied_settings = self.get_current_settings()
         self.apply_btn.setEnabled(False)

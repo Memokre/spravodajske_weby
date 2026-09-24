@@ -1,38 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <defs>
-    <linearGradient id="docGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#f1f5f9"/>
-    </linearGradient>
-    <linearGradient id="orangeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fb923c"/>
-      <stop offset="100%" stop-color="#ea580c"/>
-    </linearGradient>
-    <linearGradient id="shovelBlade" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#94a3b8"/>
-      <stop offset="100%" stop-color="#475569"/>
-    </linearGradient>
-  </defs>
-
-  <rect x="6" y="10" width="34" height="44" rx="4" fill="url(#docGrad)" stroke="#cbd5e1" stroke-width="2"/>
-  
-  <line x1="12" y1="18" x2="26" y2="18" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round"/>
-  <line x1="12" y1="24" x2="32" y2="24" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round"/>
-  <line x1="12" y1="30" x2="28" y2="30" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round"/>
-  <line x1="12" y1="36" x2="22" y2="36" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round"/>
-  <line x1="12" y1="42" x2="30" y2="42" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round"/>
-
-  <rect x="18" y="28" width="8" height="6" rx="1.5" fill="url(#orangeGrad)"/>
-  <rect x="14" y="38" width="6" height="6" rx="1.5" fill="#3b82f6"/>
-
-  <g transform="rotate(-30 46 28)">
-    <rect x="44" y="4" width="4" height="24" rx="1.5" fill="#d97706"/>
-    <path d="M 41 4 H 51 A 2 2 0 0 1 53 6 V 8 A 2 2 0 0 1 51 10 H 41 A 2 2 0 0 1 39 8 V 6 A 2 2 0 0 1 41 4 Z" fill="#b45309"/>
-    <path d="M 40 26 C 40 26 40 38 46 44 C 52 38 52 26 52 26 Z" fill="url(#shovelBlade)" stroke="#334155" stroke-width="1.5"/>
-    <path d="M 43 28 L 46 38 L 49 28" stroke="#cbd5e1" stroke-width="1.2" stroke-linecap="round" fill="none"/>
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+  <rect x="28" y="14" width="60" height="80" rx="3" fill="#ffffff" stroke="#333333" stroke-width="4"/>
+  <line x1="40" y1="32" x2="74" y2="32" stroke="#555555" stroke-width="3" stroke-linecap="round"/>
+  <line x1="40" y1="44" x2="74" y2="44" stroke="#555555" stroke-width="3" stroke-linecap="round"/>
+  <line x1="40" y1="56" x2="60" y2="56" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round"/>
+  <rect x="40" y="66" width="14" height="10" rx="2" fill="#ff9800" stroke="#333333" stroke-width="1.5"/>
+  <rect x="60" y="66" width="14" height="10" rx="2" fill="#3b82f6" stroke="#333333" stroke-width="1.5"/>
+  <g transform="rotate(-30 76 64)">
+    <rect x="74" y="24" width="6" height="34" rx="2" fill="#b45309" stroke="#333333" stroke-width="2"/>
+    <path d="M 68 24 H 86 A 2 2 0 0 1 88 26 V 30 A 2 2 0 0 1 86 32 H 68 A 2 2 0 0 1 66 30 V 26 A 2 2 0 0 1 68 24 Z" fill="#d97706" stroke="#333333" stroke-width="2"/>
+    <path d="M 68 58 C 68 58 68 76 77 84 C 86 76 86 58 86 58 Z" fill="#94a3b8" stroke="#333333" stroke-width="2.5"/>
+    <path d="M 72 62 L 77 74 L 82 62" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" fill="none"/>
   </g>
-
-  <polygon points="38,46 42,42 46,46 42,50" fill="#f59e0b"/>
-  <polygon points="46,52 49,49 52,52 49,55" fill="#ea580c"/>
-  <polygon points="32,50 34,48 36,50 34,52" fill="#3b82f6"/>
+  <polygon points="68,96 74,90 80,96 74,102" fill="#f59e0b" stroke="#333333" stroke-width="1.5"/>
+  <polygon points="84,102 90,96 96,102 90,108" fill="#ea580c" stroke="#333333" stroke-width="1.5"/>
 </svg>

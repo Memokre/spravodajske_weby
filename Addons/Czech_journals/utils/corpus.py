@@ -1,3 +1,4 @@
+import re
 import json
 import math
 import pandas as pd
@@ -61,7 +62,24 @@ def detect_corpus_attributes(corpus) -> Dict[str, Any]:
     v_info["title"] = find_corpus_variable(all_vars, ['title', 'nadpis'])
     v_info["source"] = find_corpus_variable(all_vars, ['source', 'zdroj', 'domain'])
     v_info["author"] = find_corpus_variable(all_vars, ['author', 'autor', 'by'])
-    v_info["date"] = find_corpus_variable(all_vars, ['date_published', 'date', 'datum', 'published', 'time', 'created'])
+    date_candidates = [
+        'date_published', 'date', 'datetime', 'date_time', 'datum',
+        'published', 'published_date', 'publish_date', 'published_at',
+        'time', 'timestamp', 'scraped_at', 'created', 'cas', 'den'
+    ]
+    date_var = find_corpus_variable(all_vars, date_candidates)
+    if not date_var:
+        for v in all_vars:
+            if getattr(v, "is_time", False):
+                date_var = v
+                break
+    if not date_var:
+        for v in all_vars:
+            v_lower = v.name.lower()
+            if any(term in v_lower for term in ('date', 'datum', 'publish', 'scraped', 'created')):
+                date_var = v
+                break
+    v_info["date"] = date_var
     v_info["body"] = find_corpus_variable(all_vars, ['full_content', 'filtered_content', 'text', 'content', 'body', 'obsah', 'clanek'])
     v_info["topics"] = find_corpus_variable(all_vars, ['TOPICS', 'topics_json', 'topics'])
     v_info["sentiment_json"] = find_corpus_variable(all_vars, ['SENTIMENT_JSON', 'sentiment_json'])
@@ -104,13 +122,49 @@ def get_instance_value(inst, var, default=None):
 def parse_date_value(val):
     if val is None:
         return None
-    s = str(val).strip()
-    if not s or s.lower() in ("nan", "?", "none"):
+    if hasattr(val, "is_special") and val.is_special():
         return None
+    if hasattr(val, "value"):
+        val = val.value
+    if isinstance(val, (int, float, np.number)):
+        if math.isnan(val):
+            return None
+        f_val = float(val)
+        if f_val > 1000000000000:
+            f_val /= 1000.0
+        if 100000000 <= f_val <= 4000000000:
+            try:
+                dt = pd.to_datetime(f_val, unit='s')
+                if getattr(dt, "tz", None) is not None:
+                    dt = dt.tz_localize(None)
+                return dt
+            except Exception:
+                pass
+    s = str(val).strip()
+    if not s or s.lower() in ("nan", "?", "none", "null", "unknown", ""):
+        return None
+    s_cleaned = re.sub(r'(\d+)\.\s*(\d+)\.\s*(\d{4})', r'\1.\2.\3', s)
     try:
-        if s.replace('.', '', 1).isdigit() and float(s) > 100000000:
-            return pd.to_datetime(float(s), unit='s')
-        return pd.to_datetime(s)
+        dt = pd.to_datetime(s_cleaned, dayfirst=True)
+        if getattr(dt, "tz", None) is not None:
+            dt = dt.tz_localize(None)
+        return dt
+    except Exception:
+        pass
+    try:
+        dt = pd.to_datetime(s)
+        if getattr(dt, "tz", None) is not None:
+            dt = dt.tz_localize(None)
+        return dt
+    except Exception:
+        pass
+    try:
+        import dateutil.parser
+        dt_obj = dateutil.parser.parse(s_cleaned, dayfirst=True)
+        dt = pd.to_datetime(dt_obj)
+        if getattr(dt, "tz", None) is not None:
+            dt = dt.tz_localize(None)
+        return dt
     except Exception:
         return None
 

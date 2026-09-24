@@ -1,17 +1,32 @@
 import os
 import sys
 import json
+import hashlib
 import subprocess
 import threading
 import numpy as np
 from AnyQt.QtCore import QThread, pyqtSignal
 
 from Addons.Czech_journals.utils.models import get_sentiment_model_path, is_sentiment_model_available
+from Addons.Czech_journals.utils import database
 from .data_processor import (
     extract_entity_list,
     aggregate_entity_sentiment,
     build_output_tables
 )
+
+
+def _build_model_hash(model_dir, track_roles=True, track_anaphora=True, text_col="Auto-detect"):
+    onnx_path = os.path.join(model_dir, "model_quantized.onnx")
+    if not os.path.isfile(onnx_path):
+        onnx_path = os.path.join(model_dir, "model.onnx")
+    base_key = model_dir
+    if os.path.isfile(onnx_path):
+        mtime = os.path.getmtime(onnx_path)
+        base_key = f"{onnx_path}_{mtime}"
+    config_suffix = f"_r_{track_roles}_a_{track_anaphora}_t_{text_col}"
+    return hashlib.md5(f"{base_key}{config_suffix}".encode("utf-8")).hexdigest()
+
 
 class EntitySentimentWorker(QThread):
     progress = pyqtSignal(int)
@@ -21,7 +36,9 @@ class EntitySentimentWorker(QThread):
 
     def __init__(self, corpus, entities_table=None, selected_entity_names=None,
                  min_freq=1, use_syntax=True, window_size=0, macro_average=True,
-                 num_threads=2, target_col=None, mentions_format="per_sentence"):
+                 num_threads=2, target_col=None, text_col="Auto-detect",
+                 mentions_format="per_sentence",
+                 track_roles=True, track_anaphora=True):
         super().__init__()
         self.corpus = corpus
         self.entities_table = entities_table
@@ -32,7 +49,10 @@ class EntitySentimentWorker(QThread):
         self.macro_average = macro_average
         self.num_threads = num_threads
         self.target_col = target_col
+        self.text_col = text_col
         self.mentions_format = mentions_format
+        self.track_roles = track_roles
+        self.track_anaphora = track_anaphora
         self.is_stopped = False
         self.process = None
 
@@ -65,15 +85,36 @@ class EntitySentimentWorker(QThread):
                 self.error.emit("No entities found to analyze. Connect an Entities Table or ensure Corpus contains NER metadata.")
                 return
 
-            self.log_msg.emit(f"Tracking {len(entity_dict)} unique target entities.")
+            entity_names = list(entity_dict.keys())
+            self.log_msg.emit(f"Tracking {len(entity_names)} unique target entities.")
 
             model_dir = get_sentiment_model_path("robeczech")
             if not is_sentiment_model_available("robeczech"):
                 self.error.emit("RobeCzech sentiment model is missing. Please download it via Sentiment Labeler widget.")
                 return
 
+            model_hash = _build_model_hash(model_dir, self.track_roles, self.track_anaphora, self.text_col)
+
             dom = self.corpus.domain
             meta_dict = {m.name: m for m in dom.metas}
+
+            all_vars_dict = {v.name: v for v in list(dom.metas) + list(dom.attributes)}
+            if hasattr(self.corpus, "text_features") and self.corpus.text_features:
+                for tf in self.corpus.text_features:
+                    all_vars_dict[tf.name] = tf
+
+            chosen_text_var = None
+            if self.text_col and self.text_col != "Auto-detect":
+                chosen_text_var = all_vars_dict.get(self.text_col)
+
+            if chosen_text_var is None and self.text_col == "Auto-detect":
+                for bname in ("full_content", "body", "original_text", "content", "clanek", "obsah"):
+                    if bname in all_vars_dict:
+                        chosen_text_var = all_vars_dict[bname]
+                        break
+
+            source_desc = f"column: {chosen_text_var.name}" if chosen_text_var else "default text"
+            self.log_msg.emit(f"Using article text source: {source_desc}")
 
             url_var = None
             for uname in ("url", "URL", "link", "id"):
@@ -90,12 +131,17 @@ class EntitySentimentWorker(QThread):
             articles = []
             for doc_id, row in enumerate(self.corpus):
                 text = ""
-                if hasattr(row, "get_text"):
-                    text = row.get_text()
-                elif self.corpus.text_features:
-                    text = " ".join(str(row[t]) for t in self.corpus.text_features if str(row[t]).strip())
-                else:
-                    text = str(row)
+                if chosen_text_var is not None:
+                    candidate = str(row[chosen_text_var]).strip()
+                    if candidate and candidate.lower() not in ("nan", "?", "none"):
+                        text = candidate
+                if not text:
+                    if hasattr(row, "get_text"):
+                        text = row.get_text()
+                    elif self.corpus.text_features:
+                        text = " ".join(str(row[t]) for t in self.corpus.text_features if str(row[t]).strip())
+                    else:
+                        text = str(row)
 
                 if not text:
                     continue
@@ -104,93 +150,177 @@ class EntitySentimentWorker(QThread):
                 title = str(row[title_var]) if title_var is not None else ""
                 articles.append({"id": doc_id, "url": url, "title": title, "text": text})
 
-            worker_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "entity_sentiment_worker.py")
-            cmd = [
-                sys.executable,
-                worker_script,
-                model_dir,
-                str(self.num_threads)
-            ]
+            self.progress.emit(10)
 
-            self.log_msg.emit(f"Launching isolated inference worker (threads: {self.num_threads})...")
-            self.process = subprocess.Popen(
-                cmd,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace"
-            )
+            all_urls = [a["url"] for a in articles]
+            self.log_msg.emit(f"Checking entity sentiment cache for {len(articles)} articles × {len(entity_names)} entities...")
 
-            payload = {
-                "entity_names": list(entity_dict.keys()),
-                "articles": articles
-            }
+            cached_pairs = {}
+            try:
+                cached_pairs = database.get_entity_sentiment_cache(all_urls, entity_names, model_hash)
+            except Exception:
+                pass
 
-            def _write_stdin():
-                try:
-                    json.dump(payload, self.process.stdin, ensure_ascii=False)
-                except Exception:
-                    pass
-                finally:
+            total_pairs = len(articles) * len(entity_names)
+            cache_hits = len(cached_pairs)
+            self.log_msg.emit(f"Cache: {cache_hits}/{total_pairs} (url × entity) pairs already computed.")
+
+            articles_needing_inference = []
+            for art in articles:
+                url = art["url"]
+                missing_entities = [e for e in entity_names if (url, e) not in cached_pairs]
+                if missing_entities:
+                    articles_needing_inference.append({
+                        "id": art["id"],
+                        "url": url,
+                        "title": art["title"],
+                        "text": art["text"],
+                        "_entities": missing_entities
+                    })
+
+            self.progress.emit(15)
+
+            new_mentions = []
+
+            if articles_needing_inference:
+                unique_missing_entities = list({e for a in articles_needing_inference for e in a["_entities"]})
+                self.log_msg.emit(
+                    f"Running inference on {len(articles_needing_inference)} articles "
+                    f"for {len(unique_missing_entities)} entities..."
+                )
+
+                payload_articles = [
+                    {"id": a["id"], "url": a["url"], "title": a["title"], "text": a["text"]}
+                    for a in articles_needing_inference
+                ]
+                payload = {
+                    "entity_names": unique_missing_entities,
+                    "articles": payload_articles,
+                    "track_roles": self.track_roles,
+                    "track_anaphora": self.track_anaphora
+                }
+
+                worker_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "entity_sentiment_worker.py")
+                cmd = [
+                    sys.executable,
+                    worker_script,
+                    model_dir,
+                    str(self.num_threads)
+                ]
+
+                mode_label = "syntactic role & discourse tracking" if self.track_roles else "standard"
+                self.log_msg.emit(f"Launching isolated inference worker ({mode_label}, threads: {self.num_threads})...")
+                self.process = subprocess.Popen(
+                    cmd,
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace"
+                )
+
+                def _write_stdin():
                     try:
-                        self.process.stdin.close()
+                        json.dump(payload, self.process.stdin, ensure_ascii=False)
                     except Exception:
                         pass
+                    finally:
+                        try:
+                            self.process.stdin.close()
+                        except Exception:
+                            pass
 
-            writer = threading.Thread(target=_write_stdin)
-            writer.start()
+                writer = threading.Thread(target=_write_stdin)
+                writer.start()
 
-            mentions_result = []
-            for raw_line in iter(self.process.stdout.readline, ""):
+                for raw_line in iter(self.process.stdout.readline, ""):
+                    if self.is_stopped:
+                        break
+                    line = raw_line.strip()
+                    if not line:
+                        continue
+                    try:
+                        msg = json.loads(line)
+                    except Exception:
+                        continue
+
+                    m_type = msg.get("type")
+                    if m_type == "progress":
+                        raw_val = msg.get("value", 0)
+                        scaled = 15 + int(raw_val * 0.75)
+                        self.progress.emit(scaled)
+                        t_msg = msg.get("msg", "")
+                        if t_msg:
+                            self.log_msg.emit(t_msg)
+                    elif m_type == "done":
+                        new_mentions = msg.get("mentions", [])
+                        break
+
+                writer.join(timeout=1.0)
+                self.process.wait()
+
                 if self.is_stopped:
-                    break
-                line = raw_line.strip()
-                if not line:
-                    continue
+                    self.log_msg.emit("Inference stopped by user.")
+                    return
+
+                self.progress.emit(92)
+                self.log_msg.emit(f"Caching {len(new_mentions)} new mention results...")
+
+                to_cache = {}
+                for art in articles_needing_inference:
+                    url = art["url"]
+                    if not url:
+                        continue
+                    for ent in art["_entities"]:
+                        to_cache[(url, ent)] = []
+
+                for m in new_mentions:
+                    url = m.get("url", "")
+                    ent = m.get("entity", "")
+                    if url and ent and (url, ent) in to_cache:
+                        to_cache[(url, ent)].append(m)
+
                 try:
-                    msg = json.loads(line)
+                    database.save_entity_sentiment_cache(model_hash, to_cache)
                 except Exception:
-                    continue
+                    pass
 
-                m_type = msg.get("type")
-                if m_type == "progress":
-                    val = msg.get("value", 0)
-                    t_msg = msg.get("msg", "")
-                    self.progress.emit(val)
-                    if t_msg:
-                        self.log_msg.emit(t_msg)
-                elif m_type == "done":
-                    mentions_result = msg.get("mentions", [])
-                    break
+            else:
+                self.log_msg.emit("All article × entity pairs served from cache.")
+                self.progress.emit(92)
 
-            writer.join(timeout=1.0)
-            self.process.wait()
+            all_mentions = list(new_mentions)
+            for (url, entity_name), cached_mention_list in cached_pairs.items():
+                all_mentions.extend(cached_mention_list)
 
-            if self.is_stopped:
-                self.log_msg.emit("Inference stopped by user.")
-                return
-
-            if not mentions_result:
+            if not all_mentions:
                 self.log_msg.emit("No mentions found for the selected entities in this corpus.")
                 ent_tbl, ment_tbl, enr_corp = build_output_tables([], [], self.corpus, mentions_format=self.mentions_format)
                 self.finished.emit(ent_tbl, ment_tbl, enr_corp)
                 return
 
-            for m in mentions_result:
-                m["type"] = entity_dict.get(m["entity"], "")
+            for m in all_mentions:
+                m["type"] = entity_dict.get(m.get("entity", ""), "")
+                if "role" not in m:
+                    m["role"] = "MENTION"
+                if "mention_type" not in m:
+                    m["mention_type"] = "NAME"
+                if "gov_lemma" not in m:
+                    m["gov_lemma"] = ""
 
-            self.progress.emit(92)
-            self.log_msg.emit(f"Aggregating metrics for {len(mentions_result)} classified mentions...")
-            aggregated = aggregate_entity_sentiment(mentions_result, macro=self.macro_average)
+            self.progress.emit(95)
+            self.log_msg.emit(f"Aggregating metrics for {len(all_mentions)} classified mentions...")
+            aggregated = aggregate_entity_sentiment(all_mentions, macro=self.macro_average)
 
-            self.progress.emit(97)
+            self.progress.emit(98)
             self.log_msg.emit("Assembling output tables...")
-            ent_table, ment_table, enriched_corpus = build_output_tables(aggregated, mentions_result, self.corpus, mentions_format=self.mentions_format)
+            ent_table, ment_table, enriched_corpus = build_output_tables(
+                aggregated, all_mentions, self.corpus, mentions_format=self.mentions_format
+            )
 
             self.progress.emit(100)
-            self.log_msg.emit(f"Entity sentiment analysis completed successfully: {len(aggregated)} unique entities.")
+            self.log_msg.emit(f"Entity sentiment analysis completed: {len(aggregated)} unique entities.")
             self.finished.emit(ent_table, ment_table, enriched_corpus)
 
         except Exception as e:

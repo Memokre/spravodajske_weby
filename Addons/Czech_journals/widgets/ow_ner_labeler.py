@@ -45,8 +45,6 @@ class OWCzechNER(CzechJournalsBaseWidget):
     extract_loc = Setting(True)
     extract_misc = Setting(False)
     lemmatize_entities = Setting(True)
-    clear_article_cache = Setting(False)
-    clear_word_cache = Setting(False)
     is_multi = Setting(False)
     num_threads = Setting(2)
 
@@ -97,8 +95,6 @@ class OWCzechNER(CzechJournalsBaseWidget):
 
         box_opts = gui.widgetBox(self.controls_panel, "Options & Performance")
         gui.checkBox(box_opts, self, "lemmatize_entities", "Normalise entities", callback=self.on_settings_changed)
-        gui.checkBox(box_opts, self, "clear_article_cache", "Clear NER article cache", callback=self.on_settings_changed)
-        gui.checkBox(box_opts, self, "clear_word_cache", "Wipe word cache", callback=self.on_settings_changed)
         gui.checkBox(box_opts, self, "is_multi", "MULTITHREAD", callback=self.toggle_multithread)
         self.spin_threads = gui.spin(
             box_opts, self, "num_threads", 1, 16, step=1,
@@ -170,8 +166,6 @@ class OWCzechNER(CzechJournalsBaseWidget):
             "extract_loc": self.extract_loc,
             "extract_misc": self.extract_misc,
             "lemmatize_entities": self.lemmatize_entities,
-            "clear_article_cache": self.clear_article_cache,
-            "clear_word_cache": self.clear_word_cache,
             "is_multi": self.is_multi,
             "num_threads": self.num_threads
         }
@@ -269,11 +263,6 @@ class OWCzechNER(CzechJournalsBaseWidget):
             self.log_activity("No entity categories selected.")
             return
 
-        clear_article = self.clear_article_cache
-        clear_word = self.clear_word_cache
-        self.clear_article_cache = False
-        self.clear_word_cache = False
-
         self._last_applied_settings = self.get_current_settings()
         self.apply_btn.setEnabled(False)
         self.apply_btn.setText("EXTRACT ENTITIES")
@@ -291,9 +280,7 @@ class OWCzechNER(CzechJournalsBaseWidget):
             engine,
             enabled_cats,
             self.lemmatize_entities,
-            threads,
-            clear_article,
-            clear_word
+            threads
         )
         self.worker.progress.connect(self.progressBarSet)
         self.worker.log_msg.connect(self.log_activity)
@@ -316,22 +303,37 @@ class OWCzechNER(CzechJournalsBaseWidget):
             loc_idx = meta_names.index("NER_LOC") if "NER_LOC" in meta_names else -1
             misc_idx = meta_names.index("NER_MISC") if "NER_MISC" in meta_names else -1
 
-            var_url = StringVariable("url")
-            var_per = StringVariable("NER_PER")
-            var_org = StringVariable("NER_ORG")
-            var_loc = StringVariable("NER_LOC")
-            var_misc = StringVariable("NER_MISC")
-
-            table_domain = Domain([], metas=[var_url, var_per, var_org, var_loc, var_misc])
             N = len(new_corpus)
-            table_metas = np.empty((N, 5), dtype=object)
+            col_candidates = [
+                ("url", url_idx),
+                ("NER_PER", per_idx),
+                ("NER_ORG", org_idx),
+                ("NER_LOC", loc_idx),
+                ("NER_MISC", misc_idx)
+            ]
 
-            for i in range(N):
-                table_metas[i, 0] = str(new_corpus.metas[i, url_idx]) if url_idx >= 0 else ""
-                table_metas[i, 1] = str(new_corpus.metas[i, per_idx]) if per_idx >= 0 else ""
-                table_metas[i, 2] = str(new_corpus.metas[i, org_idx]) if org_idx >= 0 else ""
-                table_metas[i, 3] = str(new_corpus.metas[i, loc_idx]) if loc_idx >= 0 else ""
-                table_metas[i, 4] = str(new_corpus.metas[i, misc_idx]) if misc_idx >= 0 else ""
+            active_cols = []
+            for col_name, col_idx in col_candidates:
+                if col_name == "url":
+                    active_cols.append((col_name, col_idx))
+                    continue
+                if col_idx >= 0:
+                    has_val = False
+                    for i in range(N):
+                        v = str(new_corpus.metas[i, col_idx]).strip()
+                        if v and v not in ("[]", "nan", "None", "?"):
+                            has_val = True
+                            break
+                    if has_val:
+                        active_cols.append((col_name, col_idx))
+
+            table_metas_vars = [StringVariable(name) for name, _ in active_cols]
+            table_domain = Domain([], metas=table_metas_vars)
+            table_metas = np.empty((N, len(active_cols)), dtype=object)
+
+            for col_pos, (_, col_idx) in enumerate(active_cols):
+                for i in range(N):
+                    table_metas[i, col_pos] = str(new_corpus.metas[i, col_idx]) if col_idx >= 0 else ""
 
             entities_table = Table.from_numpy(table_domain, np.empty((N, 0)), metas=table_metas)
             self.Outputs.named_entities_data.send(entities_table)

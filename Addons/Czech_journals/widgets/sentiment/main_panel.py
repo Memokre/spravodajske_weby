@@ -54,15 +54,11 @@ def build_model_status_box(widget):
 
 
 def build_performance_box(widget):
-    box_perf = gui.widgetBox(widget.controls_panel, "Performance & Caching")
+    box_perf = gui.widgetBox(widget.controls_panel, "Performance")
     gui.checkBox(box_perf, widget, "is_multi", "MULTITHREAD", callback=widget.toggle_multithread)
     widget.spin_threads = gui.spin(
         box_perf, widget, "num_threads", 1, 16, step=1,
         label="THREADS:", callback=widget.on_settings_changed
-    )
-    gui.checkBox(
-        box_perf, widget, "clear_article_cache",
-        "Clear sentiment article cache", callback=widget.on_settings_changed
     )
     return box_perf
 
@@ -73,12 +69,6 @@ def build_action_controls(widget):
     widget.apply_btn.setEnabled(False)
     widget.apply_btn.clicked.connect(widget.commit)
     widget.controls_layout.addWidget(widget.apply_btn)
-
-    widget.progress_bar = QProgressBar()
-    widget.progress_bar.setRange(0, 100)
-    widget.progress_bar.setValue(0)
-    widget.progress_bar.setVisible(False)
-    widget.controls_layout.addWidget(widget.progress_bar)
     widget.controls_layout.addStretch()
 
 

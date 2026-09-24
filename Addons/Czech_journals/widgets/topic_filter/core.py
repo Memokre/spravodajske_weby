@@ -4,18 +4,7 @@ from AnyQt.QtWidgets import QWidget, QHBoxLayout, QLabel, QCheckBox, QSpinBox, Q
 from AnyQt.QtCore import Qt
 
 
-def extract_and_update_settings(corpus, current_settings, topic_memory=None):
-    """
-    Parses the corpus for topics_json, calculates medians,
-    and updates the current_settings dictionary.
-
-    topic_memory: dict of {topic_name: {rule, top_x, ratio}} for every topic
-                  the user has ever explicitly activated. Topics absent from the
-                  current corpus but present in memory are restored when they
-                  reappear in a later corpus.
-
-    Returns: (updated_settings, updated_memory, is_changed, has_topics_var)
-    """
+def extract_and_update_settings(corpus, current_settings, topic_memory=None, is_stopped_cb=None):
     if topic_memory is None:
         topic_memory = {}
 
@@ -27,6 +16,8 @@ def extract_and_update_settings(corpus, current_settings, topic_memory=None):
 
     values_per_topic = {}
     for row in corpus:
+        if is_stopped_cb and is_stopped_cb():
+            return current_settings, topic_memory, False, False
         val = row[topics_var]
         if not (isinstance(val, float) and np.isnan(val)):
             str_val = topics_var.str_val(val)
@@ -112,7 +103,7 @@ def extract_and_update_settings(corpus, current_settings, topic_memory=None):
 def build_topic_ui_rows(widget):
     """
     Builds the PyQt rows for the topics using the widget's layout and settings.
-    Requires widget to have: topics_layout, topic_settings, sort_mode, commit.deferred, _update_val
+    Requires widget to have: topics_layout, topic_settings, sort_mode, set_apply_pending, _update_val
     """
     while widget.topics_layout.count():
         item = widget.topics_layout.takeAt(0)
@@ -201,7 +192,8 @@ def build_topic_ui_rows(widget):
                     widget.topic_settings[t]["top_x"] = 3
                 widget.topic_settings = dict(widget.topic_settings)
                 widget._sync_memory()
-                widget.commit.deferred()
+                if hasattr(widget, "set_apply_pending"):
+                    widget.set_apply_pending()
             return toggler
 
         def make_ratio_toggler(t, ct, cr, st, sr, lbl, avg_val):
@@ -221,7 +213,8 @@ def build_topic_ui_rows(widget):
                     widget.topic_settings[t]["ratio"] = avg_val
                 widget.topic_settings = dict(widget.topic_settings)
                 widget._sync_memory()
-                widget.commit.deferred()
+                if hasattr(widget, "set_apply_pending"):
+                    widget.set_apply_pending()
             return toggler
 
 
@@ -299,4 +292,95 @@ def build_topic_ui_rows(widget):
 
             widget.topics_layout.addWidget(ghost_row)
 
+def evaluate_topic_filter(corpus, active_rules, filter_mode, exclude_topicless, is_stopped_cb=None):
+    all_vars = corpus.domain.variables + corpus.domain.metas
+    topics_var = next((m for m in all_vars if m.name in ("TOPICS", "topics_json", "topics")), None)
 
+    if not topics_var:
+        return [], []
+
+    matching_indices = []
+    opposite_indices = []
+
+    for i, row in enumerate(corpus):
+        if is_stopped_cb and is_stopped_cb():
+            return [], []
+        val = row[topics_var]
+        is_topicless = False
+        parsed_sorted = []
+        topic_ratios = {}
+        top_topics = []
+
+        if val is None or (isinstance(val, float) and np.isnan(val)):
+            is_topicless = True
+        else:
+            str_val = topics_var.str_val(val)
+            if not str_val or str_val.strip() in ["nan", "Unknown"]:
+                is_topicless = True
+            else:
+                try:
+                    parsed = json.loads(str_val)
+                    if not isinstance(parsed, list):
+                        is_topicless = True
+                    else:
+                        valid_items = [
+                            item for item in parsed
+                            if isinstance(item, dict) and item.get("name") and item.get("value", 0.0) > 0
+                        ]
+                        if not valid_items:
+                            is_topicless = True
+                        else:
+                            parsed_sorted = sorted(valid_items, key=lambda x: x.get("value", 0.0), reverse=True)
+                            topic_ratios = {item.get("name"): item.get("value", 0.0) for item in parsed_sorted}
+                            top_topics = [item.get("name") for item in parsed_sorted]
+                except Exception:
+                    is_topicless = True
+
+        if is_topicless:
+            if exclude_topicless:
+                opposite_indices.append(i)
+                continue
+            if not active_rules:
+                matching_indices.append(i)
+                continue
+            opposite_indices.append(i)
+            continue
+
+        matches_any = False
+        matches_all = True
+
+        if not active_rules:
+            matches_any = True
+        else:
+            evaluated_count = 0
+            for t_name, settings in active_rules.items():
+                rule = settings.get("rule", "none")
+                
+                if rule == "none":  # HIGHLIGHT: prevents unselected topics from forcing matches_all to False
+                    continue
+                    
+                evaluated_count += 1
+                is_match = False
+
+                if rule == "top":
+                    top_x = settings.get("top_x", 3)
+                    is_match = t_name in top_topics[:top_x] and topic_ratios.get(t_name, 0.0) > 0
+                elif rule == "ratio":
+                    thresh = settings.get("ratio", 0.50)
+                    is_match = topic_ratios.get(t_name, 0.0) >= thresh
+
+                if is_match:
+                    matches_any = True
+                else:
+                    matches_all = False
+            
+            if evaluated_count == 0:  # HIGHLIGHT: fallback to match all if every topic in the dictionary was set to "none"
+                matches_any = True
+                matches_all = True
+
+        if (filter_mode == 0 and matches_any) or (filter_mode == 1 and matches_all):
+            matching_indices.append(i)
+        else:
+            opposite_indices.append(i)
+
+    return matching_indices, opposite_indices

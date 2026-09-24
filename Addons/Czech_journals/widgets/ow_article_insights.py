@@ -1,0 +1,59 @@
+from Orange.data import Table
+from Orange.widgets.widget import OWWidget, Input, Output
+from Orange.widgets.settings import Setting
+
+try:
+    from orangecontrib.text.corpus import Corpus
+except ImportError:
+    Corpus = Table
+
+from .article_insights.ui_builder import build_ui
+from .article_insights.controller import (
+    handle_set_corpus,
+    handle_article_selected,
+    handle_select_random,
+    handle_link_clicked
+)
+
+
+class OWArticleInsights(OWWidget):
+    name = "Article Insights"
+    description = "Browse and inspect articles from a corpus."
+    icon = "icons/article_insights.svg"
+    priority = 45
+    category = "Czech Journals"
+    keywords = ["article", "insights", "reader", "inspect"]
+
+    want_main_area = False
+    resizing_enabled = True
+
+    selected_index = Setting(0, schema_only=True)
+
+    class Inputs:
+        corpus = Input("Corpus", Corpus) if Corpus else None
+
+    class Outputs:
+        corpus = Output("Corpus", Corpus, default=True) if Corpus else None
+        flattened_table = Output("Flattened Table", Table)
+
+    def __init__(self):
+        super().__init__()
+        self.corpus = None
+        self.schema_helper = None
+        self.articles_cache = []
+
+        self.resize(1100, 680)
+        build_ui(self)
+
+    @Inputs.corpus
+    def set_corpus(self, corpus):
+        handle_set_corpus(self, corpus)
+
+    def _select_random(self):
+        handle_select_random(self)
+
+    def _on_article_selected(self, row):
+        handle_article_selected(self, row)
+
+    def _on_link_clicked(self, url):
+        handle_link_clicked(self, url)

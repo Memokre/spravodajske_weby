@@ -101,16 +101,14 @@ async def _run_round_robin(
     stop_check: Callable[[], bool],
     max_articles: int,
     only_new_articles: bool,
-    max_workers: int = 4
+    max_workers: int = 4,
+    limit_mode: int = 1
 ):
-    """
-    Internal orchestrator logic using a round-robin approach to scrape articles.
-    Publishes events to the EventBus for decoupled monitoring.
-    """
     managers = {} 
     results_by_source = {name: [] for name in source_names}
     statuses = {name: "gray" for name in source_names}
     all_results = []
+    active_tasks = set()
     
     def emit(event_type, *args, **kwargs):
         if event_bus:
@@ -127,8 +125,10 @@ async def _run_round_robin(
         emit(ScraperEvents.LOG, "=== PHASE 1: INITIALIZE BROWSERS, HARVEST & FILTER ===")
         
         for name in source_names:
-            if stop_check(): break
-            if name not in SCRAPERS: continue
+            if stop_check():
+                break
+            if name not in SCRAPERS:
+                continue
             
             update_status(name, "blue")
             module = SCRAPERS[name]
@@ -139,8 +139,12 @@ async def _run_round_robin(
             await manager.start()
             managers[name] = manager
             
-            current_source_count = len(results_by_source[name])
-            remaining_quota = max_articles - current_source_count
+            if limit_mode == 0:
+                current_total_count = len(all_results)
+                remaining_quota = max_articles - current_total_count
+            else:
+                current_source_count = len(results_by_source[name])
+                remaining_quota = max_articles - current_source_count
             
             if remaining_quota <= 0:
                 emit(ScraperEvents.LOG, f"[{name}] Limit already met ({max_articles}). Skipping.")
@@ -165,24 +169,33 @@ async def _run_round_robin(
                     emit(ScraperEvents.LOG, f"[{name}] Filtering against DB: {len(final_queue)} are NEW.")
                 else:
                     found_data, missing_urls = database.classify_urls(raw_list)
-                    db_take = found_data[:remaining_quota]
-                    final_queue = missing_urls
-                    
-                    emit(ScraperEvents.LOG, f"[{name}] Found {len(db_take)} in DB. Queued {len(final_queue)} for scraping.")
-                    
-                    if db_take:
-                        results_by_source[name].extend(db_take)
-                        all_results.extend(db_take)
-                        emit(ScraperEvents.DATA_READY, list(all_results))
+                    if limit_mode == 1:
+                        db_take = found_data[:remaining_quota]
+                        final_queue = missing_urls
+                        emit(ScraperEvents.LOG, f"[{name}] Found {len(db_take)} in DB. Queued {len(final_queue)} for scraping.")
+                        if db_take:
+                            results_by_source[name].extend(db_take)
+                            all_results.extend(db_take)
+                            emit(ScraperEvents.DATA_READY, list(all_results))
+                    else:
+                        cached_by_url = {d['url']: d for d in found_data if 'url' in d}
+                        final_queue = [cached_by_url[u] if u in cached_by_url else u for u in raw_list]
+                        emit(ScraperEvents.LOG, f"[{name}] Found {len(found_data)} in DB, {len(missing_urls)} to scrape. Queued {len(final_queue)} items.")
 
                 if final_queue:
                     queues[name] = final_queue
                     total_items_to_process += len(final_queue)
                 else:
-                    if len(results_by_source[name]) >= max_articles or only_new_articles:
-                        update_status(name, "green")
+                    if limit_mode == 0:
+                        if len(all_results) >= max_articles or only_new_articles:
+                            update_status(name, "green")
+                        else:
+                            update_status(name, "yellow")
                     else:
-                        update_status(name, "yellow")
+                        if len(results_by_source[name]) >= max_articles or only_new_articles:
+                            update_status(name, "green")
+                        else:
+                            update_status(name, "yellow")
                     
             except Exception as e:
                 emit(ScraperEvents.LOG, f"[{name}] Harvest Failed: {e}")
@@ -191,12 +204,15 @@ async def _run_round_robin(
                 await page.close()
                 await ctx.close()
 
-        # Calculate attainable count for progress tracking
         attainable_count = 0
-        for name in source_names:
-            in_db = len(results_by_source.get(name, []))
-            in_queue = len(queues.get(name, []))
-            attainable_count += min(max_articles, in_db + in_queue)
+        if limit_mode == 0:
+            total_items = sum(len(results_by_source.get(name, [])) + len(queues.get(name, [])) for name in source_names)
+            attainable_count = min(max_articles, total_items)
+        else:
+            for name in source_names:
+                in_db = len(results_by_source.get(name, []))
+                in_queue = len(queues.get(name, []))
+                attainable_count += min(max_articles, in_db + in_queue)
         
         total_progress_target = attainable_count if attainable_count > 0 else 1
         
@@ -242,56 +258,98 @@ async def _run_round_robin(
                 if stop_check():
                     break
 
-                # Prune queues for domains that have reached the limit to prevent infinite loops
+                if limit_mode == 0 and len(all_results) >= max_articles:
+                    for s in source_names:
+                        if queues.get(s):
+                            queues[s].clear()
+                    break
+
                 for s in source_names:
-                    if queues.get(s) and len(results_by_source[s]) >= max_articles:
-                        queues[s].clear()
+                    if limit_mode == 1:
+                        if queues.get(s) and len(results_by_source[s]) >= max_articles:
+                            queues[s].clear()
 
                 if active_tasks:
                     done, _ = await asyncio.wait(active_tasks, return_when=asyncio.FIRST_COMPLETED, timeout=0.1)
                     for task in done:
                         active_tasks.remove(task)
 
+                if limit_mode == 0 and len(all_results) >= max_articles:
+                    for s in source_names:
+                        if queues.get(s):
+                            queues[s].clear()
+                    break
+
                 while len(active_tasks) < max_workers:
-                    if stop_check(): break
+                    if stop_check():
+                        break
+                    if limit_mode == 0 and len(all_results) >= max_articles:
+                        break
                     now = time.time()
                     
                     ready_domains = []
                     for name in source_names:
                         is_active = any(getattr(t, 'domain_name', None) == name for t in active_tasks)
-                        if not is_active and queues.get(name) and len(results_by_source[name]) < max_articles:
+                        has_items = bool(queues.get(name))
+                        can_take = (len(all_results) < max_articles) if limit_mode == 0 else (len(results_by_source[name]) < max_articles)
+                        if not is_active and has_items and can_take:
                             if now >= cooldowns[name]:
                                 ready_domains.append(name)
                                 
                     if not ready_domains:
                         break 
                         
-                    if only_new_articles:
+                    if limit_mode == 0:
+                        ready_domains.sort(key=lambda d: len(results_by_source[d]))
+                    elif only_new_articles:
                         ready_domains.sort(key=lambda d: len(queues[d]), reverse=True)
                     else:
                         ready_domains.sort(key=lambda d: max_articles - len(results_by_source[d]), reverse=True)
                         
                     best_name = ready_domains[0]
-                    url = queues[best_name].pop(0)
+                    item = queues[best_name].pop(0)
                     
-                    module = SCRAPERS[best_name]
-                    config = getattr(module, "SCRAPER_CONFIG", {})
-                    task = asyncio.create_task(worker_task(best_name, url, managers[best_name], config, module))
-                    task.domain_name = best_name
-                    active_tasks.add(task)
+                    if isinstance(item, dict):
+                        results_by_source[best_name].append(item)
+                        all_results.append(item)
+                        emit(ScraperEvents.PROGRESS, min(100.0, (len(all_results) / total_progress_target) * 100))
+                        emit(ScraperEvents.LOG, f"[{best_name}] Retrieved from DB: {item.get('title', 'Unknown')[:30]}...")
+                        emit(ScraperEvents.DATA_READY, list(all_results))
+                        cooldowns[best_name] = time.time() + 0.1
+                    else:
+                        module = SCRAPERS[best_name]
+                        config = getattr(module, "SCRAPER_CONFIG", {})
+                        task = asyncio.create_task(worker_task(best_name, item, managers[best_name], config, module))
+                        task.domain_name = best_name
+                        active_tasks.add(task)
 
                 if not active_tasks:
                     await asyncio.sleep(0.2)
         
         for name in source_names:
-            if statuses[name] in ["red", "green", "yellow"]: continue
+            if statuses[name] in ["red", "green", "yellow"]:
+                continue
             count = len(results_by_source[name])
-            if count >= max_articles:
-                update_status(name, "green")
-            elif count > 0:
-                update_status(name, "yellow")
+            if limit_mode == 0:
+                if len(all_results) >= max_articles and count > 0:
+                    update_status(name, "green")
+                elif count > 0:
+                    update_status(name, "yellow")
+                else:
+                    if len(all_results) >= max_articles:
+                        update_status(name, "yellow")
+                    else:
+                        update_status(name, "red")
             else:
-                update_status(name, "red")
+                if count >= max_articles:
+                    update_status(name, "green")
+                elif count > 0:
+                    update_status(name, "yellow")
+                else:
+                    update_status(name, "red")
+
+        if limit_mode == 0 and len(all_results) > max_articles:
+            all_results = all_results[:max_articles]
 
         emit(ScraperEvents.PROGRESS, 100.0)
         if total_items_to_process == 0:
@@ -300,20 +358,23 @@ async def _run_round_robin(
     except Exception as e:
         emit(ScraperEvents.LOG, f"Orchestrator Critical Error: {e}")
     finally:
+        for task in active_tasks:
+            if not task.done():
+                task.cancel()
         for manager in managers.values():
-            await manager.stop()
+            try:
+                await manager.stop()
+            except Exception:
+                pass
         return all_results, statuses
 
-def run_scraper(source_names, stop_check_callback, max_articles=10, only_new_articles=False, event_bus: EventBus = None, max_workers=4):
-    """
-    Main entry point for running the scraper.
-    Uses the provided event_bus to publish events (Pub/Sub pattern).
-    """
+def run_scraper(source_names, stop_check_callback, max_articles=10, only_new_articles=False, event_bus: EventBus = None, max_workers=4, limit_mode=1):
     return asyncio.run(_run_round_robin(
         source_names=source_names,
         event_bus=event_bus,
         stop_check=stop_check_callback,
         max_articles=max_articles,
         only_new_articles=only_new_articles,
-        max_workers=max_workers
+        max_workers=max_workers,
+        limit_mode=limit_mode
     ))

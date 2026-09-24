@@ -137,9 +137,14 @@ class DatabaseTab(QWidget):
         col_left_layout.setContentsMargins(0, 0, 0, 0)
         
         row1 = QHBoxLayout()
-        row1.addWidget(QLabel("Limit per Domain:"))
-        self.spin_limit = gui.spin(None, self.main, "db_limit", 1, 10000)
+        row1.addWidget(QLabel("Limit:"))
+        self.spin_limit = gui.spin(None, self.main, "db_limit", 1, 100000)
         row1.addWidget(self.spin_limit)
+        self.combo_articles_limit_mode = gui.comboBox(
+            None, self.main, "db_articles_limit_mode",
+            items=["Total limit", "Per category limit"]
+        )
+        row1.addWidget(self.combo_articles_limit_mode)
         col_left_layout.addLayout(row1)
         
         gui.radioButtonsInBox(col_left, self.main, "db_sort_newest", btnLabels=["Oldest First", "Newest First"])
@@ -235,6 +240,7 @@ class DatabaseTab(QWidget):
 
         all_domains = (len(selected_doms) == len(self.checkboxes)) and (len(self.checkboxes) > 0)
 
+        limit_mode = getattr(self.main, "db_articles_limit_mode", 1)
         self.main.startup_action = "export"
         settings = {
             "start": start,
@@ -242,6 +248,7 @@ class DatabaseTab(QWidget):
             "timeframe_mode": mode_idx,
             "timeframe_desc": timeframe_desc,
             "limit": self.spin_limit.value(),
+            "limit_mode": limit_mode,
             "sort_newest": bool(self.main.db_sort_newest),
             "cache_filter": getattr(self.main, "db_cache_filter", 2),
             "all_domains": all_domains,
@@ -349,12 +356,14 @@ class DatabaseTab(QWidget):
             self.refresh_ui()
             return
 
+        limit_mode = getattr(self.main, "db_articles_limit_mode", 1)
         rows = database.fetch_articles_filtered(
             start, end, 
             limit=self.spin_limit.value(), 
             sort_newest=bool(self.main.db_sort_newest),
             domains=selected_doms,
-            cache_filter=getattr(self.main, "db_cache_filter", 2)
+            cache_filter=getattr(self.main, "db_cache_filter", 2),
+            limit_mode=limit_mode
         )
         
         if rows:
