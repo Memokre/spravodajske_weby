@@ -78,7 +78,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         
         self.spin_threads = gui.spin(
             box, self, "num_threads", 1, 16, step=1,
-            label="THREADS:", callback=self.on_settings_changed
+            label="THREADS:"
         )
         self.toggle_multithread()
 
@@ -94,7 +94,6 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
 
     def toggle_multithread(self):
         self.spin_threads.setEnabled(self.is_multi)
-        self.on_settings_changed()
 
     def on_settings_changed(self):
         if not self.corpus:
@@ -110,9 +109,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
 
     def get_current_settings(self):
         return {
-            "do_lemma": self.do_lemma,
-            "is_multi": self.is_multi,
-            "num_threads": self.num_threads
+            "do_lemma": self.do_lemma
         }
 
     @Inputs.corpus

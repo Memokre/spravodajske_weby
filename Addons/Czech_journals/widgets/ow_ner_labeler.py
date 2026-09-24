@@ -98,7 +98,7 @@ class OWCzechNER(CzechJournalsBaseWidget):
         gui.checkBox(box_opts, self, "is_multi", "MULTITHREAD", callback=self.toggle_multithread)
         self.spin_threads = gui.spin(
             box_opts, self, "num_threads", 1, 16, step=1,
-            label="THREADS:", callback=self.on_settings_changed
+            label="THREADS:"
         )
         self.toggle_multithread()
 
@@ -145,7 +145,6 @@ class OWCzechNER(CzechJournalsBaseWidget):
 
     def toggle_multithread(self):
         self.spin_threads.setEnabled(self.is_multi)
-        self.on_settings_changed()
 
     def on_settings_changed(self):
         if not self.corpus:
@@ -165,9 +164,7 @@ class OWCzechNER(CzechJournalsBaseWidget):
             "extract_org": self.extract_org,
             "extract_loc": self.extract_loc,
             "extract_misc": self.extract_misc,
-            "lemmatize_entities": self.lemmatize_entities,
-            "is_multi": self.is_multi,
-            "num_threads": self.num_threads
+            "lemmatize_entities": self.lemmatize_entities
         }
 
     def update_model_status_ui(self):

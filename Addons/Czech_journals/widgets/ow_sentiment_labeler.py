@@ -66,7 +66,6 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
     def toggle_multithread(self):
         if hasattr(self, "spin_threads"):
             self.spin_threads.setEnabled(self.is_multi)
-        self.on_settings_changed()
 
     def check_models_status(self):
         missing = []
@@ -165,9 +164,7 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
             "analyze_polarity": self.analyze_polarity,
             "analyze_emotion": self.analyze_emotion,
             "polarity_model_idx": self.polarity_model_idx,
-            "emotion_model_idx": self.emotion_model_idx,
-            "is_multi": self.is_multi,
-            "num_threads": self.num_threads
+            "emotion_model_idx": self.emotion_model_idx
         }
 
     def on_settings_changed(self):

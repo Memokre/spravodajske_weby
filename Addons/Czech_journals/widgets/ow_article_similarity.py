@@ -407,7 +407,6 @@ class OWArticleSimilarity(CzechJournalsBaseWidget):
             "ner_min_shared": self.ner_min_shared,
             "method_idx": self.method_idx,
             "threshold": self.threshold,
-            "num_threads": self.num_threads if self.is_multi else 1,
             "corpus_hash": self._compute_corpus_hash(self.corpus)
         }
 

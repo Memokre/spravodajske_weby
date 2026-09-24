@@ -127,7 +127,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
 
         self.spin_threads = gui.spin(
             box, self, "num_threads", 1, 16, step=1,
-            label="THREADS:", callback=self.on_setting_changed
+            label="THREADS:"
         )
         self.spin_threads.setEnabled(self.is_multi)
 
@@ -145,7 +145,6 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
     def toggle_multithread(self):
         if hasattr(self, "spin_threads"):
             self.spin_threads.setEnabled(self.is_multi)
-        self.on_setting_changed()
 
     def get_selected_model_name(self):
         if self.available_models and 0 <= self.model_idx < len(self.available_models):

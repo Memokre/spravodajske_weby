@@ -119,7 +119,6 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
     def toggle_multithread(self):
         if hasattr(self, "spin_threads"):
             self.spin_threads.setEnabled(self.is_multi)
-        self.on_settings_changed()
 
     def on_text_col_changed(self):
         self.on_settings_changed()
@@ -133,8 +132,6 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
             "text_col": self.text_col_name,
             "target_col": self.target_col_name,
             "mentions_format_idx": self.mentions_format_idx,
-            "is_multi": self.is_multi,
-            "num_threads": self.num_threads,
             "track_roles": self.track_roles,
             "track_anaphora": self.track_anaphora
         }

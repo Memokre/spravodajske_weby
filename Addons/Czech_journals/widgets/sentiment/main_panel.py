@@ -58,7 +58,7 @@ def build_performance_box(widget):
     gui.checkBox(box_perf, widget, "is_multi", "MULTITHREAD", callback=widget.toggle_multithread)
     widget.spin_threads = gui.spin(
         box_perf, widget, "num_threads", 1, 16, step=1,
-        label="THREADS:", callback=widget.on_settings_changed
+        label="THREADS:"
     )
     return box_perf
 
