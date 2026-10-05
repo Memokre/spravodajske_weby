@@ -124,6 +124,9 @@ class BrowserManager:
             await stealth.apply_stealth_async(context)
             await context.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
 
+        if config.get("cookies"):
+            await context.add_cookies(config["cookies"])
+
         if config.get("resource_blocking", True):
             await context.route("**/*", self._intercept_route)
 

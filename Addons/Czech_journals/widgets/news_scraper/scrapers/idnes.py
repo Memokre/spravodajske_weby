@@ -5,39 +5,76 @@ from bs4 import BeautifulSoup
 from playwright.async_api import Page
 from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import AbstractScraper
 
-# --- 1. CONFIGURATION ---
+MAFRA_CONSENT_COOKIES = [
+    {
+        "name": "adsCMP",
+        "value": "czaid=0,groupm=0,id5=0,gemius=0,seznam=0,cpex=0,piano=0,full=0,base=0,google=0,purposes=0,firstPurpose=0,publisher=0000,aab=3",
+        "domain": ".idnes.cz",
+        "path": "/"
+    },
+    {
+        "name": "cwkol",
+        "value": "1",
+        "domain": ".idnes.cz",
+        "path": "/"
+    },
+    {
+        "name": "didomi_accept_cookie",
+        "value": "1",
+        "domain": ".1gr.cz",
+        "path": "/"
+    }
+]
+
 SCRAPER_CONFIG = {
     "name": "iDnes",
     "base_url": "https://www.idnes.cz",
     "use_stealth": True,
     "resource_blocking": True,
-    "locale": "cs-CZ"
+    "locale": "cs-CZ",
+    "cookies": MAFRA_CONSENT_COOKIES
 }
 
-# --- 2. HELPER FUNCTIONS ---
-
 async def _handle_consent(page: Page):
+    if "nastaveni-souhlasu" not in page.url:
+        return True
     try:
-        btn = page.locator('.contentwall_ok, a:has-text("Souhlasím"), button:has-text("Souhlasím"), #didomi-notice-agree-button, .didomi-continue-without-agreeing').first
-        if await btn.is_visible(timeout=3000):
-            await btn.click()
-            await asyncio.sleep(1)
+        await page.evaluate("""() => {
+            const ws = document.getElementById('waiting-screen');
+            if (ws) {
+                ws.remove();
+            }
+        }""")
+    except Exception:
+        pass
+    try:
+        btn = page.locator('.contentwall_ok, a.btn-cons, a:has-text("Souhlasím")').first
+        if await btn.is_visible():
+            await btn.click(force=True)
+    except Exception:
+        pass
+    try:
+        await page.evaluate("""() => {
+            if (typeof Didomi !== 'undefined' && Didomi.setUserAgreeToAll) {
+                Didomi.setUserAgreeToAll();
+            }
+        }""")
+    except Exception:
+        pass
+    for _ in range(6):
+        await asyncio.sleep(0.5)
+        if "nastaveni-souhlasu" not in page.url:
             return True
-    except Exception:
-        pass
-    try:
-        await page.evaluate("if (typeof Didomi !== 'undefined' && Didomi.setUserAgreeToAll) Didomi.setUserAgreeToAll()")
-    except Exception:
-        pass
-    return False
-
-# --- 3. IMPLEMENTATION ---
+    return "nastaveni-souhlasu" not in page.url
 
 class IDnesScraper(AbstractScraper):
     async def get_front_page_links(self, page: Page) -> Set[str]:
-        """Získava všetky dostupné odkazy z hlavnej stránky pomocou špecifických selektorov."""
         unique_urls = set()
         try:
+            try:
+                await page.context.add_cookies(MAFRA_CONSENT_COOKIES)
+            except Exception:
+                pass
             await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
             await _handle_consent(page)
 
@@ -45,7 +82,6 @@ class IDnesScraper(AbstractScraper):
                 await page.evaluate("window.scrollBy(0, document.body.scrollHeight)")
                 await asyncio.sleep(1.0)
                 
-            # Using your specific selector logic for the front page
             links = await page.eval_on_selector_all(
                 "a[href]",
                 "els => els.map(e => e.href)"
@@ -58,23 +94,24 @@ class IDnesScraper(AbstractScraper):
         return unique_urls
 
     async def scrape_article(self, page: Page, url: str) -> Optional[Dict[str, Any]]:
-        """
-        Robustný scraper článku s unifikovanou logikou dátumu a zlúčeným obsahom.
-        """
         try:
             context = page.context
+            try:
+                await context.add_cookies(MAFRA_CONSENT_COOKIES)
+            except Exception:
+                pass
             
             use_fallback = False
             soup = None
             try:
                 response = await context.request.get(url, timeout=30000)
                 content_bytes = await response.body()
-                # iDnes uses windows-1250 encoding for older articles
                 soup = BeautifulSoup(content_bytes, 'html.parser', from_encoding="windows-1250")
-                if not soup.find('h1') or "nastaveni-souhlasu" in response.url:
+                h1_check = soup.find('h1')
+                h1_check_text = h1_check.get_text(strip=True) if h1_check else ""
+                if not h1_check_text or h1_check_text in ["iDNES.cz", "Lidovky.cz"] or "nastaveni-souhlasu" in response.url:
                     use_fallback = True
             except Exception as req_e:
-                print(f"[{SCRAPER_CONFIG['name']}] Request.get failed, trying fallback: {req_e}")
                 use_fallback = True
 
             if use_fallback:
@@ -82,10 +119,7 @@ class IDnesScraper(AbstractScraper):
                 await _handle_consent(page)
                 
                 if "nastaveni-souhlasu" in page.url:
-                    try:
-                        await page.wait_for_url(lambda u: "nastaveni-souhlasu" not in u, timeout=15000)
-                    except Exception:
-                        await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                    await page.goto(url, wait_until="domcontentloaded", timeout=60000)
                 
                 try:
                     await page.wait_for_load_state("domcontentloaded", timeout=10000)
@@ -95,9 +129,12 @@ class IDnesScraper(AbstractScraper):
                 content_str = await page.content()
                 soup = BeautifulSoup(content_str, 'html.parser')
 
-            # TITUL
-            title_el = soup.find('h1')
+            title_el = soup.select_one('h1.arttit, h1[itemprop="name headline"], h1')
             title = title_el.get_text(strip=True) if title_el else ""
+            if title in ["iDNES.cz", "Lidovky.cz"]:
+                title = ""
+            if not title:
+                return None
 
             # AUTOR
             author_el = (
@@ -148,7 +185,7 @@ class IDnesScraper(AbstractScraper):
             opener_text = opener_el.get_text(strip=True) if opener_el else ""
             
             # OBSAH ČLÁNKU
-            body_container = soup.select_one("#art-text") or soup.select_one(".bbtext")
+            body_container = soup.select_one("#art-text, .bbtext, div#art-text")
             body_text = ""
             if body_container:
                 for s in body_container(["script", "style"]):
@@ -156,7 +193,6 @@ class IDnesScraper(AbstractScraper):
                 paragraphs = body_container.find_all('p')
                 body_text = "\n\n".join([p.get_text(strip=True) for p in paragraphs if p.get_text(strip=True)])
 
-            # Unified content logic (merging perex into full_content)
             full_content = f"{opener_text}\n\n{body_text}".strip()
 
 

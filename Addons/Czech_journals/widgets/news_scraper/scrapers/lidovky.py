@@ -2,32 +2,75 @@ import asyncio
 from typing import Set, Dict, Any, Optional
 from datetime import datetime, timedelta
 
+MAFRA_CONSENT_COOKIES = [
+    {
+        "name": "adsCMP",
+        "value": "czaid=0,groupm=0,id5=0,gemius=0,seznam=0,cpex=0,piano=0,full=0,base=0,google=0,purposes=0,firstPurpose=0,publisher=0000,aab=3",
+        "domain": ".lidovky.cz",
+        "path": "/"
+    },
+    {
+        "name": "cwkol",
+        "value": "1",
+        "domain": ".lidovky.cz",
+        "path": "/"
+    },
+    {
+        "name": "didomi_accept_cookie",
+        "value": "1",
+        "domain": ".1gr.cz",
+        "path": "/"
+    }
+]
+
 SCRAPER_CONFIG = {
     "name": "Lidovky",
     "base_url": "https://www.lidovky.cz",
     "use_stealth": True,
     "resource_blocking": True,
-    "locale": "cs-CZ"
+    "locale": "cs-CZ",
+    "cookies": MAFRA_CONSENT_COOKIES
 }
 
 async def _handle_consent(page):
+    if "nastaveni-souhlasu" not in page.url:
+        return True
     try:
-        btn = page.locator('.contentwall_ok, a:has-text("Souhlasím"), button:has-text("Souhlasím"), #didomi-notice-agree-button, .didomi-continue-without-agreeing').first
-        if await btn.is_visible(timeout=3000):
-            await btn.click()
-            await asyncio.sleep(1)
+        await page.evaluate("""() => {
+            const ws = document.getElementById('waiting-screen');
+            if (ws) {
+                ws.remove();
+            }
+        }""")
+    except Exception:
+        pass
+    try:
+        btn = page.locator('.contentwall_ok, a.btn-cons, a:has-text("Souhlasím")').first
+        if await btn.is_visible():
+            await btn.click(force=True)
+    except Exception:
+        pass
+    try:
+        await page.evaluate("""() => {
+            if (typeof Didomi !== 'undefined' && Didomi.setUserAgreeToAll) {
+                Didomi.setUserAgreeToAll();
+            }
+        }""")
+    except Exception:
+        pass
+    for _ in range(6):
+        await asyncio.sleep(0.5)
+        if "nastaveni-souhlasu" not in page.url:
             return True
-    except Exception:
-        pass
-    try:
-        await page.evaluate("if (typeof Didomi !== 'undefined' && Didomi.setUserAgreeToAll) Didomi.setUserAgreeToAll()")
-    except Exception:
-        pass
-    return False
+    return "nastaveni-souhlasu" not in page.url
 
 async def get_front_page_links(page) -> Set[str]:
     unique_urls = set()
     try:
+        try:
+            await page.context.add_cookies(MAFRA_CONSENT_COOKIES)
+        except Exception:
+            pass
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
         await _handle_consent(page)
         for _ in range(3):
@@ -39,12 +82,17 @@ async def get_front_page_links(page) -> Set[str]:
                 from .base_scraper import AbstractScraper
                 if AbstractScraper.is_valid_article_url(link, base_domain="lidovky.cz"):
                     unique_urls.add(link)
-    except Exception: pass
+    except Exception:
+        pass
     return unique_urls
 
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
     try:
         context = page.context
+        try:
+            await context.add_cookies(MAFRA_CONSENT_COOKIES)
+        except Exception:
+            pass
         
         use_fallback = False
         soup = None
@@ -53,11 +101,11 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             content_bytes = await response.body()
             from bs4 import BeautifulSoup
             soup = BeautifulSoup(content_bytes, 'html.parser', from_encoding="windows-1250")
-            if not soup.find('h1') or "nastaveni-souhlasu" in response.url:
+            h1_check = soup.find('h1')
+            h1_check_text = h1_check.get_text(strip=True) if h1_check else ""
+            if not h1_check_text or h1_check_text in ["Lidovky.cz", "iDNES.cz"] or "nastaveni-souhlasu" in response.url:
                 use_fallback = True
         except Exception as req_e:
-            from bs4 import BeautifulSoup
-            print(f"[{SCRAPER_CONFIG['name']}] Request.get failed, trying fallback: {req_e}")
             use_fallback = True
             
         if use_fallback:
@@ -65,22 +113,23 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             await _handle_consent(page)
             
             if "nastaveni-souhlasu" in page.url:
-                try:
-                    await page.wait_for_url(lambda u: "nastaveni-souhlasu" not in u, timeout=15000)
-                except Exception:
-                    await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                await page.goto(url, wait_until="domcontentloaded", timeout=60000)
             
             try:
                 await page.wait_for_load_state("domcontentloaded", timeout=10000)
             except Exception:
                 pass
 
+            from bs4 import BeautifulSoup
             content_str = await page.content()
             soup = BeautifulSoup(content_str, 'html.parser')
 
-        title_el = soup.select_one('h1.arttit, h1[itemprop="name headline"]')
+        title_el = soup.select_one('h1.arttit, h1[itemprop="name headline"], h1')
         title = title_el.get_text(strip=True) if title_el else ""
-        if not title: return None
+        if title in ["Lidovky.cz", "iDNES.cz"]:
+            title = ""
+        if not title:
+            return None
 
         now = datetime.now()
         date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
@@ -93,16 +142,22 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                     dt_obj = datetime.strptime(raw_dt, "%Y-%m-%d %H:%M:%S")
                     if (now - timedelta(days=5*365)) <= dt_obj <= (now + timedelta(days=1)):
                         date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
-                except: pass
+                except Exception:
+                    pass
 
         author_els = soup.select('.authors span[itemprop="name"]')
         author = ", ".join([el.get_text(strip=True) for el in author_els]) if author_els else "Lidovky"
 
-        opener_el = soup.select_one('div.opener[itemprop="description"]')
+        opener_el = soup.select_one('div.opener[itemprop="description"], .opener, .perex')
         opener_text = opener_el.get_text(strip=True) if opener_el else ""
 
-        p_elements = soup.select('div#art-text p')
-        body_text = "\n\n".join([p.get_text(strip=True) for p in p_elements if p.get_text(strip=True)])
+        body_container = soup.select_one('div#art-text, #art-text, .bbtext')
+        body_text = ""
+        if body_container:
+            for s in body_container(["script", "style"]):
+                s.extract()
+            paragraphs = body_container.find_all('p')
+            body_text = "\n\n".join([p.get_text(strip=True) for p in paragraphs if p.get_text(strip=True)])
         
         full_content = f"{opener_text}\n\n{body_text}".strip() if opener_text else body_text
 
@@ -133,4 +188,5 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             "source": SCRAPER_CONFIG["name"],
             "full_content": full_content
         }
-    except Exception: return None
+    except Exception:
+        return None
