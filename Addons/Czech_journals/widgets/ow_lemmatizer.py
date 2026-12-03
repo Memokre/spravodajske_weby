@@ -55,9 +55,9 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
     width = 750
     height = 400
 
-    do_lemma = Setting(True)
-    is_multi = Setting(False)
-    num_threads = Setting(2)
+    do_lemma = Setting(True, schema_only=True)
+    is_multi = Setting(False, schema_only=True)
+    num_threads = Setting(2, schema_only=True)
 
     class Inputs:
         corpus = Input("Corpus", Corpus)
@@ -152,6 +152,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         self.worker.start()
 
     def on_finished(self, result_corpus):
+        self.Error.processing_error.clear()
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
         if result_corpus:
@@ -163,4 +164,8 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
         self.log_activity(f"ERROR: {err_msg}")
-        QMessageBox.critical(self, "Error", err_msg)
+        self.Error.processing_error(f"Lemmatization error: {err_msg}")
+
+    def onDeleteWidget(self):
+        self.stop_worker("worker")
+        super().onDeleteWidget()

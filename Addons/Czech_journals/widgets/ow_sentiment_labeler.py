@@ -32,18 +32,18 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
     width = 750
     height = 560
 
-    analyze_polarity = Setting(True)
-    analyze_emotion = Setting(True)
-    polarity_model_idx = Setting(0)
-    emotion_model_idx = Setting(0)
-    is_multi = Setting(True)
-    num_threads = Setting(4)
+    analyze_polarity = Setting(True, schema_only=True)
+    analyze_emotion = Setting(True, schema_only=True)
+    polarity_model_idx = Setting(0, schema_only=True)
+    emotion_model_idx = Setting(0, schema_only=True)
+    is_multi = Setting(True, schema_only=True)
+    num_threads = Setting(4, schema_only=True)
 
     class Inputs:
         corpus = Input("Corpus", Corpus) if Corpus else None
 
     class Outputs:
-        corpus = Output("Corpus", Corpus) if Corpus else None
+        corpus = Output("Corpus", Corpus, default=True) if Corpus else None
         sentiment_data = Output("Sentiment Data", Table)
 
     def __init__(self):
@@ -135,10 +135,11 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
 
     def on_download_finished(self, model_key, success):
         if success:
+            self.Error.processing_error.clear()
             self.log_activity(f"Download complete: {model_key}")
         else:
             self.log_activity(f"Download failed for {model_key}")
-            QMessageBox.critical(self, "Download Error", f"Failed to download {model_key}. Check internet connection.")
+            self.Error.processing_error(f"Failed to download {model_key}. Check internet connection.")
             self._download_queue = []
         self._download_next()
 
@@ -198,12 +199,15 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
             return
 
         if not (self.analyze_polarity or self.analyze_emotion):
-            QMessageBox.warning(self, "No Task Selected", "Please select at least one task (Polarity or Emotion).")
+            self.Warning.processing_warning("Select at least one task (Polarity or Emotion).")
             return
 
         if not self.check_models_status():
-            QMessageBox.warning(self, "Model Missing", "Required models are not downloaded. Please download them first.")
+            self.Warning.processing_warning("Required models are not downloaded. Download them first.")
             return
+
+        self.Warning.processing_warning.clear()
+        self.Error.processing_error.clear()
 
         if self.worker and self.worker.isRunning():
             self.log_activity("Aborting previous inference process...")
@@ -258,7 +262,7 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         self.apply_btn.setEnabled(True)
         self.apply_btn.setText("START SENTIMENT ANALYSIS")
         self.log_activity(f"ERROR: {err_msg}")
-        QMessageBox.critical(self, "Sentiment Inference Error", f"An error occurred during inference:\n{err_msg}")
+        self.Error.processing_error(f"Sentiment inference error: {err_msg}")
 
     def closeEvent(self, event):
         if hasattr(self, "settingsHandler") and self.settingsHandler:

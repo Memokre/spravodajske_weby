@@ -1,7 +1,6 @@
 import datetime
 import calendar
-from Addons.Czech_journals.utils import database
-import pandas as pd
+from Addons.Czech_journals.widgets.db_data_exporter.startup_executor import StartupExportWorker
 
 
 def execute_startup_action(widget):
@@ -68,11 +67,24 @@ def execute_startup_action(widget):
             return
 
         limit_mode = widget.startup_settings.get("limit_mode", getattr(widget, "db_articles_limit_mode", 1))
-        rows = database.fetch_articles_filtered(
-            start, end, limit=limit, sort_newest=sort_newest, domains=domains, cache_filter=cache_filter, limit_mode=limit_mode
-        )
-        if rows:
-            for r in rows:
-                r['source'] = r.get('domain', r.get('source'))
-            widget.log_activity(f"Startup: Exported {len(rows)} articles from DB.")
-            widget.process_output(pd.DataFrame(rows))
+        if hasattr(widget, "stop_worker"):
+            widget.stop_worker("_startup_worker")
+
+        worker = StartupExportWorker(start, end, limit, sort_newest, domains, cache_filter, limit_mode)
+
+        def _on_done(corpus, count):
+            if corpus is not None:
+                widget.log_activity(f"Startup: Exported {count} articles from DB.")
+                if hasattr(widget.Outputs, "corpus") and widget.Outputs.corpus:
+                    widget.Outputs.corpus.send(corpus)
+                widget.Outputs.data.send(corpus)
+            else:
+                widget.log_activity("Startup: No articles matched the saved export criteria.")
+
+        def _on_err(err_msg):
+            widget.log_activity(f"Startup export error: {err_msg}")
+
+        worker.finished.connect(_on_done)
+        worker.error.connect(_on_err)
+        widget._startup_worker = worker
+        worker.start()

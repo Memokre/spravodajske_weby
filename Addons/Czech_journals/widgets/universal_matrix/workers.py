@@ -23,7 +23,7 @@ class MatrixComputeWorker(QThread):
 
     def run(self):
         try:
-            rows_meta, cols_meta, matrix, raw_counts = compute_matrix_crosstab(
+            rows_meta, cols_meta, matrix, raw_counts, cell_articles = compute_matrix_crosstab(
                 self.corpus,
                 self.v_info,
                 self.row_axis,
@@ -37,7 +37,7 @@ class MatrixComputeWorker(QThread):
             )
             if self.is_stopped or rows_meta is None:
                 return
-            self.finished.emit((rows_meta, cols_meta, matrix, raw_counts))
+            self.finished.emit((rows_meta, cols_meta, matrix, raw_counts, cell_articles))
         except Exception as e:
             if not self.is_stopped:
                 self.error.emit(str(e))

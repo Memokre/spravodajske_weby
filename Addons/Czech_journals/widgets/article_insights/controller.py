@@ -61,6 +61,31 @@ def handle_article_selected(widget, row):
     register_html_resources(widget.article_view.document())
     widget.article_view.setHtml(render_article_html(art, view_mode="article"))
 
+
+def handle_selection_changed(widget):
+    if not widget.corpus or len(widget.corpus) == 0:
+        return
+    selected_items = widget.article_list.selectedItems()
+    if len(selected_items) > 1:
+        indices = sorted({
+            item.data(Qt.UserRole)
+            for item in selected_items
+            if item.data(Qt.UserRole) is not None and 0 <= item.data(Qt.UserRole) < len(widget.corpus)
+        })
+        if indices:
+            sub_corpus = widget.corpus[indices]
+            sub_cache = [widget.articles_cache[i] for i in indices if i < len(widget.articles_cache)]
+            if hasattr(widget.Outputs, "corpus") and widget.Outputs.corpus:
+                widget.Outputs.corpus.send(sub_corpus)
+            if hasattr(widget.Outputs, "flattened_table") and widget.Outputs.flattened_table:
+                widget.Outputs.flattened_table.send(build_flattened_table(sub_corpus, sub_cache))
+            return
+
+    if hasattr(widget.Outputs, "corpus") and widget.Outputs.corpus:
+        widget.Outputs.corpus.send(widget.corpus)
+    if hasattr(widget.Outputs, "flattened_table") and widget.Outputs.flattened_table:
+        widget.Outputs.flattened_table.send(build_flattened_table(widget.corpus, widget.articles_cache))
+
 def handle_select_random(widget):
     if widget.article_list.count() > 0:
         idx = random.randint(0, widget.article_list.count() - 1)

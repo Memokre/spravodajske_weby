@@ -76,7 +76,7 @@ class OWNewsScraper(CzechJournalsBaseWidget):
 
     class Outputs:
         data = Output("Data", Table)
-        corpus = Output("Corpus", Corpus) if TRY_CORPUS else None
+        corpus = Output("Corpus", Corpus, default=True) if TRY_CORPUS else None
 
     width = 750
     height = 400
@@ -137,7 +137,10 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         QTimer.singleShot(1000, self.execute_startup_action)
 
     def on_tab_changed(self, index):
-        if index == 3:
+        if index == 1:
+            if not getattr(self.db_tab, "loaded", False):
+                self.db_tab.refresh_ui()
+        elif index == 3:
             if not self.stats_tab.loaded:
                 self.stats_tab.refresh_stats()
 
@@ -234,6 +237,7 @@ class OWNewsScraper(CzechJournalsBaseWidget):
 
     def onDeleteWidget(self):
         self._cleanup_thread()
+        self.stop_worker("_startup_worker")
         if hasattr(self, "db_tab") and self.db_tab:
             if hasattr(self.db_tab, "stop_workers"):
                 self.db_tab.stop_workers()

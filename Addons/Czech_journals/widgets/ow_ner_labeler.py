@@ -18,6 +18,7 @@ except ImportError:
     Corpus = None
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
+from Addons.Czech_journals.utils.signals import NERConfig
 from Addons.Czech_journals.widgets.ner.workers import ModelDownloadWorker, NERInferenceWorker
 
 from Addons.Czech_journals.utils.models import get_ner_model_path
@@ -41,22 +42,22 @@ class OWCzechNER(CzechJournalsBaseWidget):
     width = 750
     height = 540
 
-    model_idx = Setting(0)
-    extract_person = Setting(True)
-    extract_org = Setting(True)
-    extract_loc = Setting(True)
-    extract_misc = Setting(False)
-    lemmatize_entities = Setting(True)
-    is_multi = Setting(False)
-    num_threads = Setting(2)
+    model_idx = Setting(0, schema_only=True)
+    extract_person = Setting(True, schema_only=True)
+    extract_org = Setting(True, schema_only=True)
+    extract_loc = Setting(True, schema_only=True)
+    extract_misc = Setting(False, schema_only=True)
+    lemmatize_entities = Setting(True, schema_only=True)
+    is_multi = Setting(False, schema_only=True)
+    num_threads = Setting(2, schema_only=True)
 
     class Inputs:
         data = Input("Corpus", Corpus) if Corpus else None
 
     class Outputs:
-        corpus = Output("Corpus", Corpus) if Corpus else None
+        corpus = Output("Corpus", Corpus, default=True) if Corpus else None
         named_entities_data = Output("Named Entities Data", Table)
-        ner_config = Output("NER Config", dict, auto_summary=False)
+        ner_config = Output("NER Config", NERConfig, auto_summary=False)
 
     def __init__(self):
         super().__init__()
@@ -342,7 +343,7 @@ class OWCzechNER(CzechJournalsBaseWidget):
             engine = self.engine_keys[self.model_idx]
             model_cfg_str = json.dumps({"engine": engine, "normalized": self.lemmatize_entities, "v": 2}, ensure_ascii=False, sort_keys=True)
             model_hash = hashlib.md5(model_cfg_str.encode('utf-8')).hexdigest()
-            self.Outputs.ner_config.send({
+            self.Outputs.ner_config.send(NERConfig({
                 "engine": engine,
                 "engine_name": self.engine_options[self.model_idx],
                 "model_hash": model_hash,
@@ -352,7 +353,7 @@ class OWCzechNER(CzechJournalsBaseWidget):
                 "extract_misc": self.extract_misc,
                 "lemmatize_entities": self.lemmatize_entities,
                 "num_threads": self.num_threads if self.is_multi else 1
-            })
+            }))
         else:
             self.log_activity("NER finished with no output.")
             self.Outputs.named_entities_data.send(None)
@@ -362,4 +363,9 @@ class OWCzechNER(CzechJournalsBaseWidget):
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
         self.log_activity(f"ERROR: {message}")
-        QMessageBox.critical(self, "NER Extraction Error", f"An error occurred during NER extraction:\n\n{message}")
+        self.Error.processing_error(f"NER extraction error: {message}")
+
+    def onDeleteWidget(self):
+        self.stop_worker("worker")
+        self.stop_worker("downloader")
+        super().onDeleteWidget()

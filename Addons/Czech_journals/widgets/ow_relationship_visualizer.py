@@ -1,4 +1,5 @@
 import os
+import numpy as np
 import networkx as nx
 from AnyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
@@ -7,7 +8,7 @@ from AnyQt.QtWidgets import (
 from AnyQt.QtCore import Qt
 from AnyQt.QtGui import QPixmap
 
-from Orange.widgets.widget import OWWidget, Input, Msg
+from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Orange.widgets import gui
 from Orange.data import Table, Domain, ContinuousVariable, StringVariable
@@ -45,6 +46,10 @@ class OWRelationshipVisualizer(OWWidget):
 
     class Inputs:
         visualizer_table = Input("Visualizer Table", Table)
+
+    class Outputs:
+        selected_nodes = Output("Selected Nodes", Table, default=True)
+        selected_edges = Output("Selected Edges", Table)
 
     class Warning(OWWidget.Warning):
         no_data = Msg("Input table contains no graph edges or valid nodes.")
@@ -230,6 +235,8 @@ class OWRelationshipVisualizer(OWWidget):
 
     def _rebuild_graph(self):
         self.Warning.clear()
+        self.Outputs.selected_nodes.send(None)
+        self.Outputs.selected_edges.send(None)
         if self.rel_table is None or len(self.rel_table) == 0:
             self.full_graph = nx.DiGraph()
             self.active_graph = nx.DiGraph()
@@ -304,7 +311,59 @@ class OWRelationshipVisualizer(OWWidget):
         self.canvas.reset_view()
 
     def _on_selection_changed(self, selected_nodes):
-        pass
+        if not selected_nodes or not self.active_graph:
+            self.Outputs.selected_nodes.send(None)
+            self.Outputs.selected_edges.send(None)
+            return
+
+        x_rows = []
+        m_rows = []
+        for node in selected_nodes:
+            if node not in self.active_graph:
+                continue
+            node_type = str(self.active_graph.nodes[node].get("type", "Entity"))
+            deg = float(self.active_graph.degree(node))
+            total_w = sum(float(d.get("weight", 1.0)) for _, _, d in self.active_graph.out_edges(node, data=True))
+            total_w += sum(float(d.get("weight", 1.0)) for _, _, d in self.active_graph.in_edges(node, data=True))
+            x_rows.append([deg, total_w])
+            m_rows.append([str(node), node_type])
+
+        if x_rows:
+            node_domain = Domain(
+                [ContinuousVariable("Degree"), ContinuousVariable("Total_Weight")],
+                metas=[StringVariable("Node"), StringVariable("Type")]
+            )
+            nodes_table = Table.from_numpy(
+                node_domain,
+                np.array(x_rows, dtype=float),
+                metas=np.array(m_rows, dtype=object)
+            )
+            self.Outputs.selected_nodes.send(nodes_table)
+        else:
+            self.Outputs.selected_nodes.send(None)
+
+        edges_table = None
+        if self.rel_table is not None and len(self.rel_table) > 0:
+            selected_set = {str(n) for n in selected_nodes}
+            meta_indices = []
+            for col_name in ("Source", "Target", "Target_Node"):
+                if col_name in self.rel_table.domain:
+                    idx = self.rel_table.domain.index(col_name)
+                    if idx < 0:
+                        meta_indices.append(-(idx + 1))
+            if meta_indices:
+                matching_rows = []
+                metas = self.rel_table.metas
+                for r_idx in range(len(self.rel_table)):
+                    for m_idx in meta_indices:
+                        val = metas[r_idx, m_idx]
+                        if val is not None and str(val) in selected_set:
+                            matching_rows.append(r_idx)
+                            break
+                if matching_rows:
+                    edges_table = self.rel_table[matching_rows]
+
+        self.Outputs.selected_edges.send(edges_table)
 
     def _on_highlight_types_changed(self, active_types):
         self.highlighted_types = active_types
@@ -347,3 +406,25 @@ class OWRelationshipVisualizer(OWWidget):
             pixmap = QPixmap(self.canvas.size())
             self.canvas.render(pixmap)
             pixmap.save(path, "PNG")
+
+    def send_report(self):
+        full_n = self.full_graph.number_of_nodes() if self.full_graph else 0
+        active_n = self.active_graph.number_of_nodes() if self.active_graph else 0
+        active_e = self.active_graph.number_of_edges() if self.active_graph else 0
+        self.report_items("Graph Summary", [
+            ("Visible Nodes", f"{active_n} / {full_n}"),
+            ("Visible Edges", active_e),
+            ("Max Nodes", self.max_nodes),
+            ("Density (%)", self.density_pct),
+        ])
+        if self.active_graph and self.positions:
+            svg_str = generate_svg_graph(
+                self.active_graph,
+                self.positions,
+                width=900,
+                height=620,
+                show_labels=self.show_labels,
+                show_arrows=self.show_arrows,
+                dark_mode=self.dark_mode
+            )
+            self.report_raw(svg_str)

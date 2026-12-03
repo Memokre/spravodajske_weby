@@ -42,12 +42,15 @@ class DbExportArticlesWorker(QThread):
             if not self.is_stopped:
                 self.error.emit(str(e))
 
-class DbExportStanzaWorker(QThread):
+class DbExportCacheWorker(QThread):
     finished = pyqtSignal(object)
     error = pyqtSignal(str)
 
-    def __init__(self, where_sql, params, order_sql, limit, limit_mode):
+    def __init__(self, table_name, columns_sql, partition_col, where_sql, params, order_sql, limit, limit_mode):
         super().__init__()
+        self.table_name = table_name
+        self.columns_sql = columns_sql
+        self.partition_col = partition_col
         self.where_sql = where_sql
         self.params = params
         self.order_sql = order_sql
@@ -66,12 +69,12 @@ class DbExportStanzaWorker(QThread):
             if self.limit_mode == 1:
                 query = f"""
                     WITH ranked AS (
-                        SELECT raw_text, lemma_text, pos_tag, last_accessed,
-                               ROW_NUMBER() OVER (PARTITION BY pos_tag {self.order_sql}) AS rn
-                        FROM stanza_cache
+                        SELECT {self.columns_sql},
+                               ROW_NUMBER() OVER (PARTITION BY {self.partition_col} {self.order_sql}) AS rn
+                        FROM {self.table_name}
                         {self.where_sql}
                     )
-                    SELECT raw_text, lemma_text, pos_tag, last_accessed
+                    SELECT {self.columns_sql}
                     FROM ranked
                     WHERE rn <= ?
                     {self.order_sql}
@@ -79,8 +82,8 @@ class DbExportStanzaWorker(QThread):
                 c.execute(query, self.params + [self.limit])
             else:
                 query = f"""
-                    SELECT raw_text, lemma_text, pos_tag, last_accessed
-                    FROM stanza_cache
+                    SELECT {self.columns_sql}
+                    FROM {self.table_name}
                     {self.where_sql}
                     {self.order_sql}
                     LIMIT ?
@@ -97,60 +100,33 @@ class DbExportStanzaWorker(QThread):
             if conn:
                 conn.close()
 
-class DbExportModelWorker(QThread):
-    finished = pyqtSignal(object)
-    error = pyqtSignal(str)
 
+class DbExportStanzaWorker(DbExportCacheWorker):
     def __init__(self, where_sql, params, order_sql, limit, limit_mode):
-        super().__init__()
-        self.where_sql = where_sql
-        self.params = params
-        self.order_sql = order_sql
-        self.limit = limit
-        self.limit_mode = limit_mode
-        self.is_stopped = False
+        super().__init__(
+            "stanza_cache",
+            "raw_text, lemma_text, pos_tag, last_accessed",
+            "pos_tag",
+            where_sql,
+            params,
+            order_sql,
+            limit,
+            limit_mode,
+        )
 
-    def stop(self):
-        self.is_stopped = True
 
-    def run(self):
-        conn = None
-        try:
-            conn = database.get_connection()
-            c = conn.cursor()
-            if self.limit_mode == 1:
-                query = f"""
-                    WITH ranked AS (
-                        SELECT url, task_type, model_hash, outputs, last_accessed,
-                               ROW_NUMBER() OVER (PARTITION BY task_type {self.order_sql}) AS rn
-                        FROM model_cache
-                        {self.where_sql}
-                    )
-                    SELECT url, task_type, model_hash, outputs, last_accessed
-                    FROM ranked
-                    WHERE rn <= ?
-                    {self.order_sql}
-                """
-                c.execute(query, self.params + [self.limit])
-            else:
-                query = f"""
-                    SELECT url, task_type, model_hash, outputs, last_accessed
-                    FROM model_cache
-                    {self.where_sql}
-                    {self.order_sql}
-                    LIMIT ?
-                """
-                c.execute(query, self.params + [self.limit])
-            rows = [dict(r) for r in c.fetchall()]
-            if self.is_stopped:
-                return
-            self.finished.emit(rows)
-        except Exception as e:
-            if not self.is_stopped:
-                self.error.emit(str(e))
-        finally:
-            if conn:
-                conn.close()
+class DbExportModelWorker(DbExportCacheWorker):
+    def __init__(self, where_sql, params, order_sql, limit, limit_mode):
+        super().__init__(
+            "model_cache",
+            "url, task_type, model_hash, outputs, last_accessed",
+            "task_type",
+            where_sql,
+            params,
+            order_sql,
+            limit,
+            limit_mode,
+        )
 
 class DbStatsWorker(QThread):
     finished = pyqtSignal(list)

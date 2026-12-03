@@ -57,7 +57,7 @@ class OWTopicNetwork(OWWidget):
     class Outputs:
         visualizer_table = Output("Visualizer Table", Table)
         results_table = Output("Results Table", Table)
-        selected_corpus = Output("Selected Corpus", Corpus) if Corpus else None
+        selected_corpus = Output("Selected Corpus", Corpus, default=True) if Corpus else None
 
     class Warning(OWWidget.Warning):
         no_data = Msg("No valid entities or topics found in the Corpus.")
@@ -73,6 +73,7 @@ class OWTopicNetwork(OWWidget):
         self.index_worker = None
         self.query_worker = None
         self.current_results = []
+        self._full_outputs = (None, None, None)
         self._is_pending = False
 
         self.resize(1150, 680)
@@ -363,10 +364,15 @@ class OWTopicNetwork(OWWidget):
 
     def _render_results(self, results, rel_table, sub_corpus, reformatted_table=None):
         self.current_results = results
-        status_text = ResultsViewManager.render(
-            self.results_table, results, self.query_mode, self.output_aggregation, self.output_types, self.graph,
-            start_node=self.start_node, node_catalog=self.node_catalog
-        )
+        self.results_table.blockSignals(True)
+        try:
+            status_text = ResultsViewManager.render(
+                self.results_table, results, self.query_mode, self.output_aggregation, self.output_types, self.graph,
+                start_node=self.start_node, node_catalog=self.node_catalog
+            )
+            self.results_table.clearSelection()
+        finally:
+            self.results_table.blockSignals(False)
         self.lbl_status.setText(status_text)
 
         if rel_table is None or reformatted_table is None:
@@ -377,6 +383,76 @@ class OWTopicNetwork(OWWidget):
                 query_mode=self.query_mode, start_node=self.start_node, graph=self.graph
             )
 
+        self._full_outputs = (rel_table, sub_corpus, reformatted_table)
+        self.Outputs.visualizer_table.send(rel_table)
+        self.Outputs.results_table.send(reformatted_table)
+        self.Outputs.selected_corpus.send(sub_corpus)
+
+    def _on_results_selection_changed(self):
+        sel_model = self.results_table.selectionModel()
+        if sel_model is None or not self.current_results:
+            return
+        selected_rows = sorted({idx.row() for idx in sel_model.selectedRows()})
+        if not selected_rows:
+            rel_table, sub_corpus, reformatted_table = self._full_outputs
+            self.Outputs.visualizer_table.send(rel_table)
+            self.Outputs.results_table.send(reformatted_table)
+            self.Outputs.selected_corpus.send(sub_corpus)
+            return
+
+        class _FilteredResults(list):
+            pass
+
+        if self.query_mode == 0:
+            selected_nodes = set()
+            for r in selected_rows:
+                item = self.results_table.item(r, 1)
+                if item is not None:
+                    selected_nodes.add(item.text())
+            filtered = _FilteredResults([
+                it for it in self.current_results
+                if str(it.get("target", "")) in selected_nodes
+                or str(it.get("source", "")) in selected_nodes
+            ])
+        elif self.query_mode == 1:
+            selected_path_ids = set()
+            for r in selected_rows:
+                item = self.results_table.item(r, 0)
+                if item is not None:
+                    try:
+                        selected_path_ids.add(int(item.text()))
+                    except ValueError:
+                        pass
+            filtered = _FilteredResults([
+                it for it in self.current_results
+                if int(it.get("path_id", -1)) in selected_path_ids
+            ])
+            filtered.path_summaries = [
+                p for p in getattr(self.current_results, "path_summaries", [])
+                if int(p.get("path_id", -1)) in selected_path_ids
+            ]
+        else:
+            selected_nodes = set()
+            for r in selected_rows:
+                item = self.results_table.item(r, 0)
+                if item is not None:
+                    selected_nodes.add(item.text())
+            filtered = _FilteredResults([
+                it for it in self.current_results
+                if str(it.get("source", "")) in selected_nodes
+                or str(it.get("target", "")) in selected_nodes
+            ])
+            filtered.top_nodes = [
+                n for n in getattr(self.current_results, "top_nodes", [])
+                if str(n.get("node", "")) in selected_nodes
+            ]
+
+        eff_agg = 0 if self.query_mode == 1 else self.output_aggregation
+        eff_out = "ALL" if self.query_mode == 1 else self.output_types
+        rel_table, sub_corpus, reformatted_table = build_orange_outputs(
+            filtered, self.corpus, eff_agg, eff_out, self.node_catalog,
+            query_mode=self.query_mode, start_node=self.start_node, graph=self.graph
+        )
         self.Outputs.visualizer_table.send(rel_table)
         self.Outputs.results_table.send(reformatted_table)
         self.Outputs.selected_corpus.send(sub_corpus)
@@ -384,3 +460,32 @@ class OWTopicNetwork(OWWidget):
     def onDeleteWidget(self):
         self._cancel_workers()
         super().onDeleteWidget()
+
+    def send_report(self):
+        mode_str = "Shortest Path" if self.query_mode == 1 else "Neighborhood"
+        self.report_items("Relationship Query", [
+            ("Query Mode", mode_str),
+            ("Start Node", self.start_node or "-"),
+            ("Finish Node", self.finish_node or "-"),
+            ("Articles", len(self.corpus) if self.corpus else 0),
+            ("Matches", len(self.current_results) if getattr(self, "current_results", None) else 0),
+        ])
+        if hasattr(self, "results_table") and self.results_table.rowCount() > 0:
+            cols = self.results_table.columnCount()
+            headers = [
+                self.results_table.horizontalHeaderItem(c).text()
+                if self.results_table.horizontalHeaderItem(c) else ""
+                for c in range(cols)
+            ]
+            rows_html = []
+            for r in range(min(self.results_table.rowCount(), 30)):
+                cells = []
+                for c in range(cols):
+                    item = self.results_table.item(r, c)
+                    cells.append(f"<td>{item.text() if item else ''}</td>")
+                rows_html.append(f"<tr>{''.join(cells)}</tr>")
+            head_html = "".join(f"<th>{h}</th>" for h in headers)
+            self.report_raw(
+                f"<table><thead><tr>{head_html}</tr></thead>"
+                f"<tbody>{''.join(rows_html)}</tbody></table>"
+            )

@@ -27,10 +27,11 @@ class InteractiveGraphCanvas(QWidget):
         self.pan_x = 0.0
         self.pan_y = 0.0
         self.dragging = False
+        self._drag_moved = False
         self.last_mouse_pos = None
 
         self.hovered_node = None
-        self.selected_node = None
+        self.selected_nodes = []
         self.highlighted_types = set(NODE_COLORS.keys())
         self._has_fitted = False
 
@@ -53,6 +54,7 @@ class InteractiveGraphCanvas(QWidget):
         self.show_labels = show_labels
         self.show_arrows = show_arrows
         self.hovered_node = None
+        self.selected_nodes = []
         self._has_fitted = False
         self.reset_view()
         self.update()
@@ -105,20 +107,23 @@ class InteractiveGraphCanvas(QWidget):
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             if self.hovered_node:
-                if self.selected_node == self.hovered_node:
-                    self.selected_node = None
+                if self.hovered_node in self.selected_nodes:
+                    self.selected_nodes.remove(self.hovered_node)
                 else:
-                    self.selected_node = self.hovered_node
+                    self.selected_nodes.append(self.hovered_node)
                 self.nodeClicked.emit(self.hovered_node)
-                self.selectionChanged.emit([self.selected_node] if self.selected_node else [])
+                self.selectionChanged.emit(list(self.selected_nodes))
                 self.update()
             else:
                 self.dragging = True
+                self._drag_moved = False
                 self.last_mouse_pos = event.pos()
 
     def mouseMoveEvent(self, event):
         if self.dragging and self.last_mouse_pos is not None:
             delta = event.pos() - self.last_mouse_pos
+            if abs(delta.x()) > 2 or abs(delta.y()) > 2:
+                self._drag_moved = True
             self.pan_x += delta.x()
             self.pan_y += delta.y()
             self.last_mouse_pos = event.pos()
@@ -158,7 +163,12 @@ class InteractiveGraphCanvas(QWidget):
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.LeftButton:
+            if self.dragging and not self._drag_moved and self.selected_nodes:
+                self.selected_nodes = []
+                self.selectionChanged.emit([])
+                self.update()
             self.dragging = False
+            self._drag_moved = False
             self.last_mouse_pos = None
 
     def leaveEvent(self, event):
@@ -198,6 +208,9 @@ class InteractiveGraphCanvas(QWidget):
         edge_color = QColor("#475569" if self.dark_mode else "#cbd5e1")
         active_edge_color = QColor("#38bdf8" if self.dark_mode else "#0284c7")
 
+        selected_set = set(self.selected_nodes)
+        has_focus = bool(selected_set or self.hovered_node)
+
         for u, v, data in self.graph.edges(data=True):
             if u not in self.positions or v not in self.positions:
                 continue
@@ -214,8 +227,8 @@ class InteractiveGraphCanvas(QWidget):
                 path_edge_color = None
 
             is_connected = False
-            if self.selected_node:
-                is_connected = (u == self.selected_node or v == self.selected_node)
+            if selected_set:
+                is_connected = (u in selected_set or v in selected_set)
             elif self.hovered_node:
                 is_connected = (u == self.hovered_node or v == self.hovered_node)
 
@@ -223,11 +236,11 @@ class InteractiveGraphCanvas(QWidget):
                 painter.setPen(QPen(active_edge_color, stroke_w + 1.2))
             elif path_edge_color:
                 pen_col = QColor(path_edge_color)
-                pen_col.setAlpha(120 if (self.selected_node or self.hovered_node) else 230)
+                pen_col.setAlpha(120 if has_focus else 230)
                 painter.setPen(QPen(pen_col, stroke_w + 1.0))
             else:
                 pen_col = QColor(edge_color)
-                pen_col.setAlpha(80 if (self.selected_node or self.hovered_node) else 180)
+                pen_col.setAlpha(80 if has_focus else 180)
                 painter.setPen(QPen(pen_col, stroke_w))
 
             painter.drawLine(QPointF(x1, y1), QPointF(x2, y2))
@@ -268,10 +281,13 @@ class InteractiveGraphCanvas(QWidget):
             node_color = QColor(hex_color)
 
             is_type_highlighted = (n_type in self.highlighted_types)
-            is_focus = (node == self.selected_node or node == self.hovered_node)
+            is_focus = (node in selected_set or node == self.hovered_node)
             is_neighbor = False
-            if self.selected_node:
-                is_neighbor = self.graph.has_edge(self.selected_node, node) or self.graph.has_edge(node, self.selected_node)
+            if selected_set:
+                is_neighbor = any(
+                    self.graph.has_edge(sn, node) or self.graph.has_edge(node, sn)
+                    for sn in selected_set
+                )
             elif self.hovered_node:
                 is_neighbor = self.graph.has_edge(self.hovered_node, node) or self.graph.has_edge(node, self.hovered_node)
 
@@ -310,7 +326,7 @@ class InteractiveGraphCanvas(QWidget):
                 painter.setBrush(QBrush(c))
                 painter.drawEllipse(QPointF(x, y), r * 0.8, r * 0.8)
             else:
-                dim = (self.selected_node or self.hovered_node)
+                dim = has_focus
                 painter.setPen(QPen(bg_color, 2.0))
                 c = QColor(node_color)
                 if dim:

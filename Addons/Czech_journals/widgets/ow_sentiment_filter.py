@@ -96,11 +96,11 @@ class OWSentimentFilter(OWWidget):
     want_main_area = False
     resizing_enabled = True
 
-    combination_mode = Setting(0)
-    polarity_match_mode = Setting(0)
-    emotion_match_mode = Setting(0)
-    rule_match_mode = Setting(0)
-    exclude_unlabeled = Setting(False)
+    combination_mode = Setting(0, schema_only=True)
+    polarity_match_mode = Setting(0, schema_only=True)
+    emotion_match_mode = Setting(0, schema_only=True)
+    rule_match_mode = Setting(0, schema_only=True)
+    exclude_unlabeled = Setting(False, schema_only=True)
     polarity_rules = Setting({}, schema_only=True)
     emotion_rules = Setting({}, schema_only=True)
 

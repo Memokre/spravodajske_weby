@@ -15,53 +15,17 @@ except ImportError:
     Corpus = None
 
 from Addons.Czech_journals.utils.models import get_ner_model_path
+from Addons.Czech_journals.widgets.common.download_worker import SubprocessDownloadWorker
 from .output_builder import build_ner_output_corpus
 
 
-class ModelDownloadWorker(QThread):
-    progress = pyqtSignal(int)
-    log_msg = pyqtSignal(str)
-    finished = pyqtSignal(str, bool)
-
+class ModelDownloadWorker(SubprocessDownloadWorker):
     def __init__(self, engine, widgets_dir=None):
-        super().__init__()
+        base_dir = widgets_dir or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        checker_script = os.path.join(base_dir, "ner", "ner_model_checker.py")
+        super().__init__(engine, checker_script)
         self.engine = engine
-        self.widgets_dir = widgets_dir or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-    def run(self):
-        checker_script = os.path.join(self.widgets_dir, "ner", "ner_model_checker.py")
-        cmd = [sys.executable, checker_script, "download", self.engine]
-        try:
-            self.log_msg.emit(f"Starting download for {self.engine} model...")
-            process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            for line in iter(process.stdout.readline, ''):
-                line = line.strip()
-                if not line:
-                    continue
-                if line.startswith("PROGRESS:"):
-                    try:
-                        p_val = int(line.split(":", 1)[1])
-                        self.progress.emit(p_val)
-                    except ValueError:
-                        pass
-                elif line == "SUCCESS":
-                    self.log_msg.emit(f"{self.engine} model downloaded successfully.")
-                    self.finished.emit(self.engine, True)
-                    return
-                elif line.startswith("ERROR_"):
-                    self.log_msg.emit(f"Download error: {line}")
-                    self.finished.emit(self.engine, False)
-                    return
-                else:
-                    self.log_msg.emit(line)
-            process.wait()
-            if process.returncode == 0:
-                self.finished.emit(self.engine, True)
-            else:
-                self.finished.emit(self.engine, False)
-        except Exception as e:
-            self.log_msg.emit(f"Subprocess download exception: {e}")
-            self.finished.emit(self.engine, False)
+        self.widgets_dir = base_dir
 
 
 class NERInferenceWorker(QThread):

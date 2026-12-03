@@ -1,38 +1,26 @@
-import sys
-
 from AnyQt.QtCore import Qt, QSize
-from AnyQt.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QTableView, QHeaderView, QAbstractItemView,
-    QLineEdit, QListWidget, QListWidgetItem, QComboBox
-)
+from AnyQt.QtWidgets import QListWidgetItem
 
 from Orange.widgets.widget import OWWidget, Input, Output, Msg
-from Orange.widgets import gui
 from Orange.widgets.settings import Setting
-from Orange.data import Table, ContinuousVariable, StringVariable, TimeVariable
+from Orange.data import Table
 
 try:
     from orangecontrib.text.corpus import Corpus
 except ImportError:
     Corpus = None
 
-from Addons.Czech_journals.widgets.corpus_attribute_extractor.models import FastTablePreviewModel, FeatureBadgeItemWidget
-from Addons.Czech_journals.widgets.corpus_attribute_extractor.extractor import (
-    parse_corpus,
-    filter_table_columns,
-    build_expanded_table,
-    build_catalog_table,
-    build_wide_table
-)
+from Addons.Czech_journals.widgets.corpus_attribute_extractor.models import FeatureBadgeItemWidget
 from Addons.Czech_journals.widgets.corpus_attribute_extractor.schema_helper import (
     get_available_targets,
-    get_all_available_columns
+    get_all_available_columns,
 )
 from Addons.Czech_journals.widgets.corpus_attribute_extractor.workers import (
     AttributeParseWorker,
-    AttributeTableWorker
+    AttributeTableWorker,
 )
+from Addons.Czech_journals.widgets.corpus_attribute_extractor.ui_builder import build_attribute_extractor_ui
+
 
 class OWCorpusAttributeExtractor(OWWidget):
     name = "Corpus Attribute Extractor"
@@ -54,11 +42,11 @@ class OWCorpusAttributeExtractor(OWWidget):
         no_ner = Msg("Corpus lacks NER annotations. Run NER Labeler first.")
         no_topics = Msg("Corpus lacks TOPICS annotations. Run Topic Map Labeler first.")
 
-    granularity_mode = Setting(0)
-    selected_targets = Setting([])
-    index_key = Setting("Auto / URL")
-    selected_columns = Setting([])
-    search_query = Setting("")
+    granularity_mode = Setting(0, schema_only=True)
+    selected_targets = Setting([], schema_only=True)
+    index_key = Setting("Auto / URL", schema_only=True)
+    selected_columns = Setting([], schema_only=True)
+    search_query = Setting("", schema_only=True)
 
     def __init__(self):
         super().__init__()
@@ -71,109 +59,7 @@ class OWCorpusAttributeExtractor(OWWidget):
         self._syncing_cols = False
         self._syncing_targets = False
 
-        self.resize(1500, 800)
-        self.controlArea.layout().setContentsMargins(6, 6, 6, 6)
-
-        self.main_h_layout = QHBoxLayout()
-        self.controlArea.layout().addLayout(self.main_h_layout)
-
-        self.sidebar = QWidget()
-        self.sidebar.setFixedWidth(310)
-        self.sidebar_layout = QVBoxLayout()
-        self.sidebar_layout.setContentsMargins(0, 0, 6, 0)
-        self.sidebar.setLayout(self.sidebar_layout)
-
-        box_target = gui.widgetBox(self.sidebar, "Target Content")
-        self.target_list_widget = QListWidget()
-        self.target_list_widget.setMinimumHeight(130)
-        self.target_list_widget.setSpacing(1)
-        self.target_list_widget.setStyleSheet("""
-            QListWidget { border: 1px solid #e2e8f0; border-radius: 4px; background: #ffffff; }
-            QListWidget::item { border-bottom: 1px solid #f8fafc; }
-        """)
-        self.target_list_widget.itemClicked.connect(self._on_target_item_clicked)
-        box_target.layout().addWidget(self.target_list_widget, 1)
-        self._render_target_list()
-
-        box_mode = gui.widgetBox(self.sidebar, "Output Granularity")
-        gui.comboBox(
-            box_mode, self, "granularity_mode",
-            items=[
-                "Expanded Mentions (1 row per occurrence)",
-                "Aggregated Catalog (Unique items)",
-                "Wide Document Table (1 row per article)"
-            ],
-            callback=self._on_mode_changed
-        )
-
-        box_index = gui.widgetBox(self.sidebar, "Primary Index")
-        self.cb_index_key = QComboBox()
-        self.cb_index_key.addItem("Auto / URL")
-        self.cb_index_key.currentTextChanged.connect(self._on_index_key_changed)
-        box_index.layout().addWidget(self.cb_index_key)
-
-        box_columns = gui.widgetBox(self.sidebar, "Exportable Attributes")
-
-        filter_row = QHBoxLayout()
-        self.txt_col_search = QLineEdit()
-        self.txt_col_search.setPlaceholderText("Filter attributes...")
-        self.txt_col_search.setStyleSheet("padding: 3px 6px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px;")
-        self.txt_col_search.textChanged.connect(self._on_col_search_changed)
-        filter_row.addWidget(self.txt_col_search, 1)
-
-        btn_select_all = QPushButton("All")
-        btn_select_all.setStyleSheet("font-size: 10px; padding: 3px 6px; color: #475569; border: 1px solid #e2e8f0; border-radius: 3px; background: #f8fafc;")
-        btn_select_all.clicked.connect(self._select_all_columns)
-        filter_row.addWidget(btn_select_all)
-
-        btn_clear_all = QPushButton("Clear")
-        btn_clear_all.setStyleSheet("font-size: 10px; padding: 3px 6px; color: #475569; border: 1px solid #e2e8f0; border-radius: 3px; background: #f8fafc;")
-        btn_clear_all.clicked.connect(self._clear_all_columns)
-        filter_row.addWidget(btn_clear_all)
-        box_columns.layout().addLayout(filter_row)
-
-        self.col_list_widget = QListWidget()
-        self.col_list_widget.setMinimumHeight(160)
-        self.col_list_widget.setSpacing(1)
-        self.col_list_widget.setStyleSheet("""
-            QListWidget { border: 1px solid #e2e8f0; border-radius: 4px; background: #ffffff; }
-            QListWidget::item { border-bottom: 1px solid #f8fafc; }
-        """)
-        self.col_list_widget.itemClicked.connect(self._on_col_item_clicked)
-        box_columns.layout().addWidget(self.col_list_widget, 1)
-
-        self.sidebar_layout.setStretchFactor(box_target, 1)
-        self.sidebar_layout.setStretchFactor(box_columns, 1)
-
-        self.apply_btn = QPushButton("Extract Attributes")
-        self.apply_btn.clicked.connect(self.commit)
-        self.sidebar_layout.addWidget(self.apply_btn)
-
-        self._set_applied()
-
-        self.main_h_layout.addWidget(self.sidebar, 0)
-
-        self.right_container = QWidget()
-        self.right_layout = QVBoxLayout()
-        self.right_layout.setContentsMargins(0, 0, 0, 0)
-        self.right_container.setLayout(self.right_layout)
-
-        box_preview = gui.widgetBox(self.right_container, "Data Preview (Top 15 Rows)")
-        self.preview_model = FastTablePreviewModel()
-        self.preview_table = QTableView()
-        self.preview_table.setModel(self.preview_model)
-        self.preview_table.setAlternatingRowColors(True)
-        self.preview_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.preview_table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.preview_table.horizontalHeader().setStretchLastSection(True)
-        self.preview_table.horizontalHeader().setDefaultSectionSize(120)
-        self.preview_table.setStyleSheet("""
-            QTableView { border: 1px solid #e2e8f0; border-radius: 6px; background-color: #ffffff; gridline-color: #f1f5f9; font-size: 11px; }
-            QHeaderView::section { background-color: #f8fafc; color: #475569; font-weight: bold; border: 1px solid #e2e8f0; padding: 5px; font-size: 11px; }
-        """)
-        box_preview.layout().addWidget(self.preview_table, 1)
-
-        self.main_h_layout.addWidget(self.right_container, 1)
+        build_attribute_extractor_ui(self)
 
     def sizeHint(self):
         return QSize(1500, 850)
@@ -230,8 +116,8 @@ class OWCorpusAttributeExtractor(OWWidget):
         self.apply_btn.setEnabled(False)
         self.apply_btn.setText("Applied")
         self.apply_btn.setStyleSheet(
-            "background-color: #e2e8f0; color: #94a3b8; padding: 6px; "
-            "border-radius: 4px; font-weight: bold; border: 1px solid #cbd5e1;"
+            "background-color: palette(midlight); color: palette(mid); padding: 6px; "
+            "border-radius: 4px; font-weight: bold; border: 1px solid palette(mid);"
         )
 
     def _on_target_checkbox_toggled(self, category, is_checked):
@@ -275,7 +161,7 @@ class OWCorpusAttributeExtractor(OWWidget):
             self.selected_targets,
             self._parsed_data,
             self.corpus,
-            self.index_key
+            self.index_key,
         )
 
     def _update_column_list(self, reset_to_default=False):
@@ -426,7 +312,7 @@ class OWCorpusAttributeExtractor(OWWidget):
             self.granularity_mode,
             self.selected_targets,
             self.index_key,
-            self.selected_columns
+            self.selected_columns,
         )
         self._table_worker.finished.connect(self._on_table_finished)
         self._table_worker.start()
@@ -439,6 +325,7 @@ class OWCorpusAttributeExtractor(OWWidget):
     def onDeleteWidget(self):
         self._stop_workers()
         super().onDeleteWidget()
+
 
 if __name__ == "__main__":
     from AnyQt.QtWidgets import QApplication

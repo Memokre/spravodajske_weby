@@ -75,10 +75,10 @@ class OWTopicFilter(OWWidget):
     # Settings
     topic_settings = Setting({}, schema_only=True)  # { topic_name: {"rule": "none"|"top"|"ratio", "top_x": int, "ratio": float, "avg": float} }
     topic_memory = Setting({}, schema_only=True)     # { topic_name: {rule, top_x, ratio} }    — persists across corpus swaps
-    filter_mode = Setting(0) # 0 = OR, 1 = AND
-    exclude_topicless = Setting(False)
-    sort_mode = Setting(0) # 0: A-Z, 1: Z-A, 2: High Avg, 3: Low Avg
-    show_all_rules = Setting(False)
+    filter_mode = Setting(0, schema_only=True) # 0 = OR, 1 = AND
+    exclude_topicless = Setting(False, schema_only=True)
+    sort_mode = Setting(0, schema_only=True) # 0: A-Z, 1: Z-A, 2: High Avg, 3: Low Avg
+    show_all_rules = Setting(False, schema_only=True)
 
     def __init__(self):
         super().__init__()

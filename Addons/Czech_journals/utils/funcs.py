@@ -166,38 +166,17 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
         return None
 
 def mark_workflow_unsaved(widget: Any) -> None:
-    marked = False
     try:
-        if getattr(widget, "signalManager", None) is not None:
-            scheme = widget.signalManager.parent()
-            if scheme is not None:
-                if hasattr(scheme, "sync_node_properties"):
-                    scheme.sync_node_properties()
-                parent = getattr(scheme, "parent", lambda: None)()
-                if parent is not None:
-                    if hasattr(parent, "scheme_widget") and parent.scheme_widget is not None:
-                        parent.scheme_widget.setModified(True)
-                        parent.scheme_widget.setWindowModified(True)
-                        parent.scheme_widget.modificationChanged.emit(True)
-                        marked = True
-                    if hasattr(parent, "setWindowModified"):
-                        parent.setWindowModified(True)
-                        marked = True
+        signal_mgr = getattr(widget, "signalManager", None)
+        if signal_mgr is None:
+            return
+        scheme = signal_mgr.parent()
+        if scheme is None:
+            return
+        parent = getattr(scheme, "parent", lambda: None)()
+        scheme_widget = getattr(parent, "scheme_widget", None) if parent is not None else None
+        if scheme_widget is not None and hasattr(scheme_widget, "isModified") and hasattr(scheme_widget, "setModified"):
+            if not scheme_widget.isModified():
+                scheme_widget.setModified(True)
     except Exception:
-        pass
-
-    if not marked:
-        try:
-            from AnyQt.QtWidgets import QApplication
-            for top_w in QApplication.topLevelWidgets():
-                if hasattr(top_w, "scheme_widget") and top_w.scheme_widget is not None:
-                    try:
-                        top_w.scheme_widget.setModified(True)
-                        top_w.scheme_widget.setWindowModified(True)
-                        top_w.scheme_widget.modificationChanged.emit(True)
-                        top_w.setWindowModified(True)
-                        marked = True
-                    except Exception:
-                        pass
-        except Exception:
-            pass
+        pass

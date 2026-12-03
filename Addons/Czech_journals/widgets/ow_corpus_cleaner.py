@@ -39,15 +39,15 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
     
     selected_pos_tags = Setting(["NOUN", "VERB", "ADJ", "PROPN"], schema_only=True)
     available_pos_tags = Setting(["NOUN", "VERB", "ADJ", "ADV", "PROPN"], schema_only=True)
-    apply_bigrams = Setting(False)
+    apply_bigrams = Setting(False, schema_only=True)
     
-    use_min_len = Setting(True)
-    min_len = Setting(3) 
-    use_max_len = Setting(False)
-    max_len = Setting(20)
+    use_min_len = Setting(True, schema_only=True)
+    min_len = Setting(3, schema_only=True) 
+    use_max_len = Setting(False, schema_only=True)
+    max_len = Setting(20, schema_only=True)
 
-    keep_original_text = Setting(True)
-    keep_tagged_content = Setting(False)
+    keep_original_text = Setting(True, schema_only=True)
+    keep_tagged_content = Setting(False, schema_only=True)
 
     class Inputs:
         data = Input("Corpus", Corpus) if TRY_CORPUS else None
@@ -211,10 +211,11 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
         self.worker.start()
 
     def on_cleaning_finished(self, cleaned_corpus):
+        self.Error.processing_error.clear()
         self.progressBarFinished()
         self.Outputs.corpus.send(cleaned_corpus)
 
     def on_cleaning_error(self, message):
         self.progressBarFinished()
         self.log_activity(f"ERROR: {message}")
-        QMessageBox.critical(self, "Cleaning Error", f"An error occurred during text cleaning:\n\n{message}")
+        self.Error.processing_error(f"Cleaning error: {message}")

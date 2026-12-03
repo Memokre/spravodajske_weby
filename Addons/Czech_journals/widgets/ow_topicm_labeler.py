@@ -19,6 +19,7 @@ except ImportError:
     Corpus = None
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
+from Addons.Czech_journals.utils.signals import TopicModelConfig
 from Addons.Czech_journals.widgets.topicm_labeler.worker import LabelerWorker, TopicModelDownloadWorker
 from Addons.Czech_journals.widgets.topicm_labeler.topic_mapper import build_topic_labels_table
 from Addons.Czech_journals.utils.models import (
@@ -47,22 +48,22 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
     width = 750
     height = 500
 
-    model_idx = Setting(0)
-    threshold = Setting(15)
-    include_sidetopics = Setting(True)
-    is_multi = Setting(True)
-    num_threads = Setting(4)
+    model_idx = Setting(0, schema_only=True)
+    threshold = Setting(15, schema_only=True)
+    include_sidetopics = Setting(True, schema_only=True)
+    is_multi = Setting(True, schema_only=True)
+    num_threads = Setting(4, schema_only=True)
 
-    topic_map_mode = Setting(0)
-    ignore_noise = Setting(True)
+    topic_map_mode = Setting(0, schema_only=True)
+    ignore_noise = Setting(True, schema_only=True)
 
     class Inputs:
         data = Input("Corpus", Corpus) if Corpus else None
 
     class Outputs:
-        corpus = Output("Corpus", Corpus) if Corpus else None
+        corpus = Output("Corpus", Corpus, default=True) if Corpus else None
         topic_labels_data = Output("Topic Labels Data", Table)
-        model_config = Output("Model Config", dict, auto_summary=False)
+        model_config = Output("Model Config", TopicModelConfig, auto_summary=False)
 
     def __init__(self):
         super().__init__()
@@ -280,7 +281,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
             hash_str = f"{os.path.basename(model_file)}_{mtime}_{level_str}_{thresh_float}"
             topic_hash = hashlib.md5(hash_str.encode('utf-8')).hexdigest()
 
-            self.Outputs.model_config.send({
+            self.Outputs.model_config.send(TopicModelConfig({
                 "model_name": selected_model,
                 "model_file": model_file,
                 "map_file": map_file,
@@ -289,7 +290,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
                 "threshold": thresh_float,
                 "model_hash": topic_hash,
                 "num_threads": self.num_threads if self.is_multi else 1
-            })
+            }))
 
         else:
             self.Outputs.model_config.send(None)
@@ -374,6 +375,10 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         self.progressBarFinished()
         self._set_apply_pending()
         self.log_activity(f"ERROR: {message}")
-        print(f"Topic Labeler Error: {message}")
-        QMessageBox.critical(self, "Labeler Error", f"An error occurred during topic inference:\n\n{message}")
+        self.Error.processing_error(f"Topic inference error: {message}")
+
+    def onDeleteWidget(self):
+        self.stop_worker("worker")
+        self.stop_worker("downloader")
+        super().onDeleteWidget()
 

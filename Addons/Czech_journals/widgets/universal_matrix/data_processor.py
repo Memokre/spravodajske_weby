@@ -1,6 +1,6 @@
 import json
 import math
-from collections import Counter
+from collections import Counter, defaultdict
 from Addons.Czech_journals.utils.corpus import (
     detect_corpus_attributes as detect_matrix_variables,
     parse_date_value,
@@ -134,18 +134,19 @@ def extract_axis_items_from_row(row, axis_id, v_info):
 
 def compute_matrix_crosstab(corpus, v_info, row_axis, col_axis, metric_mode="COUNT", top_n_row=15, top_n_col=15, min_cell_count=1, filter_empty=True, is_stopped_cb=None):
     if not corpus or len(corpus) == 0:
-        return [], [], [], []
+        return [], [], [], [], {}
 
     row_doc_counts = Counter()
     col_doc_counts = Counter()
     pair_counts = Counter()
     pair_weights = Counter()
+    pair_articles = defaultdict(set)
     row_totals = Counter()
     col_totals = Counter()
 
-    for inst in corpus:
+    for idx, inst in enumerate(corpus):
         if is_stopped_cb and is_stopped_cb():
-            return None, None, None, None
+            return None, None, None, None, None
         r_items = extract_axis_items_from_row(inst, row_axis, v_info)
         c_items = extract_axis_items_from_row(inst, col_axis, v_info)
 
@@ -162,6 +163,7 @@ def compute_matrix_crosstab(corpus, v_info, row_axis, col_axis, metric_mode="COU
                     continue
                 pair_counts[(r_k, c_k)] += 1
                 pair_weights[(r_k, c_k)] += min(r_w, c_w)
+                pair_articles[(r_k, c_k)].add(idx)
 
     is_symmetric = (row_axis == col_axis)
 
@@ -265,19 +267,20 @@ def compute_matrix_crosstab(corpus, v_info, row_axis, col_axis, metric_mode="COU
             col_keys = [c for c in col_keys if any(pair_counts.get((r, c), 0) >= min_cell_count for r in row_keys)]
 
     if not row_keys or not col_keys:
-        return [], [], [], []
+        return [], [], [], [], {}
 
     rows_meta = [{"id": k, "name": k, "count": row_doc_counts[k]} for k in row_keys]
     cols_meta = [{"id": k, "name": k, "count": col_doc_counts[k]} for k in col_keys]
 
     matrix = []
     raw_counts = []
+    cell_articles = {}
 
-    for r_k in row_keys:
+    for r_idx, r_k in enumerate(row_keys):
         r_vals = []
         r_raw = []
         r_tot = row_totals[r_k] if row_totals[r_k] > 0 else 1.0
-        for c_k in col_keys:
+        for c_idx, c_k in enumerate(col_keys):
             cnt = pair_counts.get((r_k, c_k), 0)
             c_tot = col_totals[c_k] if col_totals[c_k] > 0 else 1.0
 
@@ -294,8 +297,9 @@ def compute_matrix_crosstab(corpus, v_info, row_axis, col_axis, metric_mode="COU
             else:
                 val = float(cnt)
             r_vals.append(val)
+            cell_articles[(r_idx, c_idx)] = sorted(pair_articles.get((r_k, c_k), ()))
 
         matrix.append(r_vals)
         raw_counts.append(r_raw)
 
-    return rows_meta, cols_meta, matrix, raw_counts
+    return rows_meta, cols_meta, matrix, raw_counts, cell_articles

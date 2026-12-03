@@ -11,6 +11,7 @@ from .article_insights.ui_builder import build_ui
 from .article_insights.controller import (
     handle_set_corpus,
     handle_article_selected,
+    handle_selection_changed,
     handle_select_random,
     handle_link_clicked
 )
@@ -56,5 +57,17 @@ class OWArticleInsights(OWWidget):
     def _on_article_selected(self, row):
         handle_article_selected(self, row)
 
+    def _on_selection_changed(self):
+        handle_selection_changed(self)
+
     def _on_link_clicked(self, url):
         handle_link_clicked(self, url)
+
+    def send_report(self):
+        items = [
+            ("Articles", len(self.corpus) if self.corpus else 0),
+            ("Selected Index", self.selected_article_idx),
+        ]
+        if hasattr(self, "article_list") and self.article_list.currentItem():
+            items.append(("Selected Title", self.article_list.currentItem().text()))
+        self.report_items("Article Insights", items)

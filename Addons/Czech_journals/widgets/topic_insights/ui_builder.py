@@ -1,6 +1,6 @@
 from AnyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
-    QRadioButton, QTextBrowser, QListWidget
+    QRadioButton, QTextBrowser, QListWidget, QAbstractItemView
 )
 from Orange.widgets import gui
 from Addons.Czech_journals.utils.theme import get_global_css
@@ -72,7 +72,8 @@ def build_topic_insights_ui(widget, vis_container_cls):
         }
     """)
     widget.article_list.setWordWrap(True)
-    widget.article_list.currentRowChanged.connect(widget.on_article_selected)
+    widget.article_list.setSelectionMode(QAbstractItemView.ExtendedSelection)
+    widget.article_list.itemSelectionChanged.connect(widget.on_article_selection_changed)
     widget.article_list.setEnabled(widget.view_mode == "ARTICLE")
     widget.sidebar_layout.addWidget(widget.article_list)
 

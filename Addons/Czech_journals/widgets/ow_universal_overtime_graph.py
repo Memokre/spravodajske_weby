@@ -1,26 +1,44 @@
 import os
 import json
+import urllib.parse
+import numpy as np
 from AnyQt.QtWidgets import (
     QVBoxLayout, QHBoxLayout, QScrollArea, QFrame, QLabel, QWidget,
     QComboBox, QSpinBox
 )
 from AnyQt.QtCore import Qt, QTimer
-from AnyQt.QtWebEngineWidgets import QWebEngineView
-from Orange.widgets.widget import OWWidget, Input, Msg
+from AnyQt.QtWebEngineWidgets import QWebEngineView, QWebEnginePage
+from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Orange.widgets import gui
+from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
 try:
     from orangecontrib.text.corpus import Corpus
 except ImportError:
     Corpus = None
 
+from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 from .universal_overtime_graph.data_processor import (
     detect_timeline_variables,
     get_available_timeline_targets,
     process_universal_timeline
 )
 from .universal_overtime_graph.workers import TimelineComputeWorker
+
+
+class _OverTimeWebPage(QWebEnginePage):
+    def __init__(self, parent=None, on_bridge_url=None):
+        super().__init__(parent)
+        self._on_bridge_url = on_bridge_url
+
+    def acceptNavigationRequest(self, url, nav_type, is_main_frame):
+        url_str = url.toString()
+        if url_str.startswith("bridge://"):
+            if self._on_bridge_url:
+                self._on_bridge_url(url_str)
+            return False
+        return super().acceptNavigationRequest(url, nav_type, is_main_frame)
 
 class OWUniversalOverTimeGraph(OWWidget):
     name = "Universal Over Time Visual"
@@ -33,15 +51,17 @@ class OWUniversalOverTimeGraph(OWWidget):
     want_main_area = False
     resizing_enabled = True
 
-    target_type = Setting("TOPICS")
-    visual_type = Setting(0)
-    time_mode = Setting(1)
-    use_dominant_topic = Setting(True)
-    normalize_series = Setting(True)
-    remove_empty = Setting(True)
-    min_occurrence = Setting(1)
-    ner_filter = Setting("ALL")
-    ner_top_n = Setting(8)
+    target_type = Setting("TOPICS", schema_only=True)
+    visual_type = Setting(0, schema_only=True)
+    time_mode = Setting(1, schema_only=True)
+    use_dominant_topic = Setting(True, schema_only=True)
+    normalize_series = Setting(True, schema_only=True)
+    remove_empty = Setting(True, schema_only=True)
+    min_occurrence = Setting(1, schema_only=True)
+    ner_filter = Setting("ALL", schema_only=True)
+    ner_top_n = Setting(8, schema_only=True)
+    selected_offsets_daily = Setting([], schema_only=True)
+    selected_offsets_weekly = Setting([], schema_only=True)
 
     class Warning(OWWidget.Warning):
         no_date = Msg("Input Corpus lacks a recognized date column (e.g. 'date_published', 'date').")
@@ -49,6 +69,10 @@ class OWUniversalOverTimeGraph(OWWidget):
 
     class Inputs:
         corpus = Input("Corpus", Corpus) if Corpus else None
+
+    class Outputs:
+        selected_corpus = Output("Selected Corpus", Corpus, default=True) if Corpus else None
+        timeline_table = Output("Timeline Table", Table)
 
     def __init__(self):
         super().__init__()
@@ -187,6 +211,8 @@ class OWUniversalOverTimeGraph(OWWidget):
             html_content = f.read()
 
         self.webview = QWebEngineView()
+        self._page = _OverTimeWebPage(self.webview, on_bridge_url=self._handle_bridge_url)
+        self.webview.setPage(self._page)
         self.webview.setHtml(html_content)
         self.webview.loadFinished.connect(self._on_load_finished)
         self.main_h_layout.addWidget(self.webview)
@@ -296,8 +322,156 @@ class OWUniversalOverTimeGraph(OWWidget):
             self.Warning.no_data()
         self._update_chart()
 
+    def _get_active_mode_key(self):
+        return "weekly" if self.time_mode == 1 else "daily"
+
+    def _get_real_bucket_count(self, points):
+        if not points:
+            return 0
+        count = len(points)
+        if count > 1:
+            last = points[-1]
+            if last.get("article_count", 0) == 0 and last.get("total", 0) == 0:
+                count -= 1
+        return count
+
+    def _resolve_saved_indices(self):
+        mode_key = self._get_active_mode_key()
+        points = self.chart_data.get(mode_key, []) if isinstance(self.chart_data, dict) else []
+        real_count = self._get_real_bucket_count(points)
+        if real_count <= 0:
+            return []
+        saved = self.selected_offsets_weekly if mode_key == "weekly" else self.selected_offsets_daily
+        resolved = []
+        for off in saved or []:
+            idx = real_count - 1 - int(off)
+            if 0 <= idx < real_count:
+                resolved.append(idx)
+        return sorted(set(resolved))
+
+    def _handle_bridge_url(self, url_str):
+        try:
+            parsed = urllib.parse.urlparse(url_str)
+            if parsed.netloc == "selection":
+                params = urllib.parse.parse_qs(parsed.query)
+                raw = params.get("indices", ["[]"])[0]
+                indices = json.loads(urllib.parse.unquote(raw))
+                if isinstance(indices, list):
+                    self._on_date_selection_changed(indices)
+        except Exception:
+            pass
+
+    def _on_date_selection_changed(self, indices):
+        mode_key = self._get_active_mode_key()
+        points = self.chart_data.get(mode_key, []) if isinstance(self.chart_data, dict) else []
+        real_count = self._get_real_bucket_count(points)
+        offsets = sorted({
+            real_count - 1 - int(idx)
+            for idx in indices
+            if 0 <= int(idx) < real_count
+        })
+        if mode_key == "weekly":
+            self.selected_offsets_weekly = offsets
+        else:
+            self.selected_offsets_daily = offsets
+        mark_workflow_unsaved(self)
+        self._emit_outputs(sorted({int(idx) for idx in indices if 0 <= int(idx) < len(points)}))
+
+    def _clear_outputs(self):
+        if Corpus and self.Outputs.selected_corpus:
+            self.Outputs.selected_corpus.send(None)
+        self.Outputs.timeline_table.send(None)
+
+    def _emit_outputs(self, selected_indices):
+        mode_key = self._get_active_mode_key()
+        points = self.chart_data.get(mode_key, []) if isinstance(self.chart_data, dict) else []
+        topics = self.chart_data.get("topics", []) if isinstance(self.chart_data, dict) else []
+        real_count = self._get_real_bucket_count(points)
+        real_points = points[:real_count]
+
+        if not real_points or not topics:
+            self._clear_outputs()
+            return
+
+        sel_set = set(selected_indices or [])
+
+        series_ids = [t["id"] for t in topics]
+        seen_names = {}
+        series_attrs = []
+        for t in topics:
+            raw_name = str(t.get("name", t["id"]))
+            if raw_name in seen_names:
+                seen_names[raw_name] += 1
+                col_name = f"{raw_name} ({seen_names[raw_name]})"
+            else:
+                seen_names[raw_name] = 1
+                col_name = raw_name
+            series_attrs.append(ContinuousVariable(col_name))
+
+        domain = Domain(
+            attributes=[ContinuousVariable("Total"), ContinuousVariable("Articles")] + series_attrs,
+            metas=[StringVariable("Time"), StringVariable("Selected")],
+        )
+
+        data_rows = []
+        meta_rows = []
+        for idx, pt in enumerate(real_points):
+            time_label = str(pt.get("time", "")).replace("\n", " ")
+            is_sel = "Yes" if idx in sel_set else "No"
+            total_val = float(pt.get("true_total", pt.get("total", 0.0)))
+            art_cnt = float(pt.get("article_count", 0))
+            vals = pt.get("values", {})
+            row_nums = [round(total_val, 4), art_cnt] + [round(float(vals.get(sid, 0.0)), 4) for sid in series_ids]
+            data_rows.append(row_nums)
+            meta_rows.append([time_label, is_sel])
+
+        timeline_tbl = Table.from_numpy(
+            domain,
+            np.array(data_rows, dtype=float),
+            metas=np.array(meta_rows, dtype=object),
+        )
+        self.Outputs.timeline_table.send(timeline_tbl)
+
+        if not Corpus or not self.Outputs.selected_corpus:
+            return
+        if not self.corpus or not sel_set:
+            self.Outputs.selected_corpus.send(None)
+            return
+
+        selected_art_indices = set()
+        for idx in sel_set:
+            if 0 <= idx < len(real_points):
+                for a_idx in real_points[idx].get("article_indices", []):
+                    if 0 <= a_idx < len(self.corpus):
+                        selected_art_indices.add(a_idx)
+
+        if selected_art_indices:
+            self.Outputs.selected_corpus.send(self.corpus[sorted(selected_art_indices)])
+        else:
+            self.Outputs.selected_corpus.send(None)
+
+    def _build_web_payload(self):
+        def strip_indices(arr):
+            cleaned = []
+            for pt in arr:
+                copy_pt = {k: v for k, v in pt.items() if k != "article_indices"}
+                cleaned.append(copy_pt)
+            return cleaned
+
+        return {
+            "topics": self.chart_data.get("topics", []),
+            "daily": strip_indices(self.chart_data.get("daily", [])),
+            "weekly": strip_indices(self.chart_data.get("weekly", [])),
+        }
+
     def _update_chart(self):
-        if not self._html_loaded or not hasattr(self, "chart_data"):
+        if not hasattr(self, "chart_data"):
+            return
+
+        resolved_indices = self._resolve_saved_indices()
+        self._emit_outputs(resolved_indices)
+
+        if not self._html_loaded:
             return
 
         self._clear_legend()
@@ -336,10 +510,13 @@ class OWUniversalOverTimeGraph(OWWidget):
 
         self.legend_layout.addStretch()
 
-        json_data = json.dumps(self.chart_data)
+        json_data = json.dumps(self._build_web_payload())
+        json_sel = json.dumps(resolved_indices)
         mode_str = "weekly" if self.time_mode == 1 else "daily"
         visual_str = "columns" if self.visual_type == 1 else "lines"
-        self.webview.page().runJavaScript(f"if (window.updateData) window.updateData({json_data}, '{mode_str}', '{visual_str}');")
+        self.webview.page().runJavaScript(
+            f"if (window.updateData) window.updateData({json_data}, '{mode_str}', '{visual_str}', {json_sel});"
+        )
 
     def _on_series_clicked(self, series_id):
         if self.selected_series_id == series_id:
@@ -354,3 +531,22 @@ class OWUniversalOverTimeGraph(OWWidget):
             item = self.legend_layout.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
+
+    def send_report(self):
+        time_label = "Weekly" if self.time_mode == 1 else "Daily"
+        visual_label = "Columns" if self.visual_type == 1 else "Lines"
+        chart_data = getattr(self, "chart_data", None) or {}
+        series = chart_data.get("topics", [])
+        buckets = chart_data.get("weekly" if self.time_mode == 1 else "daily", [])
+        self.report_items("Over Time Settings", [
+            ("Target", self.target_type),
+            ("Visual Type", visual_label),
+            ("Time Window", time_label),
+            ("Normalized", "Yes" if self.normalize_series else "No"),
+            ("Articles", len(self.corpus) if self.corpus else 0),
+            ("Time Buckets", len(buckets)),
+            ("Active Series", len(series)),
+        ])
+        if series:
+            names = ", ".join(s.get("name", "") for s in series[:30])
+            self.report_items("Series", [("Tracked Items", names)])

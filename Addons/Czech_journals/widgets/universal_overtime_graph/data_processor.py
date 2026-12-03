@@ -1,6 +1,5 @@
 import json
 import pandas as pd
-import numpy as np
 from collections import Counter
 from Addons.Czech_journals.utils.corpus import (
     POLARITY_PALETTE,
@@ -8,8 +7,9 @@ from Addons.Czech_journals.utils.corpus import (
     UNIVERSAL_PALETTE as GENERAL_PALETTE,
     detect_corpus_attributes as detect_timeline_variables,
     parse_date_value,
-    split_ner_tokens
+    split_ner_tokens,
 )
+
 
 def get_available_timeline_targets(v_info):
     targets = []
@@ -26,6 +26,7 @@ def get_available_timeline_targets(v_info):
         targets.append(("SOURCE", "News Sources (Volume)"))
     return targets
 
+
 def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stopped_cb=None):
     date_var = v_info.get("date")
     if not date_var:
@@ -37,7 +38,7 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
     if target_type == "TOPICS":
         var_topics = v_info.get("topics")
         use_dominant = target_opts.get("use_dominant", False)
-        for row in corpus:
+        for idx, row in enumerate(corpus):
             if is_stopped_cb and is_stopped_cb():
                 return pd.DataFrame(), []
             dt = parse_date_value(row[date_var])
@@ -48,7 +49,7 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
                 continue
             try:
                 topics = json.loads(str(t_val))
-                row_dict = {"date": dt}
+                row_dict = {"date": dt, "_row_idx": idx}
                 if use_dominant and topics:
                     dom = max(topics, key=lambda x: float(x.get("value", 0.0)))
                     dom_name = dom.get("name", "Unknown")
@@ -72,7 +73,9 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
                 pass
 
     elif target_type == "POLARITY":
-        for row in corpus:
+        for idx, row in enumerate(corpus):
+            if is_stopped_cb and is_stopped_cb():
+                return pd.DataFrame(), []
             dt = parse_date_value(row[date_var])
             if dt is None:
                 continue
@@ -90,7 +93,7 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
                     probs = {
                         "positive": float(row[v_info.get("p_pos")]),
                         "neutral": float(row[v_info.get("p_neu")]),
-                        "negative": float(row[v_info.get("p_neg")])
+                        "negative": float(row[v_info.get("p_neg")]),
                     }
                 except Exception:
                     pass
@@ -99,7 +102,7 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
                 if lbl in ("positive", "neutral", "negative"):
                     probs = {lbl: 1.0}
             if probs:
-                row_dict = {"date": dt}
+                row_dict = {"date": dt, "_row_idx": idx}
                 for k, v in probs.items():
                     name = k.capitalize()
                     row_dict[name] = float(v)
@@ -108,7 +111,9 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
                 records.append(row_dict)
 
     elif target_type == "EMOTION":
-        for row in corpus:
+        for idx, row in enumerate(corpus):
+            if is_stopped_cb and is_stopped_cb():
+                return pd.DataFrame(), []
             dt = parse_date_value(row[date_var])
             if dt is None:
                 continue
@@ -126,7 +131,7 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
                 if lbl.capitalize() in EMOTION_PALETTE:
                     probs = {lbl: 1.0}
             if probs:
-                row_dict = {"date": dt}
+                row_dict = {"date": dt, "_row_idx": idx}
                 for k, v in probs.items():
                     name = k.capitalize()
                     row_dict[name] = float(v)
@@ -158,11 +163,13 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
         for i, ent_name in enumerate(top_entities):
             series_meta[ent_name] = GENERAL_PALETTE[i % len(GENERAL_PALETTE)]
 
-        for row in corpus:
+        for idx, row in enumerate(corpus):
+            if is_stopped_cb and is_stopped_cb():
+                return pd.DataFrame(), []
             dt = parse_date_value(row[date_var])
             if dt is None:
                 continue
-            row_dict = {"date": dt}
+            row_dict = {"date": dt, "_row_idx": idx}
             row_ents = set()
             for cv in cat_vars:
                 raw = row[cv]
@@ -174,7 +181,9 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
 
     elif target_type == "SOURCE":
         src_var = v_info.get("source")
-        for row in corpus:
+        for idx, row in enumerate(corpus):
+            if is_stopped_cb and is_stopped_cb():
+                return pd.DataFrame(), []
             dt = parse_date_value(row[date_var])
             if dt is None:
                 continue
@@ -183,7 +192,7 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
                 continue
             src_name = str(s_val).strip()
             if src_name:
-                row_dict = {"date": dt, src_name: 1.0}
+                row_dict = {"date": dt, "_row_idx": idx, src_name: 1.0}
                 if src_name not in series_meta:
                     series_meta[src_name] = GENERAL_PALETTE[len(series_meta) % len(GENERAL_PALETTE)]
                 records.append(row_dict)
@@ -196,25 +205,48 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
     if getattr(df["date"].dt, "tz", None) is not None:
         df["date"] = df["date"].dt.tz_localize(None)
     df = df.set_index("date")
-    df = df.fillna(0.0)
     series_list = [{"id": k, "name": k, "color": v} for k, v in series_meta.items()]
     return df, series_list
 
-def process_universal_timeline(corpus, v_info, target_type, target_opts, normalize=True, remove_empty=True, min_occurrence=1, is_stopped_cb=None):
-    df, series_meta = extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stopped_cb=is_stopped_cb)
+
+def process_universal_timeline(
+    corpus,
+    v_info,
+    target_type,
+    target_opts,
+    normalize=True,
+    remove_empty=True,
+    min_occurrence=1,
+    is_stopped_cb=None,
+):
+    df, series_meta = extract_timeline_dataframe(
+        corpus, v_info, target_type, target_opts, is_stopped_cb=is_stopped_cb
+    )
     if df.empty or not series_meta:
         return {"topics": [], "daily": [], "weekly": []}
 
+    row_idx_series = df["_row_idx"] if "_row_idx" in df.columns else None
     active_cols = [s["id"] for s in series_meta if s["id"] in df.columns]
+    df_vals = df[active_cols].fillna(0.0)
+
     if min_occurrence > 1:
-        col_sums = df[active_cols].gt(0).sum()
+        col_sums = df_vals.gt(0).sum()
         active_cols = [c for c in active_cols if col_sums.get(c, 0) >= min_occurrence]
         series_meta = [s for s in series_meta if s["id"] in active_cols]
 
     if not active_cols:
         return {"topics": [], "daily": [], "weekly": []}
 
-    df = df[active_cols]
+    df_vals = df_vals[active_cols]
+
+    def build_bucket_indices(freq):
+        if row_idx_series is None:
+            return {}
+        grouped = row_idx_series.resample(freq).apply(lambda s: sorted({int(x) for x in s.dropna().tolist()}))
+        return {ts: idxs for ts, idxs in grouped.items()}
+
+    daily_indices = build_bucket_indices("D")
+    weekly_indices = build_bucket_indices("W-MON")
 
     def trim_zeros(df_agg):
         if df_agg.empty:
@@ -228,8 +260,8 @@ def process_universal_timeline(corpus, v_info, target_type, target_opts, normali
         last_valid = mask[::-1].idxmax()
         return df_agg.loc[first_valid:last_valid]
 
-    df_daily = trim_zeros(df.resample("D").sum().fillna(0.0))
-    df_weekly = trim_zeros(df.resample("W-MON").sum().fillna(0.0))
+    df_daily = trim_zeros(df_vals.resample("D").sum().fillna(0.0))
+    df_weekly = trim_zeros(df_vals.resample("W-MON").sum().fillna(0.0))
 
     if not df_daily.empty:
         df_daily.loc[df_daily.index[-1] + pd.Timedelta(days=1)] = 0.0
@@ -246,7 +278,7 @@ def process_universal_timeline(corpus, v_info, target_type, target_opts, normali
             return f"{start.day}.{start.month} - {end.day}.{end.month}\n{start.year}/{end.year}"
         return f"{start.day}.{start.month} - {end.day}.{end.month}\n{ts.year}"
 
-    def to_payload(df_agg, format_func):
+    def to_payload(df_agg, format_func, indices_map):
         arr = []
         for ts, row in df_agg.iterrows():
             if pd.isna(ts):
@@ -254,24 +286,24 @@ def process_universal_timeline(corpus, v_info, target_type, target_opts, normali
             time_str = format_func(ts)
             vals = {c: float(row[c]) if not pd.isna(row[c]) else 0.0 for c in active_cols}
             total = sum(vals.values())
+            art_idxs = indices_map.get(ts, [])
+            item = {
+                "time": time_str,
+                "article_indices": art_idxs,
+                "article_count": len(art_idxs),
+            }
             if normalize and total > 0:
-                norm_vals = {c: (v / total * 100.0) for c, v in vals.items()}
-                arr.append({
-                    "time": time_str,
-                    "values": norm_vals,
-                    "total": 100.0,
-                    "true_total": total
-                })
+                item["values"] = {c: (v / total * 100.0) for c, v in vals.items()}
+                item["total"] = 100.0
+                item["true_total"] = total
             else:
-                arr.append({
-                    "time": time_str,
-                    "values": vals,
-                    "total": total
-                })
+                item["values"] = vals
+                item["total"] = total
+            arr.append(item)
         return arr
 
     return {
         "topics": series_meta,
-        "daily": to_payload(df_daily, format_daily),
-        "weekly": to_payload(df_weekly, format_weekly)
+        "daily": to_payload(df_daily, format_daily, daily_indices),
+        "weekly": to_payload(df_weekly, format_weekly, weekly_indices),
     }

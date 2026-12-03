@@ -31,16 +31,16 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
     width = 820
     height = 620
 
-    min_freq = Setting(1)
-    analysis_mode_idx = Setting(0)
-    mentions_format_idx = Setting(0)
-    window_radius = Setting(0)
-    is_multi = Setting(True)
-    num_threads = Setting(4)
-    target_col_name = Setting("Auto-detect")
-    text_col_name = Setting("Auto-detect")
-    track_roles = Setting(True)
-    track_anaphora = Setting(True)
+    min_freq = Setting(1, schema_only=True)
+    analysis_mode_idx = Setting(0, schema_only=True)
+    mentions_format_idx = Setting(0, schema_only=True)
+    window_radius = Setting(0, schema_only=True)
+    is_multi = Setting(True, schema_only=True)
+    num_threads = Setting(4, schema_only=True)
+    target_col_name = Setting("Auto-detect", schema_only=True)
+    text_col_name = Setting("Auto-detect", schema_only=True)
+    track_roles = Setting(True, schema_only=True)
+    track_anaphora = Setting(True, schema_only=True)
     selected_entity_names = Setting([], schema_only=True)
 
     class Inputs:
@@ -50,7 +50,7 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
     class Outputs:
         entity_sentiment_data = Output("Entity Sentiment Data", Table)
         mentions_data = Output("Mentions Data", Table)
-        corpus = Output("Corpus", Corpus) if Corpus else None
+        corpus = Output("Corpus", Corpus, default=True) if Corpus else None
 
     def __init__(self):
         super().__init__()
@@ -253,17 +253,20 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
     def on_download_finished(self, model_key, success):
         self.download_progress.setVisible(False)
         if success:
+            self.Error.processing_error.clear()
             self.log_activity("RobeCzech model downloaded successfully!")
             self.check_models_status()
         else:
             self.log_activity(f"Failed to download {model_key} model.")
             self.download_btn.setEnabled(True)
-            QMessageBox.critical(self, "Download Error", f"Could not download model {model_key}.")
+            self.Error.processing_error(f"Could not download model {model_key}.")
 
     def commit(self):
         if self.corpus is None or len(self.corpus) == 0:
-            QMessageBox.warning(self, "No Corpus", "Please connect a valid Corpus with article text.")
+            self.Warning.processing_warning("Connect a valid Corpus with article text.")
             return
+        self.Warning.processing_warning.clear()
+        self.Error.processing_error.clear()
 
         if self.worker is not None and self.worker.isRunning():
             self.worker.stop()
@@ -323,7 +326,7 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
         self.progressBarFinished()
         self._set_apply_pending()
         self.log_activity(f"ERROR: {message}")
-        QMessageBox.critical(self, "Entity Sentiment Error", f"An error occurred during analysis:\n\n{message}")
+        self.Error.processing_error(f"Entity sentiment error: {message}")
 
     def onDeleteWidget(self):
         if self.worker is not None and self.worker.isRunning():

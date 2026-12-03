@@ -202,8 +202,9 @@ def build_topic_network_ui(w):
         "Source", "Type", "Target", "Type", "Weight", "Hop", "Articles", "Sample Title"
     ])
     w.results_table.setSelectionBehavior(QAbstractItemView.SelectRows)
-    w.results_table.setSelectionMode(QAbstractItemView.SingleSelection)
+    w.results_table.setSelectionMode(QAbstractItemView.ExtendedSelection)
     w.results_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+    w.results_table.itemSelectionChanged.connect(w._on_results_selection_changed)
     w.results_table.setAlternatingRowColors(True)
     w.results_table.setSortingEnabled(True)
     w.results_table.setStyleSheet("""

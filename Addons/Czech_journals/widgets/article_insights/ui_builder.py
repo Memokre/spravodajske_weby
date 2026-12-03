@@ -55,6 +55,7 @@ def build_ui(widget):
     widget.sidebar_layout.addWidget(widget.btn_random)
 
     widget.article_list = QListWidget()
+    widget.article_list.setSelectionMode(QAbstractItemView.ExtendedSelection)
     widget.article_list.setSpacing(2)
     widget.article_list.setStyleSheet("""
         QListWidget::item {
@@ -68,6 +69,7 @@ def build_ui(widget):
         }
     """)
     widget.article_list.currentRowChanged.connect(widget._on_article_selected)
+    widget.article_list.itemSelectionChanged.connect(widget._on_selection_changed)
     widget.sidebar_layout.addWidget(widget.article_list)
 
     widget.article_view = QTextBrowser()

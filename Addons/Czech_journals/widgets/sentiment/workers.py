@@ -8,6 +8,7 @@ import threading
 from AnyQt.QtCore import pyqtSignal, QThread
 
 from Addons.Czech_journals.utils.models import get_sentiment_model_path
+from Addons.Czech_journals.widgets.common.download_worker import SubprocessDownloadWorker
 from Addons.Czech_journals.widgets.sentiment.data_processor import (
     compute_task_hashes,
     clear_sentiment_cache,
@@ -17,50 +18,12 @@ from Addons.Czech_journals.widgets.sentiment.data_processor import (
 )
 
 
-class SentimentDownloadWorker(QThread):
-    progress = pyqtSignal(int)
-    log_msg = pyqtSignal(str)
-    finished = pyqtSignal(str, bool)
-
+class SentimentDownloadWorker(SubprocessDownloadWorker):
     def __init__(self, model_key, widgets_dir=None):
-        super().__init__()
-        self.model_key = model_key
-        self.widgets_dir = widgets_dir or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-    def run(self):
-        checker_script = os.path.join(self.widgets_dir, "sentiment", "sentiment_model_checker.py")
-        cmd = [sys.executable, checker_script, "download", self.model_key]
-        try:
-            self.log_msg.emit(f"Starting download for {self.model_key} model...")
-            process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            for line in iter(process.stdout.readline, ''):
-                line = line.strip()
-                if not line:
-                    continue
-                if line.startswith("PROGRESS:"):
-                    try:
-                        p_val = int(line.split(":", 1)[1])
-                        self.progress.emit(p_val)
-                    except ValueError:
-                        pass
-                elif line == "SUCCESS":
-                    self.log_msg.emit(f"{self.model_key} model downloaded successfully.")
-                    self.finished.emit(self.model_key, True)
-                    return
-                elif line.startswith("ERROR_"):
-                    self.log_msg.emit(f"Download error: {line}")
-                    self.finished.emit(self.model_key, False)
-                    return
-                else:
-                    self.log_msg.emit(line)
-            process.wait()
-            if process.returncode == 0:
-                self.finished.emit(self.model_key, True)
-            else:
-                self.finished.emit(self.model_key, False)
-        except Exception as e:
-            self.log_msg.emit(f"Subprocess download exception: {e}")
-            self.finished.emit(self.model_key, False)
+        base_dir = widgets_dir or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        checker_script = os.path.join(base_dir, "sentiment", "sentiment_model_checker.py")
+        super().__init__(model_key, checker_script)
+        self.widgets_dir = base_dir
 
 
 class SentimentInferenceWorker(QThread):

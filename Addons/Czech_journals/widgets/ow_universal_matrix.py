@@ -1,20 +1,24 @@
 import os
 import json
+import urllib.parse
+import numpy as np
 from AnyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
     QSpinBox, QSizePolicy
 )
 from AnyQt.QtCore import Qt, QTimer
-from AnyQt.QtWebEngineWidgets import QWebEngineView
-from Orange.widgets.widget import OWWidget, Input, Msg
+from AnyQt.QtWebEngineWidgets import QWebEngineView, QWebEnginePage
+from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Orange.widgets import gui
+from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
 try:
     from orangecontrib.text.corpus import Corpus
 except ImportError:
     from Orange.data import Table as Corpus
 
+from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 from .universal_matrix.matrix_diagram import UniversalMatrixDiagram
 from .universal_matrix.data_processor import (
     detect_matrix_variables,
@@ -22,6 +26,20 @@ from .universal_matrix.data_processor import (
     compute_matrix_crosstab
 )
 from .universal_matrix.workers import MatrixComputeWorker
+
+
+class _MatrixWebPage(QWebEnginePage):
+    def __init__(self, parent=None, on_bridge_url=None):
+        super().__init__(parent)
+        self._on_bridge_url = on_bridge_url
+
+    def acceptNavigationRequest(self, url, nav_type, is_main_frame):
+        url_str = url.toString()
+        if url_str.startswith("bridge://"):
+            if self._on_bridge_url:
+                self._on_bridge_url(url_str)
+            return False
+        return super().acceptNavigationRequest(url, nav_type, is_main_frame)
 
 class OWUniversalMatrix(OWWidget):
     name = "Universal Co-occurrence Matrix"
@@ -34,13 +52,14 @@ class OWUniversalMatrix(OWWidget):
     want_main_area = False
     resizing_enabled = True
 
-    row_axis = Setting("TOPICS")
-    col_axis = Setting("POLARITY")
-    metric_mode = Setting("COUNT")
-    matrix_size = Setting(15)
-    row_size = Setting(15)
-    col_size = Setting(15)
-    min_cell_count = Setting(1)
+    row_axis = Setting("TOPICS", schema_only=True)
+    col_axis = Setting("POLARITY", schema_only=True)
+    metric_mode = Setting("COUNT", schema_only=True)
+    matrix_size = Setting(15, schema_only=True)
+    row_size = Setting(15, schema_only=True)
+    col_size = Setting(15, schema_only=True)
+    min_cell_count = Setting(1, schema_only=True)
+    selected_by_axes = Setting({}, schema_only=True)
 
     class Warning(OWWidget.Warning):
         insufficient_data = Msg("No valid co-occurrences found for selected axes.")
@@ -48,11 +67,17 @@ class OWUniversalMatrix(OWWidget):
     class Inputs:
         data = Input("Corpus", Corpus)
 
+    class Outputs:
+        selected_corpus = Output("Selected Corpus", Corpus, default=True)
+        matrix_table = Output("Matrix Table", Table)
+
     def __init__(self):
         super().__init__()
         self.corpus = None
         self.v_info = {}
         self.available_axes = []
+        self._cell_articles = {}
+        self._selected_cells = []
 
         self._debounce_timer = QTimer(self)
         self._debounce_timer.setSingleShot(True)
@@ -180,6 +205,8 @@ class OWUniversalMatrix(OWWidget):
             html_content = f.read()
 
         self.webview = QWebEngineView()
+        self._page = _MatrixWebPage(self.webview, on_bridge_url=self._handle_bridge_url)
+        self.webview.setPage(self._page)
         self.webview.setHtml(html_content)
         self.webview.loadFinished.connect(self._on_load_finished)
         self.vis_layout.addWidget(self.webview)
@@ -339,14 +366,103 @@ class OWUniversalMatrix(OWWidget):
         self.worker.finished.connect(self._on_matrix_computed)
         self.worker.start()
 
+    def _axes_key(self):
+        return f"{self.row_axis}|{self.col_axis}"
+
+    def _clear_outputs(self):
+        self.Outputs.selected_corpus.send(None)
+        self.Outputs.matrix_table.send(None)
+
+    def _handle_bridge_url(self, url_str):
+        try:
+            parsed = urllib.parse.urlparse(url_str)
+            if parsed.netloc == "selection":
+                params = urllib.parse.parse_qs(parsed.query)
+                raw = params.get("cells", ["[]"])[0]
+                cells = json.loads(urllib.parse.unquote(raw))
+                if isinstance(cells, list):
+                    self._on_cells_selection_changed(cells)
+        except Exception:
+            pass
+
+    def _on_cells_selection_changed(self, cells):
+        clean_cells = []
+        for item in cells:
+            if isinstance(item, (list, tuple)) and len(item) == 2:
+                clean_cells.append((int(item[0]), int(item[1])))
+        self._selected_cells = clean_cells
+
+        payload = getattr(self, "_current_payload", None)
+        if payload:
+            rows = payload.get("rows", [])
+            cols = payload.get("cols", [])
+            saved_pairs = []
+            for r_idx, c_idx in clean_cells:
+                if 0 <= r_idx < len(rows) and 0 <= c_idx < len(cols):
+                    saved_pairs.append([rows[r_idx].get("name", ""), cols[c_idx].get("name", "")])
+            updated = dict(self.selected_by_axes or {})
+            updated[self._axes_key()] = saved_pairs
+            self.selected_by_axes = updated
+            mark_workflow_unsaved(self)
+
+        self._emit_outputs()
+
+    def _emit_outputs(self):
+        payload = getattr(self, "_current_payload", None)
+        if not payload:
+            self._clear_outputs()
+            return
+
+        rows = payload.get("rows", [])
+        cols = payload.get("cols", [])
+        matrix = payload.get("matrix", [])
+        if not rows or not cols:
+            self._clear_outputs()
+            return
+
+        seen_cols = {}
+        col_vars = []
+        for c_meta in cols:
+            raw_name = str(c_meta.get("name", ""))
+            if raw_name in seen_cols:
+                seen_cols[raw_name] += 1
+                col_name = f"{raw_name} ({seen_cols[raw_name]})"
+            else:
+                seen_cols[raw_name] = 1
+                col_name = raw_name
+            col_vars.append(ContinuousVariable(col_name))
+
+        domain = Domain(attributes=col_vars, metas=[StringVariable("Row")])
+        X = np.array([[round(float(v or 0.0), 4) for v in row] for row in matrix], dtype=float)
+        M = np.array([[str(r_meta.get("name", ""))] for r_meta in rows], dtype=object)
+        self.Outputs.matrix_table.send(Table.from_numpy(domain, X=X, metas=M))
+
+        if not self.corpus or not self._selected_cells:
+            self.Outputs.selected_corpus.send(None)
+            return
+
+        selected_indices = set()
+        for r_idx, c_idx in self._selected_cells:
+            for a_idx in self._cell_articles.get((r_idx, c_idx), ()):
+                if 0 <= a_idx < len(self.corpus):
+                    selected_indices.add(a_idx)
+
+        if selected_indices:
+            self.Outputs.selected_corpus.send(self.corpus[sorted(selected_indices)])
+        else:
+            self.Outputs.selected_corpus.send(None)
+
     def _on_matrix_computed(self, result):
-        rows_meta, cols_meta, matrix, raw_counts = result
+        rows_meta, cols_meta, matrix, raw_counts, cell_articles = result
+        self._cell_articles = cell_articles or {}
         if not rows_meta or not cols_meta:
             self.Warning.insufficient_data()
             self.webview.hide()
             self.lbl_empty.setText("No co-occurrences found for selected dimensions.")
             self.lbl_empty.show()
             self._current_payload = None
+            self._selected_cells = []
+            self._clear_outputs()
             return
 
         flat = [v for r in matrix for v in r if v is not None]
@@ -354,13 +470,26 @@ class OWUniversalMatrix(OWWidget):
         if max_val <= 0:
             max_val = 1.0
 
+        row_name_to_idx = {r.get("name", ""): i for i, r in enumerate(rows_meta)}
+        col_name_to_idx = {c.get("name", ""): i for i, c in enumerate(cols_meta)}
+        saved_pairs = (self.selected_by_axes or {}).get(self._axes_key(), [])
+        resolved_cells = []
+        for pair in saved_pairs:
+            if isinstance(pair, (list, tuple)) and len(pair) == 2:
+                r_i = row_name_to_idx.get(pair[0])
+                c_i = col_name_to_idx.get(pair[1])
+                if r_i is not None and c_i is not None and (r_i, c_i) in self._cell_articles:
+                    resolved_cells.append((r_i, c_i))
+        self._selected_cells = resolved_cells
+
         payload = {
             "rows": rows_meta,
             "cols": cols_meta,
             "matrix": matrix,
             "raw_counts": raw_counts,
             "metric_mode": self.metric_mode,
-            "max_val": max_val
+            "max_val": max_val,
+            "selected_cells": [[r, c] for r, c in resolved_cells],
         }
         self._current_payload = payload
 
@@ -368,8 +497,45 @@ class OWUniversalMatrix(OWWidget):
         self.webview.show()
         if self._html_loaded:
             self._send_matrix_to_web(payload)
+        self._emit_outputs()
 
     def _send_matrix_to_web(self, payload):
         json_data = json.dumps(payload)
         js_code = f"window.updateMatrix({json_data});"
         self.webview.page().runJavaScript(js_code)
+
+    def send_report(self):
+        self.report_items("Matrix Settings", [
+            ("Row Axis (Y)", self.row_axis),
+            ("Column Axis (X)", self.col_axis),
+            ("Metric", self.metric_mode),
+            ("Articles", len(self.corpus) if self.corpus else 0),
+        ])
+        payload = getattr(self, "_current_payload", None)
+        if not payload:
+            return
+        rows = payload.get("rows", [])
+        cols = payload.get("cols", [])
+        matrix = payload.get("matrix", [])
+        raw_counts = payload.get("raw_counts", [])
+        cells = []
+        for r_idx, r_meta in enumerate(rows):
+            r_name = r_meta.get("name", str(r_idx)) if isinstance(r_meta, dict) else str(r_meta)
+            for c_idx, c_meta in enumerate(cols):
+                val = matrix[r_idx][c_idx]
+                if val is None or val <= 0:
+                    continue
+                c_name = c_meta.get("name", str(c_idx)) if isinstance(c_meta, dict) else str(c_meta)
+                cnt = raw_counts[r_idx][c_idx] if raw_counts else ""
+                cells.append((val, r_name, c_name, cnt))
+        cells.sort(key=lambda item: item[0], reverse=True)
+        rows_html = [
+            f"<tr><td>{r_name}</td><td>{c_name}</td><td>{val:.4f}</td><td>{cnt}</td></tr>"
+            for val, r_name, c_name, cnt in cells[:25]
+        ]
+        if rows_html:
+            self.report_raw(
+                "<h4>Top Co-occurrences</h4>"
+                "<table><thead><tr><th>Row</th><th>Column</th><th>Value</th><th>Count</th></tr></thead>"
+                f"<tbody>{''.join(rows_html)}</tbody></table>"
+            )

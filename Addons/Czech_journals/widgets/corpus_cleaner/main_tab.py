@@ -1,8 +1,8 @@
 import json
 import numpy as np
 import datetime
-from PyQt5.QtWidgets import QWidget, QHBoxLayout, QPushButton, QMessageBox, QVBoxLayout, QGroupBox, QCheckBox, QRadioButton, QSpinBox, QLabel, QTextEdit
-from PyQt5.QtCore import Qt
+from AnyQt.QtWidgets import QWidget, QHBoxLayout, QPushButton, QMessageBox, QVBoxLayout, QGroupBox, QCheckBox, QRadioButton, QSpinBox, QLabel, QTextEdit
+from AnyQt.QtCore import Qt
 from Orange.widgets import gui
 from Addons.Czech_journals.utils import funcs
 

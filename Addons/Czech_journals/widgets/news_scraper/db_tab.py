@@ -184,7 +184,8 @@ class DatabaseTab(QWidget):
 
         layout.addWidget(box_export)
 
-        self.on_mode_changed()
+        self.loaded = False
+        self.stack.setCurrentIndex(self.combo_mode.currentIndex())
 
 
     def on_date_newer_changed(self, date):
@@ -304,6 +305,7 @@ class DatabaseTab(QWidget):
         if self._updating:
             return
         self._updating = True
+        self.loaded = True
         
         start, end = self.get_dates()
         counts = database.get_domain_counts_filtered(start, end)

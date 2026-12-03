@@ -4,14 +4,27 @@ import json
 from urllib.parse import urlparse
 
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+PACKAGE_DATA_DIR = os.path.abspath(os.path.join(CURRENT_DIR, "..", "..", "DATA"))
 PROJECT_ROOT = os.path.abspath(os.path.join(CURRENT_DIR, "..", "..", "..", ".."))
 
 DB_NAME = "czech_news_1.sqlite"
-DB_DIR = os.path.join(PROJECT_ROOT, "Addons", "Czech_journals", "DATA", "DATABASE")
+LEGACY_DB_PATH = os.path.join(PACKAGE_DATA_DIR, "DATABASE", DB_NAME)
+
+
+def _resolve_db_dir():
+    env_dir = os.environ.get("CZECH_JOURNALS_DATA_DIR")
+    if env_dir:
+        return os.path.join(env_dir, "database")
+    try:
+        from Orange.misc.environ import data_dir
+        return os.path.join(data_dir(), "czech_journals", "database")
+    except Exception:
+        return os.path.join(os.path.expanduser("~"), ".orange-czech-journals", "database")
+
+
+DB_DIR = _resolve_db_dir()
 os.makedirs(DB_DIR, exist_ok=True)
 DB_PATH = os.path.join(DB_DIR, DB_NAME)
-PREV_DB_PATH = os.path.join(PROJECT_ROOT, "db1.1.sqlite")
-OLD_DB_PATH = os.path.join(PROJECT_ROOT, "db1.0.sqlite")
 
 _KNOWN_BIGRAMS_CACHE = None
 
@@ -19,9 +32,9 @@ def get_all_known_bigrams():
     global _KNOWN_BIGRAMS_CACHE
     if _KNOWN_BIGRAMS_CACHE is not None:
         return _KNOWN_BIGRAMS_CACHE
-    bigrams_path = os.path.join(PROJECT_ROOT, "Addons", "Czech_journals", "DATA", "known_bigrams.json")
+    bigrams_path = os.path.join(PACKAGE_DATA_DIR, "known_bigrams.json")
     if not os.path.exists(bigrams_path):
-        alt_path = os.path.abspath(os.path.join(CURRENT_DIR, "..", "..", "DATA", "known_bigrams.json"))
+        alt_path = os.path.join(PROJECT_ROOT, "Addons", "Czech_journals", "DATA", "known_bigrams.json")
         if os.path.exists(alt_path):
             bigrams_path = alt_path
     if os.path.exists(bigrams_path):
@@ -139,110 +152,52 @@ def ensure_schema(conn):
                 raise SchemaMigrationError(f"Failed to migrate database schema. Error: {e}")
     c.execute("CREATE INDEX IF NOT EXISTS idx_articles_domain ON articles(domain)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_articles_date_domain ON articles(date_published, domain)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_articles_domain_date ON articles(domain, date_published DESC)")
     conn.commit()
 
 _DB_INITIALIZED = False
+
+def _migrate_legacy_package_db():
+    if os.path.exists(DB_PATH):
+        return
+    if not os.path.exists(LEGACY_DB_PATH):
+        return
+    if os.path.abspath(LEGACY_DB_PATH) == os.path.abspath(DB_PATH):
+        return
+    src_conn = None
+    dst_conn = None
+    try:
+        src_conn = sqlite3.connect(LEGACY_DB_PATH, timeout=30.0)
+        dst_conn = sqlite3.connect(DB_PATH, timeout=30.0)
+        src_conn.backup(dst_conn)
+    except Exception as e:
+        print(f"Legacy DB migration warning: {e}")
+    finally:
+        if dst_conn is not None:
+            dst_conn.close()
+        if src_conn is not None:
+            src_conn.close()
+
 
 def init_db():
     global _DB_INITIALIZED
     if _DB_INITIALIZED:
         return
+    _migrate_legacy_package_db()
     conn = get_connection()
     ensure_schema(conn)
     conn.close()
-    
-    if os.path.exists(PREV_DB_PATH):
-        migrate_to_1_2()
-    elif os.path.exists(OLD_DB_PATH):
-        migrate_from_old_db()
-        
+
     conn = get_connection()
     try:
         check = conn.execute("SELECT 1 FROM articles WHERE domain IS NULL OR domain = 'unknown' LIMIT 1").fetchone()
         if check:
             fix_unknown_entries()
-    except:
+    except Exception:
         pass
     finally:
         conn.close()
     _DB_INITIALIZED = True
-
-def migrate_to_1_2():
-    """Migrates from 1.1 to 1.2 adding the domain column."""
-    print(f"Migrating articles from {PREV_DB_PATH} to {DB_PATH} (Adding domain column)...")
-    old_conn = get_connection(PREV_DB_PATH)
-    new_conn = get_connection(DB_PATH)
-    old_c = old_conn.cursor()
-    new_c = new_conn.cursor()
-    
-    try:
-        old_c.execute("SELECT url, title, date_published, author, source, full_content, scraped_at FROM articles")
-        rows = old_c.fetchall()
-        
-        to_insert = []
-        for r in rows:
-            data = dict(r)
-            root = get_root_domain(data['url'])
-            to_insert.append((
-                data['url'], root, data['title'], 
-                data['date_published'], data['author'], root, 
-                data['full_content'], data['scraped_at']
-            ))
-            
-        new_c.executemany('''
-            INSERT OR IGNORE INTO articles (url, domain, title, date_published, author, source, full_content, scraped_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ''', to_insert)
-        
-        new_conn.commit()
-        old_conn.close()
-        os.rename(PREV_DB_PATH, PREV_DB_PATH + ".migrated")
-        print(f"Successfully migrated {len(to_insert)} articles to v1.2.")
-    except Exception as e:
-        print(f"Migration error (1.1->1.2): {e}")
-    finally:
-        old_conn.close()
-        new_conn.close()
-
-def migrate_from_old_db():
-    """Transitions data from db1.0 to db1.2 (skipping 1.1)."""
-    if not os.path.exists(OLD_DB_PATH):
-        return
-
-    print(f"Migrating articles from {OLD_DB_PATH} to {DB_PATH}...")
-    old_conn = get_connection(OLD_DB_PATH)
-    new_conn = get_connection(DB_PATH)
-    old_c = old_conn.cursor()
-    new_c = new_conn.cursor()
-    
-    try:
-        old_c.execute("SELECT url, title, date_published, author, source, full_content, scraped_at FROM articles")
-        rows = old_c.fetchall()
-        
-        to_insert = []
-        for r in rows:
-            data = dict(r)
-            root = get_root_domain(data['url'])
-            to_insert.append((
-                data['url'], root, data['title'], 
-                data['date_published'], data['author'], root, 
-                data['full_content'], data['scraped_at']
-            ))
-            
-        new_c.executemany('''
-            INSERT OR IGNORE INTO articles (url, domain, title, date_published, author, source, full_content, scraped_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ''', to_insert)
-        
-        new_conn.commit()
-        old_conn.close()
-        os.rename(OLD_DB_PATH, OLD_DB_PATH + ".migrated")
-        print(f"Successfully migrated {len(to_insert)} articles from v1.0.")
-    except Exception as e:
-        print(f"Migration error (1.0->1.2): {e}")
-    finally:
-        old_conn.close()
-        new_conn.close()
 
 def get_database_file_size(path=DB_PATH):
     if os.path.exists(path):

@@ -67,7 +67,7 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
 
     class Outputs:
         data = Output("Data", Table)
-        corpus = Output("Corpus", Corpus) if TRY_CORPUS else None
+        corpus = Output("Corpus", Corpus, default=True) if TRY_CORPUS else None
 
     def __init__(self):
         super().__init__()
@@ -138,6 +138,7 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
     def onDeleteWidget(self):
         if hasattr(self, "export_tab") and self.export_tab:
             self.export_tab.stop_workers()
+        self.stop_worker("_startup_worker")
         super().onDeleteWidget()
 
 

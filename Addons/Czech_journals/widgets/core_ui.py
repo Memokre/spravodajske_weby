@@ -1,18 +1,17 @@
 import datetime
 from AnyQt.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QTextEdit, QPushButton, QLabel
 from AnyQt.QtCore import Qt, pyqtSignal
-from Orange.widgets.widget import OWWidget
+from Orange.widgets.widget import OWWidget, Msg
 
 class CzechJournalsBaseWidget(OWWidget, openclass=True):
-    """
-    A unified base widget for Czech Journals addons.
-    Automatically sets up a two-panel layout:
-    - Left side: For control widgets (inputs, dropdowns, checkboxes).
-    - Right side: A standardized Activity Log.
-    """
     want_main_area = False
-    
-    # Signal to safely update UI from background threads
+
+    class Error(OWWidget.Error):
+        processing_error = Msg("{}")
+
+    class Warning(OWWidget.Warning):
+        processing_warning = Msg("{}")
+
     _log_signal = pyqtSignal(str)
 
     def __init__(self):
@@ -53,7 +52,10 @@ class CzechJournalsBaseWidget(OWWidget, openclass=True):
 
         self.activity_log_box = QTextEdit()
         self.activity_log_box.setReadOnly(True)
-        self.activity_log_box.setStyleSheet("background-color: #f8f9fa; color: #333; font-family: monospace;")
+        self.activity_log_box.setStyleSheet(
+            "background-color: palette(base); color: palette(text); "
+            "font-family: monospace; border: 1px solid palette(mid);"
+        )
         self.log_layout.addWidget(self.activity_log_box)
 
     def log_activity(self, message: str):
@@ -90,9 +92,9 @@ class CzechJournalsBaseWidget(OWWidget, openclass=True):
                 background-color: #4CAF50;
             }}
             QPushButton:disabled {{
-                background-color: #e2e8f0;
-                color: #94a3b8;
-                border: 1px solid #cbd5e1;
+                background-color: palette(midlight);
+                color: palette(mid);
+                border: 1px solid palette(mid);
             }}
         """
         btn.setStyleSheet(style)
@@ -101,3 +103,40 @@ class CzechJournalsBaseWidget(OWWidget, openclass=True):
     def progressBarSet(self, value, *args, **kwargs):
         if getattr(self, "processingState", 0) == 1:
             super().progressBarSet(value, *args, **kwargs)
+
+    def stop_worker(self, worker_attr: str, wait_ms: int = 3000):
+        worker = getattr(self, worker_attr, None)
+        if worker is None:
+            return
+        try:
+            if hasattr(worker, "stop"):
+                worker.stop()
+        except Exception:
+            pass
+        proc = getattr(worker, "process", None)
+        if proc is not None:
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=1.5)
+                    except Exception:
+                        proc.kill()
+            except Exception:
+                pass
+        try:
+            if worker.isRunning():
+                if hasattr(worker, "requestInterruption"):
+                    worker.requestInterruption()
+                worker.quit()
+                if not worker.wait(wait_ms):
+                    worker.terminate()
+                    worker.wait(1000)
+        except Exception:
+            pass
+        setattr(self, worker_attr, None)
+
+    def onDeleteWidget(self):
+        self.stop_worker("worker")
+        self.stop_worker("downloader")
+        super().onDeleteWidget()

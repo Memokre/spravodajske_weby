@@ -1,4 +1,5 @@
 import random
+import numpy as np
 from AnyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QListWidget,
     QListWidgetItem, QLabel, QSizePolicy, QScrollArea, QRadioButton,
@@ -6,13 +7,16 @@ from AnyQt.QtWidgets import (
 )
 from AnyQt.QtCore import Qt, QTimer
 from Orange.widgets import gui
-from Orange.widgets.widget import OWWidget, Input
+from Orange.widgets.widget import OWWidget, Input, Output
 from Orange.widgets.settings import Setting
+from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
 try:
     from orangecontrib.text.corpus import Corpus
 except ImportError:
     from Orange.data import Table as Corpus
+
+from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 
 from Addons.Czech_journals.widgets.universal_drawer import UniversalDrawer
 from .universal_distribution_diagram.distribution_diagram import UniversalDistributionDiagram
@@ -52,21 +56,29 @@ class OWUniversalDistributionDiagram(OWWidget):
     want_main_area = False
     resizing_enabled = True
 
-    view_mode = Setting("CORPUS")
-    target_type = Setting("TOPICS")
-    sentiment_submode = Setting("PROBABILITIES")
-    ner_submode = Setting("CATEGORIES")
-    ner_top_n = Setting(10)
-    ner_filter = Setting("ALL")
+    view_mode = Setting("CORPUS", schema_only=True)
+    target_type = Setting("TOPICS", schema_only=True)
+    sentiment_submode = Setting("PROBABILITIES", schema_only=True)
+    ner_submode = Setting("CATEGORIES", schema_only=True)
+    ner_top_n = Setting(10, schema_only=True)
+    ner_filter = Setting("ALL", schema_only=True)
+    selected_by_target = Setting({}, schema_only=True)
 
     class Inputs:
-        data = Input("Corpus", Corpus)
+        data = Input("Corpus", Corpus) if Corpus else None
+
+    class Outputs:
+        selected_corpus = Output("Selected Corpus", Corpus, default=True) if Corpus else None
+        distribution_table = Output("Distribution Table", Table)
 
     def __init__(self):
         super().__init__()
         self.corpus = None
         self.v_info = {}
         self.available_targets = []
+        self._last_segments = []
+        self._last_heading = ""
+        self._active_selection = []
 
         self._debounce_timer = QTimer(self)
         self._debounce_timer.setSingleShot(True)
@@ -76,6 +88,7 @@ class OWUniversalDistributionDiagram(OWWidget):
 
         self.resize(1150, 620)
         build_distribution_ui(self, VisContainer)
+        self.diagram.selectionChanged.connect(self._on_selection_changed)
         self.update_subcontrols_visibility()
 
     def _stop_workers(self):
@@ -111,17 +124,23 @@ class OWUniversalDistributionDiagram(OWWidget):
         self.combo_target.blockSignals(False)
 
         if not self.corpus or len(self.corpus) == 0:
+            self._last_segments = []
+            self._active_selection = []
             self.scroll_area.hide()
             self.lbl_empty.setText("Connect a Corpus to visualize distributions.")
             self.lbl_empty.show()
             self.update_subcontrols_visibility()
+            self._clear_outputs()
             return
 
         if not self.available_targets:
+            self._last_segments = []
+            self._active_selection = []
             self.scroll_area.hide()
             self.lbl_empty.setText("No supported distribution features found in Corpus (Topics, Sentiment, or NER).")
             self.lbl_empty.show()
             self.update_subcontrols_visibility()
+            self._clear_outputs()
             return
 
         var_title = self.v_info.get("title")
@@ -252,12 +271,116 @@ class OWUniversalDistributionDiagram(OWWidget):
         self.worker.finished.connect(self._on_distribution_computed)
         self.worker.start()
 
-    def _on_distribution_computed(self, segments, heading):
+    def _clear_outputs(self):
+        if Corpus and self.Outputs.selected_corpus:
+            self.Outputs.selected_corpus.send(None)
+        self.Outputs.distribution_table.send(None)
+
+    def _on_selection_changed(self, names):
+        self._active_selection = list(names)
+        updated = dict(self.selected_by_target or {})
+        updated[self.target_type] = list(names)
+        self.selected_by_target = updated
+        mark_workflow_unsaved(self)
+        self._emit_outputs(self._active_selection)
+
+    def _emit_outputs(self, selected_names):
+        segments = self._last_segments or []
         if not segments:
+            self._clear_outputs()
+            return
+
+        sel_set = set(selected_names or [])
+
+        data_rows = []
+        meta_rows = []
+        for seg in segments:
+            name = str(seg.get("name", ""))
+            share = round(float(seg.get("value", 0.0)) * 100.0, 2)
+            cnt = float(seg.get("count", 0) or 0)
+            is_sel = "Yes" if name in sel_set else "No"
+            data_rows.append([share, cnt])
+            meta_rows.append([name, is_sel])
+
+        domain = Domain(
+            attributes=[ContinuousVariable("Share (%)"), ContinuousVariable("Count")],
+            metas=[StringVariable("Category"), StringVariable("Selected")],
+        )
+        dist_table = Table.from_numpy(
+            domain,
+            np.array(data_rows, dtype=float),
+            metas=np.array(meta_rows, dtype=object),
+        )
+        self.Outputs.distribution_table.send(dist_table)
+
+        if not Corpus or not self.Outputs.selected_corpus:
+            return
+        if not self.corpus or not sel_set:
+            self.Outputs.selected_corpus.send(None)
+            return
+
+        if self.view_mode == "ARTICLE":
+            item = self.article_list.currentItem()
+            if item is not None:
+                corpus_idx = item.data(Qt.UserRole)
+                if corpus_idx is not None and 0 <= corpus_idx < len(self.corpus):
+                    self.Outputs.selected_corpus.send(self.corpus[[corpus_idx]])
+                    return
+            self.Outputs.selected_corpus.send(None)
+            return
+
+        selected_indices = set()
+        for seg in segments:
+            if seg.get("name") in sel_set:
+                for idx in seg.get("article_indices", []):
+                    if 0 <= idx < len(self.corpus):
+                        selected_indices.add(idx)
+
+        if selected_indices:
+            self.Outputs.selected_corpus.send(self.corpus[sorted(selected_indices)])
+        else:
+            self.Outputs.selected_corpus.send(None)
+
+    def _on_distribution_computed(self, segments, heading):
+        self._last_segments = segments or []
+        self._last_heading = heading or ""
+        if not segments:
+            self._active_selection = []
             self.scroll_area.hide()
             self.lbl_empty.setText("No distribution data available for current selection.")
             self.lbl_empty.show()
-        else:
-            self.lbl_empty.hide()
-            self.diagram.set_data(heading, segments)
-            self.scroll_area.show()
+            self._clear_outputs()
+            return
+
+        present_names = {seg.get("name") for seg in segments}
+        saved_for_target = (self.selected_by_target or {}).get(self.target_type, [])
+        active_sel = [n for n in saved_for_target if n in present_names]
+        self._active_selection = active_sel
+
+        self.lbl_empty.hide()
+        self.diagram.set_data(heading, segments, selected_names=active_sel)
+        self.scroll_area.show()
+        self._emit_outputs(active_sel)
+
+    def send_report(self):
+        self.report_items("Settings", [
+            ("View Mode", self.view_mode),
+            ("Target", self.target_type),
+            ("Articles", len(self.corpus) if self.corpus else 0),
+        ])
+        segments = getattr(self, "_last_segments", None)
+        if not segments:
+            return
+        rows_html = []
+        for seg in segments[:30]:
+            name = seg.get("name", "")
+            val = seg.get("value", 0.0)
+            cnt = seg.get("count", "")
+            rows_html.append(f"<tr><td>{name}</td><td>{val:.4f}</td><td>{cnt}</td></tr>")
+        heading = getattr(self, "_last_heading", "Distribution")
+        table_html = (
+            f"<h4>{heading}</h4>"
+            "<table><thead><tr><th>Category</th><th>Value</th><th>Count</th></tr></thead>"
+            f"<tbody>{''.join(rows_html)}</tbody></table>"
+        )
+        self.report_raw(table_html)

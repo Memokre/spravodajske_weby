@@ -4,27 +4,27 @@ from AnyQt.QtWidgets import QPushButton, QListWidget, QLabel
 class _Palette:
     ACCENT = "#ea580c"
     ACCENT_HOVER = "#c2410c"
-    ACCENT_LIGHT = "#fff7ed"
-    ACCENT_LIGHT_HOVER = "#fed7aa"
+    ACCENT_LIGHT = "palette(highlight)"
+    ACCENT_LIGHT_HOVER = "palette(midlight)"
 
-    BG_BASE = "#ffffff"
-    BG_SURFACE = "#f8fafc"
-    BG_MUTED = "#f1f5f9"
+    BG_BASE = "palette(base)"
+    BG_SURFACE = "palette(alternate-base)"
+    BG_MUTED = "palette(button)"
 
-    BORDER = "#cbd5e1"
-    BORDER_LIGHT = "#e2e8f0"
-    BORDER_ROW = "#f1f5f9"
+    BORDER = "palette(mid)"
+    BORDER_LIGHT = "palette(midlight)"
+    BORDER_ROW = "palette(midlight)"
 
-    TEXT_STRONG = "#1e293b"
-    TEXT_BASE = "#334155"
-    TEXT_MUTED = "#475569"
-    TEXT_FAINT = "#64748b"
-    TEXT_DISABLED = "#94a3b8"
+    TEXT_STRONG = "palette(window-text)"
+    TEXT_BASE = "palette(text)"
+    TEXT_MUTED = "palette(window-text)"
+    TEXT_FAINT = "palette(mid)"
+    TEXT_DISABLED = "palette(mid)"
 
     DANGER = "#ef4444"
     DANGER_LIGHT = "#fee2e2"
 
-    IGNORE_ICON = "#cbd5e1"
+    IGNORE_ICON = "palette(mid)"
 
     TAG_PER_BG = "#e0e7ff"
     TAG_PER_FG = "#4338ca"
@@ -35,8 +35,8 @@ class _Palette:
     TAG_MISC_BG = "#f1f5f9"
     TAG_MISC_FG = "#475569"
 
-    DISABLED_BG = "#cbd5e1"
-    DISABLED_FG = "#94a3b8"
+    DISABLED_BG = "palette(midlight)"
+    DISABLED_FG = "palette(mid)"
 
 
 P = _Palette()

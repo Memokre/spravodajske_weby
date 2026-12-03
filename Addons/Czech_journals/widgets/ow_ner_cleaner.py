@@ -38,15 +38,15 @@ class OWCzechNERCleaner(OWWidget):
         no_ner = Msg("Input Corpus lacks NER metadata. Please connect an NER Labeler before cleaning.")
 
     mapping_rules = settings.Setting({}, schema_only=True)
-    active_type_filters = settings.Setting(["PER", "ORG", "LOC", "MISC"])
-    min_freq = settings.Setting(2)
-    display_limit = settings.Setting(500)
+    active_type_filters = settings.Setting(["PER", "ORG", "LOC", "MISC"], schema_only=True)
+    min_freq = settings.Setting(2, schema_only=True)
+    display_limit = settings.Setting(500, schema_only=True)
 
     class Inputs:
         data = Input("Corpus", Corpus) if TRY_CORPUS else None
 
     class Outputs:
-        corpus = Output("Corpus", Corpus) if TRY_CORPUS else None
+        corpus = Output("Corpus", Corpus, default=True) if TRY_CORPUS else None
         mapping = Output("Mapping", Table)
 
     def __init__(self):

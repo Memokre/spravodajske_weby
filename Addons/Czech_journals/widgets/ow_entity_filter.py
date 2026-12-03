@@ -61,11 +61,11 @@ class OWEntityFilter(OWWidget):
     want_main_area = False
     resizing_enabled = True
 
-    active_type_filters = Setting(["PER", "ORG", "LOC", "MISC"])
-    min_freq_threshold = Setting(1)
+    active_type_filters = Setting(["PER", "ORG", "LOC", "MISC"], schema_only=True)
+    min_freq_threshold = Setting(1, schema_only=True)
     selected_entity_names = Setting([], schema_only=True)
     entity_memory = Setting([], schema_only=True)
-    filter_entity_lists = Setting(False)
+    filter_entity_lists = Setting(False, schema_only=True)
 
     def __init__(self):
         super().__init__()
