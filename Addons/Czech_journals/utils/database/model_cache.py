@@ -204,3 +204,41 @@ def clear_ner_cleaner_rules():
     conn.commit()
     conn.close()
 
+def get_baseline_cache(profile_hash):
+    if not profile_hash:
+        return None
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        "SELECT outputs FROM model_cache WHERE task_type = 'THEMES' AND model_hash = ?",
+        (profile_hash,)
+    )
+    row = c.fetchone()
+    conn.close()
+    if not row or not row["outputs"]:
+        return None
+    try:
+        return _json.loads(row["outputs"])
+    except Exception:
+        return None
+
+def save_baseline_cache(profile_hash, start_date, end_date, profile_data):
+    if not profile_hash or not profile_data:
+        return
+    url_key = f"baseline:{start_date}:{end_date}"
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute(
+        "INSERT OR REPLACE INTO model_cache (url, task_type, model_hash, outputs, last_accessed) VALUES (?, 'THEMES', ?, ?, CURRENT_TIMESTAMP)",
+        (url_key, profile_hash, _json.dumps(profile_data, ensure_ascii=False))
+    )
+    conn.commit()
+    conn.close()
+
+def clear_theme_cache():
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("DELETE FROM model_cache WHERE task_type = 'THEMES'")
+    conn.commit()
+    conn.close()
+

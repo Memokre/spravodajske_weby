@@ -275,13 +275,20 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
                 map_file = os.path.join(DATA_MAPS_DIR, "PAM_K25_100_Merged.json")
 
             level_str = "super" if (selected_model == "PAM" and self.topic_map_mode == 1) else "sub"
+            thresh_float = self.threshold / 100.0 if self.threshold > 1 else float(self.threshold)
+            mtime = os.path.getmtime(model_file) if model_file and os.path.exists(model_file) else 0
+            hash_str = f"{os.path.basename(model_file)}_{mtime}_{level_str}_{thresh_float}"
+            topic_hash = hashlib.md5(hash_str.encode('utf-8')).hexdigest()
 
             self.Outputs.model_config.send({
                 "model_name": selected_model,
                 "model_file": model_file,
                 "map_file": map_file,
                 "map_mode": self.topic_map_mode,
-                "level": level_str
+                "level": level_str,
+                "threshold": thresh_float,
+                "model_hash": topic_hash,
+                "num_threads": self.num_threads if self.is_multi else 1
             })
 
         else:

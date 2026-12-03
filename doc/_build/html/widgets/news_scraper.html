@@ -1,156 +1,119 @@
 <!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>News Scraper</title>
+    <link rel="stylesheet" href="../_static/help_style.css">
+</head>
+<body>
+    <aside id="sidebar">
+        <div class="sidebar-header">
+            <a href="../index.html" class="brand-title">
+                <img src="../_static/icons/category.svg" alt="Czech Journals Icon">
+                <span>Czech Journals</span>
+            </a>
+        </div>
+        <nav class="sidebar-menu">
+            <ul class="sidebar-nav-list">
+                <li class="sidebar-nav-item"><a href="article_insights.html"><img src="../_static/icons/article_insights.svg" alt=""><span>Article Insights</span></a></li>
+<li class="sidebar-nav-item"><a href="article_similarity.html"><img src="../_static/icons/article_similarity.svg" alt=""><span>Article Similarity</span></a></li>
+<li class="sidebar-nav-item"><a href="corpus_attribute_extractor.html"><img src="../_static/icons/corpus_attribute_extractor.svg" alt=""><span>Corpus Attribute Extractor</span></a></li>
+<li class="sidebar-nav-item"><a href="corpus_cleaner.html"><img src="../_static/icons/corpus_cleaner.svg" alt=""><span>Corpus Cleaner</span></a></li>
+<li class="sidebar-nav-item"><a href="db_data_exporter.html"><img src="../_static/icons/db_data_exporter.svg" alt=""><span>DB Data Exporter</span></a></li>
+<li class="sidebar-nav-item"><a href="entity_filter.html"><img src="../_static/icons/entity_filter.svg" alt=""><span>Entity Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="entity_sentiment_labeler.html"><img src="../_static/icons/entity_sentiment_labeler.svg" alt=""><span>Entity Sentiment Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="lemmatizer.html"><img src="../_static/icons/lemmatizer.svg" alt=""><span>Lemmatizer</span></a></li>
+<li class="sidebar-nav-item"><a href="ner_cleaner.html"><img src="../_static/icons/ner_cleaner.svg" alt=""><span>NER Cleaner</span></a></li>
+<li class="sidebar-nav-item"><a href="ner_labeler.html"><img src="../_static/icons/ner_labeler.svg" alt=""><span>NER Labeler</span></a></li>
+<li class="sidebar-nav-item active"><a href="news_scraper.html"><img src="../_static/icons/news_scraper.svg" alt=""><span>News Scraper</span></a></li>
+<li class="sidebar-nav-item"><a href="relationship_explorer.html"><img src="../_static/icons/relationship_explorer.svg" alt=""><span>Relationship Explorer</span></a></li>
+<li class="sidebar-nav-item"><a href="relationship_visualizer.html"><img src="../_static/icons/network_graph.svg" alt=""><span>Relationship Visualizer</span></a></li>
+<li class="sidebar-nav-item"><a href="sentiment_filter.html"><img src="../_static/icons/sentiment_filter.svg" alt=""><span>Sentiment Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="sentiment_labeler.html"><img src="../_static/icons/sentiment_labeler.svg" alt=""><span>Sentiment Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="topic_filter.html"><img src="../_static/icons/topic_filter.svg" alt=""><span>Topic Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="topic_insights.html"><img src="../_static/icons/topic_insights.svg" alt=""><span>Topic Insights</span></a></li>
+<li class="sidebar-nav-item"><a href="topicm_labeler.html"><img src="../_static/icons/topicm_labeler.svg" alt=""><span>Topic Map Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_matrix.html"><img src="../_static/icons/universal_matrix.svg" alt=""><span>Universal Co-occurrence Matrix</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_distribution_diagram.html"><img src="../_static/icons/distribution_diagram.svg" alt=""><span>Universal Distribution Diagram</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_overtime_graph.html"><img src="../_static/icons/topic_trends.svg" alt=""><span>Universal Over Time Visual</span></a></li>
+            </ul>
+        </nav>
+    </aside>
 
-<html lang="en" data-content_root="../">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+    <main id="main-content">
+        <section class="hero-card">
+            <div class="hero-icon">
+                <img src="../_static/icons/news_scraper.svg" alt="News Scraper Icon">
+            </div>
+            <div class="hero-body">
+                <div class="hero-header-row">
+                    <h1 class="hero-title">News Scraper</h1>
+                </div>
+                <p class="hero-description">Combines hardcoded and smart news scraping. Outputs Table and Corpus.</p>
+            </div>
+        </section>
 
-    <title>News Scraper &#8212; Orange3 Czech Journals Add-on 0.1 documentation</title>
-    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
-    <link rel="stylesheet" type="text/css" href="../_static/nature.css?v=279e0f84" />
-    <script src="../_static/documentation_options.js?v=2709fde1"></script>
-    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
-    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
-    <link rel="index" title="Index" href="../genindex.html" />
-    <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="Corpus Cleaner" href="corpus_cleaner.html" />
-    <link rel="prev" title="Developing Orange3 Add-ons" href="../index.html" /> 
-  </head><body>
-    <div class="related" role="navigation" aria-label="Related">
-      <h3>Navigation</h3>
-      <ul>
-        <li class="right" style="margin-right: 10px">
-          <a href="../genindex.html" title="General Index"
-             accesskey="I">index</a></li>
-        <li class="right" >
-          <a href="corpus_cleaner.html" title="Corpus Cleaner"
-             accesskey="N">next</a> |</li>
-        <li class="right" >
-          <a href="../index.html" title="Developing Orange3 Add-ons"
-             accesskey="P">previous</a> |</li>
-        <li class="nav-item nav-item-0"><a href="../index.html">Orange3 Czech Journals Add-on 0.1 documentation</a> &#187;</li>
-        <li class="nav-item nav-item-this"><a href="">News Scraper</a></li> 
-      </ul>
-    </div>  
+        <section class="signals-container">
+            <div class="signal-group">
+                <span class="signal-label">Inputs:</span>
+                <span class="signal-pill none">None</span>
+            </div>
+            <div class="signal-group">
+                <span class="signal-label">Outputs:</span>
+                <span class="signal-pill output" title="A standard Orange Table containing article metadata (title, date, url) and content.">Data</span> <span class="signal-pill output" title="An Orange Corpus object suitable for text analysis tasks.">Corpus</span>
+            </div>
+        </section>
 
-    <div class="document">
-      <div class="documentwrapper">
-        <div class="bodywrapper">
-          <div class="body" role="main">
-            
-  <section id="news-scraper">
-<h1>News Scraper<a class="headerlink" href="#news-scraper" title="Link to this heading">¶</a></h1>
-<p>Scrapes articles from various Czech news portals and saves them to a local database. It combines both hardcoded scraping logic for known sites and a smart scraper engine.</p>
-<section id="signals">
-<h2>Signals<a class="headerlink" href="#signals" title="Link to this heading">¶</a></h2>
-<p><strong>Inputs</strong>:</p>
-<ul class="simple">
-<li><p>(None)</p></li>
-</ul>
-<p><strong>Outputs</strong>:</p>
-<ul class="simple">
-<li><p><strong>Data</strong>: A standard Orange Table containing article metadata (title, date, url) and content.</p></li>
-<li><p><strong>Corpus</strong>: An Orange Corpus object suitable for text analysis tasks.</p></li>
-</ul>
-</section>
-<section id="description">
-<h2>Description<a class="headerlink" href="#description" title="Link to this heading">¶</a></h2>
+        <section class="depends-container">
+            <div class="depends-group">
+                <span class="depends-label">Depends On:</span>
+                <span class="signal-pill none">None (Source Widget)</span>
+            </div>
+        </section>
+
+        <article class="article-content">
+            <h2>Description</h2>
 <p>The <strong>News Scraper</strong> is a data retrieval widget that connects to supported Czech news websites (e.g., iDNES, Novinky, Deník) to download article text.</p>
 <p>The widget operates in three main areas:</p>
-<p>### 1. Scraper Tab</p>
-<p>This is the main control area for acquiring new data:
-- <strong>Select Sources</strong>: Choose which websites to scrape. Hardcoded sources are marked with a lock icon.
-- <strong>Match Article URLs from DB</strong>: If activated, already scraped articles found again will be returned from the database instead of being downloaded again.
-- <strong>Article Limit (per source)</strong>: Limit the number of articles to download per source in this run.
-- <strong>START SCRAPING / STOP SCRAPING</strong>: Controls the scraping process.</p>
-<p>Status Signaling Guide:
-- Blue: Running…
-- Green: Success!
-- Red: Critical Failure!
-- Yellow: Partial Success.
-- Gray: Idle / Pending.</p>
-<p>### 2. Database Tab</p>
-<p>Manages locally stored data:
-- <strong>Records Count</strong>: Shows how many articles are currently saved in your local SQLite database.
-- <strong>Maintenance</strong>: Options to clear the database or export specific views.</p>
-<p>### 3. Logs Sidebar</p>
-<p>Displays real-time logs, progress updates, and error messages during scraping. Toggle with the “Show Logs” button.</p>
-<p>### Notes</p>
-<ul class="simple">
-<li><p>The widget saves data incrementally. You can stop scraping and resume later; data already fetched is saved to the internal database.</p></li>
-<li><p>The output signals (<strong>Data</strong> and <strong>Corpus</strong>) are updated automatically when scraping finishes or when you interact with database controls.</p></li>
+<h3>1. Scraper Tab</h3>
+<p>This is the main control area for acquiring new data:</p>
+<ul>
+<li><strong>Select Sources</strong>: Choose which websites to scrape. Hardcoded sources are marked with a lock icon.</li>
+<li><strong>Match Article URLs from DB</strong>: If activated, already scraped articles found again will be returned from the database instead of being downloaded again.</li>
+<li><strong>Article Limit (per source)</strong>: Limit the number of articles to download per source in this run.</li>
+<li><strong>START SCRAPING / STOP SCRAPING</strong>: Controls the scraping process.</li>
 </ul>
-</section>
-</section>
-
-
-            <div class="clearer"></div>
-          </div>
-        </div>
-      </div>
-      <div class="sphinxsidebar" role="navigation" aria-label="Main">
-        <div class="sphinxsidebarwrapper">
-  <div>
-    <h3><a href="../index.html">Table of Contents</a></h3>
-    <ul>
-<li><a class="reference internal" href="#">News Scraper</a><ul>
-<li><a class="reference internal" href="#signals">Signals</a></li>
-<li><a class="reference internal" href="#description">Description</a></li>
+<p>Status Signaling Guide:</p>
+<ul>
+<li>Blue: Running...</li>
+<li>Green: Success!</li>
+<li>Red: Critical Failure!</li>
+<li>Yellow: Partial Success.</li>
+<li>Gray: Idle / Pending.</li>
 </ul>
-</li>
+<h3>2. Database Tab</h3>
+<p>Manages locally stored data:</p>
+<ul>
+<li><strong>Records Count</strong>: Shows how many articles are currently saved in your local SQLite database.</li>
+<li><strong>Maintenance</strong>: Options to clear the database or export specific views.</li>
+</ul>
+<h3>3. Logs Sidebar</h3>
+<p>Displays real-time logs, progress updates, and error messages during scraping. Toggle with the &quot;Show Logs&quot; button.</p>
+<h3>Notes</h3>
+<ul>
+<li>The widget saves data incrementally. You can stop scraping and resume later; data already fetched is saved to the internal database.</li>
+<li>The output signals (<strong>Data</strong> and <strong>Corpus</strong>) are updated automatically when scraping finishes or when you interact with database controls.</li>
 </ul>
 
-  </div>
-  <div>
-    <h4>Previous topic</h4>
-    <p class="topless"><a href="../index.html"
-                          title="previous chapter">Developing Orange3 Add-ons</a></p>
-  </div>
-  <div>
-    <h4>Next topic</h4>
-    <p class="topless"><a href="corpus_cleaner.html"
-                          title="next chapter">Corpus Cleaner</a></p>
-  </div>
-  <div role="note" aria-label="source link">
-    <h3>This Page</h3>
-    <ul class="this-page-menu">
-      <li><a href="../_sources/widgets/news_scraper.md.txt"
-            rel="nofollow">Show Source</a></li>
-    </ul>
-   </div>
-<search id="searchbox" style="display: none" role="search">
-  <h3 id="searchlabel">Quick search</h3>
-    <div class="searchformwrapper">
-    <form class="search" action="../search.html" method="get">
-      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
-      <input type="submit" value="Go" />
-    </form>
+        </article>
+    </main>
+
+    <div id="lightbox-modal">
+        <span id="lightbox-close">&times;</span>
+        <img id="lightbox-img" src="" alt="Enlarged view">
     </div>
-</search>
-<script>document.getElementById('searchbox').style.display = "block"</script>
-        </div>
-      </div>
-      <div class="clearer"></div>
-    </div>
-    <div class="related" role="navigation" aria-label="Related">
-      <h3>Navigation</h3>
-      <ul>
-        <li class="right" style="margin-right: 10px">
-          <a href="../genindex.html" title="General Index"
-             >index</a></li>
-        <li class="right" >
-          <a href="corpus_cleaner.html" title="Corpus Cleaner"
-             >next</a> |</li>
-        <li class="right" >
-          <a href="../index.html" title="Developing Orange3 Add-ons"
-             >previous</a> |</li>
-        <li class="nav-item nav-item-0"><a href="../index.html">Orange3 Czech Journals Add-on 0.1 documentation</a> &#187;</li>
-        <li class="nav-item nav-item-this"><a href="">News Scraper</a></li> 
-      </ul>
-    </div>
-    <div class="footer" role="contentinfo">
-    &#169; Copyright 2015, Biolab.
-      Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.1.0.
-    </div>
-  </body>
+
+    <script src="../_static/help.js"></script>
+</body>
 </html>

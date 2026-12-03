@@ -1,5 +1,7 @@
 import os
 import sys
+import json
+import hashlib
 import subprocess
 
 from AnyQt.QtWidgets import QMessageBox, QPushButton, QProgressBar, QLabel
@@ -54,6 +56,7 @@ class OWCzechNER(CzechJournalsBaseWidget):
     class Outputs:
         corpus = Output("Corpus", Corpus) if Corpus else None
         named_entities_data = Output("Named Entities Data", Table)
+        ner_config = Output("NER Config", dict, auto_summary=False)
 
     def __init__(self):
         super().__init__()
@@ -229,6 +232,7 @@ class OWCzechNER(CzechJournalsBaseWidget):
             self.log_activity("Data disconnected.")
             self.Outputs.corpus.send(None)
             self.Outputs.named_entities_data.send(None)
+            self.Outputs.ner_config.send(None)
             self.apply_btn.setEnabled(False)
             self.apply_btn.setText("EXTRACT ENTITIES")
 
@@ -334,9 +338,25 @@ class OWCzechNER(CzechJournalsBaseWidget):
 
             entities_table = Table.from_numpy(table_domain, np.empty((N, 0)), metas=table_metas)
             self.Outputs.named_entities_data.send(entities_table)
+
+            engine = self.engine_keys[self.model_idx]
+            model_cfg_str = json.dumps({"engine": engine, "normalized": self.lemmatize_entities, "v": 2}, ensure_ascii=False, sort_keys=True)
+            model_hash = hashlib.md5(model_cfg_str.encode('utf-8')).hexdigest()
+            self.Outputs.ner_config.send({
+                "engine": engine,
+                "engine_name": self.engine_options[self.model_idx],
+                "model_hash": model_hash,
+                "extract_person": self.extract_person,
+                "extract_org": self.extract_org,
+                "extract_loc": self.extract_loc,
+                "extract_misc": self.extract_misc,
+                "lemmatize_entities": self.lemmatize_entities,
+                "num_threads": self.num_threads if self.is_multi else 1
+            })
         else:
             self.log_activity("NER finished with no output.")
             self.Outputs.named_entities_data.send(None)
+            self.Outputs.ner_config.send(None)
 
     def on_worker_error(self, message):
         self.progressBarFinished()

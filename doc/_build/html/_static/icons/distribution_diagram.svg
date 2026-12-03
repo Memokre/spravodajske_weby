@@ -1,0 +1,12 @@
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="14" y="24" width="100" height="80" rx="6" fill="#fff" stroke="#333" stroke-width="4"/>
+                    <line x1="14" y1="44" x2="114" y2="44" stroke="#333" stroke-width="3"/>
+                    <circle cx="26" cy="34" r="3" fill="#555"/>
+                    <circle cx="38" cy="34" r="3" fill="#555"/>
+                    <!-- Contiguous Horizontal Blocks -->
+                    <rect x="24" y="64" width="40" height="24" fill="#e1f5fe" stroke="#0277bd" stroke-width="3"/>
+                    <path d="M28 76 Q34 70, 40 76 T52 76" fill="none" stroke="#0277bd" stroke-width="2"/>
+                    <rect x="64" y="64" width="24" height="24" fill="#f3e5f5" stroke="#8e24aa" stroke-width="3"/>
+                    <path d="M68 76 Q72 70, 76 76 T84 76" fill="none" stroke="#8e24aa" stroke-width="2"/>
+                    <rect x="88" y="64" width="16" height="24" fill="#e0f2f1" stroke="#00897b" stroke-width="3"/>
+                </svg>

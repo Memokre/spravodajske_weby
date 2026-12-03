@@ -276,6 +276,7 @@ class ExportTab(QWidget):
             ("POLARITY", "POLARITY"),
             ("ENTITY_SENTIMENT", "ENTITY_SENTIMENT"),
             ("INSIGHTS", "INSIGHTS"),
+            ("THEMES", "THEMES"),
         ]
         self.combo_model_task = ToggleDropdown(
             options=task_options,

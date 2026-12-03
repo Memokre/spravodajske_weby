@@ -23,6 +23,7 @@ class OWArticleInsights(OWWidget):
     priority = 45
     category = "Czech Journals"
     keywords = ["article", "insights", "reader", "inspect"]
+    help = "widgets/article_insights"
 
     want_main_area = False
     resizing_enabled = True

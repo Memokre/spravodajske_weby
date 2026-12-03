@@ -1,0 +1,12 @@
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+    <!-- Base Document -->
+    <rect x="24" y="14" width="56" height="74" rx="4" fill="#ffffff" stroke="#334155" stroke-width="3.5"/>
+    <line x1="36" y1="32" x2="68" y2="32" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
+    <line x1="36" y1="44" x2="68" y2="44" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
+    <!-- Entity Badge / Person Silhouette on Document -->
+    <rect x="34" y="52" width="34" height="28" rx="4" fill="#ff9800" stroke="#334155" stroke-width="2"/>
+    <circle cx="51" cy="61" r="4.5" fill="#ffffff"/>
+    <path d="M43 75 c0 -5 3.5 -8 8 -8 s8 3 8 8 Z" fill="#ffffff"/>
+    <!-- Funnel Overlay shifted to right -->
+    <polygon points="56,66 108,66 88,92 88,116 76,108 76,92" fill="#e0f2fe" stroke="#0284c7" stroke-width="3.5" stroke-linejoin="round"/>
+</svg>

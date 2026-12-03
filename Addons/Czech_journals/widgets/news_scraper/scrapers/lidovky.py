@@ -4,8 +4,20 @@ from datetime import datetime, timedelta
 
 MAFRA_CONSENT_COOKIES = [
     {
+        "name": "pyoCMP",
+        "value": "czaid=1,groupm=1,id5=1,gemius=1,seznam=1,cpex=1,piano=1,full=1,base=1,google=1,purposes=1,firstPurpose=1,publisher=1111,aab=,aabn=30",
+        "domain": ".lidovky.cz",
+        "path": "/"
+    },
+    {
+        "name": "dCMP",
+        "value": "mafra=1111,all=1,reklama=1,part=0,cpex=1,google=1,gemius=1,id5=1,nase=1111,groupm=1,piano=1,seznam=1,geozo=0,czaid=1,click=1,vendors=full,",
+        "domain": ".lidovky.cz",
+        "path": "/"
+    },
+    {
         "name": "adsCMP",
-        "value": "czaid=0,groupm=0,id5=0,gemius=0,seznam=0,cpex=0,piano=0,full=0,base=0,google=0,purposes=0,firstPurpose=0,publisher=0000,aab=3",
+        "value": "czaid=1,groupm=1,id5=1,gemius=1,seznam=1,cpex=1,piano=1,full=1,base=1,google=1,purposes=1,firstPurpose=1,publisher=1111,aab=3",
         "domain": ".lidovky.cz",
         "path": "/"
     },
@@ -36,6 +48,10 @@ async def _handle_consent(page):
     if "nastaveni-souhlasu" not in page.url:
         return True
     try:
+        await page.context.add_cookies(MAFRA_CONSENT_COOKIES)
+    except Exception:
+        pass
+    try:
         await page.evaluate("""() => {
             const ws = document.getElementById('waiting-screen');
             if (ws) {
@@ -62,6 +78,14 @@ async def _handle_consent(page):
         await asyncio.sleep(0.5)
         if "nastaveni-souhlasu" not in page.url:
             return True
+    if "nastaveni-souhlasu" in page.url and ("?url=" in page.url or "&url=" in page.url):
+        import urllib.parse
+        target = page.url.split("url=")[1].split("&")[0]
+        decoded = urllib.parse.unquote(target)
+        try:
+            await page.goto(decoded, wait_until="domcontentloaded", timeout=60000)
+        except Exception:
+            pass
     return "nastaveni-souhlasu" not in page.url
 
 async def get_front_page_links(page) -> Set[str]:

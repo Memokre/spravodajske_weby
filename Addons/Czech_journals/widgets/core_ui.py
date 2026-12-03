@@ -18,7 +18,10 @@ class CzechJournalsBaseWidget(OWWidget, openclass=True):
     def __init__(self):
         super().__init__()
 
-        # Connect the logging signal to the append slot
+        mb = self.menuBar()
+        if mb is not None:
+            mb.setVisible(False)
+
         self._log_signal.connect(self._append_log_text)
 
         # --- Base Layout Configuration ---

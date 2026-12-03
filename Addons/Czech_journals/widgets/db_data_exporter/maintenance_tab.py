@@ -90,6 +90,12 @@ class MaintenanceTab(QWidget):
         self.btn_clear_ner_rules.clicked.connect(lambda: self.confirm_cache_clear("ner_rules"))
         btn_grid.addWidget(self.btn_clear_ner_rules, 3, 1)
 
+        self.btn_clear_themes = QPushButton("Clear Theme Cache")
+        self.btn_clear_themes.setFixedHeight(36)
+        self.btn_clear_themes.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
+        self.btn_clear_themes.clicked.connect(lambda: self.confirm_cache_clear("themes"))
+        btn_grid.addWidget(self.btn_clear_themes, 4, 0, 1, 2)
+
         box_cache.layout().addLayout(btn_grid)
         layout.addWidget(box_cache)
 
@@ -185,6 +191,7 @@ class MaintenanceTab(QWidget):
             "topic": "Topic Predictions Cache",
             "insights": "Topic Insights Cache",
             "ner_rules": "NER Cleaner Rules Cache",
+            "themes": "Theme Cache",
             "all_models": "ALL Model Predictions Cache",
             "all": "ALL intermediate caches"
         }
@@ -217,6 +224,8 @@ class MaintenanceTab(QWidget):
                     database.clear_insights_cache()
                 elif cache_type == "ner_rules":
                     database.clear_ner_cleaner_rules()
+                elif cache_type == "themes":
+                    database.clear_theme_cache()
                 elif cache_type == "all_models":
                     database.clear_model_cache_task()
                 elif cache_type == "all":
