@@ -13,7 +13,8 @@ Signals
 **Outputs**:
 
 - **Visualizer Table**: Graph edge table formatted for display in the Relationship Visualizer widget.
-- **Selected Corpus**: A filtered Corpus containing articles associated with the queried subgraph.
+- **Results Table**: Reformatted summary table of the active query results.
+- **Selected Corpus**: *(Default)* A filtered Corpus containing articles associated with the queried subgraph or selected rows in the results table (`ExtendedSelection`).
 
 Description
 -----------

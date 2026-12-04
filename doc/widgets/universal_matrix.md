@@ -12,12 +12,18 @@ Signals
 
 **Outputs**:
 
-- (None)
+- **Selected Corpus**: *(Default)* Filtered Corpus containing articles matching the selected rows, columns, or cells.
+- **Matrix Table**: Cross-tabulated Orange Table of the currently displayed matrix.
 
 Description
 -----------
 
 The **Universal Co-occurrence Matrix** generates interactive 2D heatmaps and cross-tabulation tables between any two categorical dimensions in the corpus.
+
+### Interactive Selection
+
+- **Rows, Columns & Cells**: Click row headers, column headers, or individual cells to multi-select intersections, with `ALL` / `NONE` quick controls.
+- **Saved Selection**: Selections are remembered per axis pair and re-applied automatically when matching labels exist.
 
 ### Configurable Axes
 

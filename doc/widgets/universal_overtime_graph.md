@@ -12,12 +12,18 @@ Signals
 
 **Outputs**:
 
-- (None)
+- **Selected Corpus**: *(Default)* Filtered Corpus containing articles from the selected date/week buckets (or the full Corpus when nothing is selected).
+- **Timeline Table**: Aggregated time-series table across buckets and tracked series.
 
 Description
 -----------
 
 The **Universal Over Time Visual** tracks longitudinal discourse patterns and temporal dynamics across news archives.
+
+### Selection & Persistence
+
+- **Date Multi-Select**: Click date buckets (or use `ALL` / `NONE`) to filter the output Corpus and Timeline Table.
+- **Relative Offset Persistence**: Selected buckets are saved as relative offsets from the latest date in the dataset, automatically shifting forward as new data arrives.
 
 ### Chart Capabilities
 

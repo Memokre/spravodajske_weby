@@ -61,7 +61,15 @@ if __name__ == "__main__":
         packages=find_packages(),
         include_package_data=True,
         package_data={
-            "Addons.Czech_journals": ["DATA/*.json"],
+            "Addons.Czech_journals": [
+                "DATA/*.json",
+                "doc/html/*.html",
+                "doc/html/_static/*",
+                "doc/html/_static/icons/*",
+                "doc/html/widgets/*.html",
+                "doc/html/widgets/images/*",
+                "doc/html/images/*",
+            ],
             "Addons.Czech_journals.widgets": ["icons/*.svg", "icons/*.png"],
         },
         install_requires=INSTALL_REQUIRES,

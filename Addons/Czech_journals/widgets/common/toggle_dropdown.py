@@ -194,7 +194,7 @@ class BaseToggleDropdown(QWidget):
 
     def __init__(self, options=None, selected=None, parent=None, min_popup_width=180):
         super().__init__(parent)
-        self.options = list(options) if options else []
+        self.options = _normalize_options(options) if options else []
         self._min_popup_width = min_popup_width
         if selected is not None:
             self.selected = list(selected)
@@ -245,7 +245,7 @@ class BaseToggleDropdown(QWidget):
         self._update_button_text()
 
     def set_options(self, options, selected=None):
-        self.options = list(options) if options else []
+        self.options = _normalize_options(options) if options else []
         valid_keys = {k for k, _ in self.options}
         if selected is not None:
             self.selected = [k for k in selected if k in valid_keys]

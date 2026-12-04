@@ -12,7 +12,8 @@ Signals
 
 **Outputs**:
 
-- (None)
+- **Selected Nodes**: *(Default)* Orange Table listing the selected canvas nodes (`Node`, `Type`, `Degree`, `Total_Weight`).
+- **Selected Edges**: Filtered subset of the input `Visualizer Table` containing edges connected to the selected nodes.
 
 Description
 -----------

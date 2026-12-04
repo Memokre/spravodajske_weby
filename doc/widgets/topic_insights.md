@@ -7,15 +7,23 @@ Signals
 -------
 
 **Inputs**:
-- **Corpus**
+
+- **Corpus**: An Orange Corpus containing `TOPICS` metadata from a Topic Map Labeler.
+- **Model Config**: Topic model configuration signal (`TopicModelConfig`) from Topic Map Labeler.
 
 **Outputs**:
-- (None)
+
+- **Topic Keywords**: *(Default)* Long-form table of active topics, top words, ranks, and weights.
+- **Term-Topic Matrix**: Words-by-Topics matrix table with keyword weights.
+- **Topic Summary**: Summary table of active topics with word counts, total weights, and top keywords.
 
 Description
 -----------
 
-The **Topic Insights** widget allows you to process your corpus data.
+The **Topic Insights** widget inspects topic-word anatomy at both the **Corpus Level** and the **Article Level**.
 
-### Settings
-Adjust the parameters in the control area to change the behavior of the widget.
+### Modes & Multi-Article Stacking
+
+- **CORPUS Level**: Aggregates topic-word weights across the entire connected corpus.
+- **ARTICLE Level**: Select a single article to inspect its text and topic breakdown in the side drawer, or `Ctrl`/`Shift`-select multiple articles to stack their topic weights and emit the combined tables on all three outputs.
+- **Options**: Adjust `Words from model`, toggle `Use weighted counts (probabilities)`, or filter to `Show only unique words`.

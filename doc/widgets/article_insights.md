@@ -22,7 +22,7 @@ The **Article Insights** widget provides a reader interface for qualitative anal
 
 ### Reading Interface
 
-- **Article Browser**: Left-hand navigation list showing article titles, source portals, and publication dates.
+- **Article Browser**: Left-hand navigation list showing article titles (`ExtendedSelection` multi-select narrows `Corpus` and `Flattened Table` to the selected subset).
 - **Full Article View**: Clean typographical reading view displaying headline, publication timestamp, author, lead paragraph, and body text.
 - **Annotation Inspection**: Displays extracted entities, sentiment scores, and topic distributions associated with the currently viewed article.
 - **Random Sample Navigation**: Quickly jump to random articles to spot-check annotation quality across large collections.

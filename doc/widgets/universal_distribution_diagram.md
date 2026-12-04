@@ -12,12 +12,18 @@ Signals
 
 **Outputs**:
 
-- (None)
+- **Selected Corpus**: *(Default)* Filtered Corpus containing articles matching the clicked/selected segments (or the full Corpus when nothing is selected).
+- **Distribution Table**: Summary table of categories, counts, and percentage shares.
 
 Description
 -----------
 
 The **Universal Distribution Diagram** displays proportional category distributions across multiple analytical dimensions.
+
+### Selection & Persistence
+
+- **Interactive Multi-Select**: Click bar segments to select or deselect categories, or use the subtle `ALL` / `NONE` controls. Hover tooltips display both percentage share and exact article count.
+- **Saved Selection**: Active selections are saved per target dimension and automatically re-applied when matching categories appear.
 
 ### Target Dimensions
 
