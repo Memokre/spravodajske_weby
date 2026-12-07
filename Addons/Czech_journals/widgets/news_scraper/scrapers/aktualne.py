@@ -13,6 +13,10 @@ SCRAPER_CONFIG = {
     "locale": "cs-CZ"
 }
 
+BOILERPLATE_MARKERS = [
+    r'Vaše nastavení platí pro následující stránky: Aktuálně\.cz',
+]
+
 # --- 2. HELPER FUNCTIONS ---
 async def _handle_consent(page: Page):
     try:

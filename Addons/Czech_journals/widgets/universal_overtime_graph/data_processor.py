@@ -6,13 +6,18 @@ from Addons.Czech_journals.utils.corpus import (
     EMOTION_PALETTE,
     UNIVERSAL_PALETTE as GENERAL_PALETTE,
     detect_corpus_attributes as detect_timeline_variables,
+    discover_usable_domain_targets,
+    find_corpus_variable,
+    get_instance_value,
     parse_date_value,
     split_ner_tokens,
 )
 
 
-def get_available_timeline_targets(v_info):
+def get_available_timeline_targets(v_info, corpus=None):
     targets = []
+    if v_info.get("theme_label"):
+        targets.append(("THEMES", "Dynamic Themes"))
     if v_info.get("topics"):
         targets.append(("TOPICS", "Topics"))
     if v_info.get("sentiment_json") or v_info.get("pol_var") or v_info.get("p_pos"):
@@ -24,6 +29,8 @@ def get_available_timeline_targets(v_info):
         targets.append(("NER", "Named Entities"))
     if v_info.get("source"):
         targets.append(("SOURCE", "News Sources (Volume)"))
+    if corpus is not None:
+        targets.extend(discover_usable_domain_targets(corpus, v_info=v_info, allow_continuous=True))
     return targets
 
 
@@ -179,6 +186,58 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
                     row_dict[te] = 1.0
             records.append(row_dict)
 
+    elif target_type == "THEMES":
+        lbl_var = v_info.get("theme_label")
+        y_metric = (target_opts or {}).get("y_metric", "AUTO")
+        aware_var = v_info.get("awareness_score")
+        ratio_var = v_info.get("strength_ratio")
+        max_var = v_info.get("max_awareness")
+        main_var = v_info.get("main_mentions")
+        part_var = v_info.get("partial_mentions")
+        src_var = v_info.get("unique_sources")
+
+        if lbl_var:
+            for idx, row in enumerate(corpus):
+                if is_stopped_cb and is_stopped_cb():
+                    return pd.DataFrame(), []
+                dt = parse_date_value(row[date_var])
+                if dt is None:
+                    continue
+                lbl = get_instance_value(row, lbl_var, None)
+                if lbl is None:
+                    continue
+                lbl_str = str(lbl).strip()
+                if not lbl_str or lbl_str.lower() == "outlier":
+                    continue
+
+                val = 1.0
+                if y_metric == "strength_ratio" and ratio_var is not None:
+                    v = get_instance_value(row, ratio_var, None)
+                    val = float(v) if v is not None else 0.0
+                elif y_metric == "max_awareness" and max_var is not None:
+                    v = get_instance_value(row, max_var, None)
+                    val = float(v) if v is not None else 0.0
+                elif y_metric == "main_mentions" and main_var is not None:
+                    v = get_instance_value(row, main_var, None)
+                    val = float(v) if v is not None else 0.0
+                elif y_metric == "total_mentions" and main_var is not None and part_var is not None:
+                    v1 = get_instance_value(row, main_var, 0.0)
+                    v2 = get_instance_value(row, part_var, 0.0)
+                    val = float(v1 or 0.0) + float(v2 or 0.0)
+                elif y_metric == "unique_sources" and src_var is not None:
+                    v = get_instance_value(row, src_var, None)
+                    val = float(v) if v is not None else 0.0
+                elif y_metric == "count":
+                    val = 1.0
+                elif aware_var is not None:
+                    v = get_instance_value(row, aware_var, None)
+                    val = float(v) if v is not None else 0.0
+
+                row_dict = {"date": dt, "_row_idx": idx, lbl_str: val}
+                if lbl_str not in series_meta:
+                    series_meta[lbl_str] = GENERAL_PALETTE[len(series_meta) % len(GENERAL_PALETTE)]
+                records.append(row_dict)
+
     elif target_type == "SOURCE":
         src_var = v_info.get("source")
         for idx, row in enumerate(corpus):
@@ -196,6 +255,35 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
                 if src_name not in series_meta:
                     series_meta[src_name] = GENERAL_PALETTE[len(series_meta) % len(GENERAL_PALETTE)]
                 records.append(row_dict)
+
+    elif target_type.startswith("COL::"):
+        from Orange.data import ContinuousVariable
+        col_name = target_type[5:]
+        all_vars = list(corpus.domain.variables) + list(corpus.domain.metas)
+        col_var = find_corpus_variable(all_vars, [col_name])
+        if col_var is not None:
+            is_num = isinstance(col_var, ContinuousVariable)
+            for idx, row in enumerate(corpus):
+                if is_stopped_cb and is_stopped_cb():
+                    return pd.DataFrame(), []
+                dt = parse_date_value(row[date_var])
+                if dt is None:
+                    continue
+                val = get_instance_value(row, col_var, None)
+                if val is None:
+                    continue
+                if is_num:
+                    row_dict = {"date": dt, "_row_idx": idx, col_var.name: float(val)}
+                    if col_var.name not in series_meta:
+                        series_meta[col_var.name] = GENERAL_PALETTE[0]
+                    records.append(row_dict)
+                else:
+                    cat = str(val).strip()
+                    if cat:
+                        row_dict = {"date": dt, "_row_idx": idx, cat: 1.0}
+                        if cat not in series_meta:
+                            series_meta[cat] = GENERAL_PALETTE[len(series_meta) % len(GENERAL_PALETTE)]
+                        records.append(row_dict)
 
     if not records:
         return pd.DataFrame(), []
@@ -217,6 +305,8 @@ def process_universal_timeline(
     normalize=True,
     remove_empty=True,
     min_occurrence=1,
+    top_filter_mode="ALL",
+    top_filter_val=15,
     is_stopped_cb=None,
 ):
     df, series_meta = extract_timeline_dataframe(
@@ -236,6 +326,19 @@ def process_universal_timeline(
 
     if not active_cols:
         return {"topics": [], "daily": [], "weekly": []}
+
+    if top_filter_mode in ("TOP_N", "TOP_PCT") and len(active_cols) > 0:
+        scores = {c: (float(df_vals[c].max()), float(df_vals[c].sum())) for c in active_cols}
+        ranked = sorted(active_cols, key=lambda c: scores[c], reverse=True)
+        if top_filter_mode == "TOP_PCT":
+            import math
+            k = max(1, math.ceil(len(ranked) * float(top_filter_val) / 100.0))
+        else:
+            k = max(1, int(top_filter_val))
+        kept_set = set(ranked[:k])
+        active_cols = [c for c in ranked[:k]]
+        meta_by_id = {s["id"]: s for s in series_meta}
+        series_meta = [meta_by_id[c] for c in active_cols if c in meta_by_id]
 
     df_vals = df_vals[active_cols]
 
@@ -260,12 +363,33 @@ def process_universal_timeline(
         last_valid = mask[::-1].idxmax()
         return df_agg.loc[first_valid:last_valid]
 
-    df_daily = trim_zeros(df_vals.resample("D").sum().fillna(0.0))
-    df_weekly = trim_zeros(df_vals.resample("W-MON").sum().fillna(0.0))
+    y_metric = (target_opts or {}).get("y_metric", "AUTO")
+    is_score_metric = (
+        target_type == "THEMES"
+        and y_metric != "count"
+        and (
+            v_info.get("awareness_score") is not None
+            or v_info.get("strength_ratio") is not None
+            or v_info.get("main_mentions") is not None
+        )
+    )
+    if target_type.startswith("COL::"):
+        from Orange.data import ContinuousVariable
+        all_vars = list(corpus.domain.variables) + list(corpus.domain.metas)
+        c_var = find_corpus_variable(all_vars, [target_type[5:]])
+        if isinstance(c_var, ContinuousVariable):
+            is_score_metric = True
 
-    if not df_daily.empty:
+    if is_score_metric:
+        df_daily = trim_zeros(df_vals.resample("D").max().fillna(0.0))
+        df_weekly = trim_zeros(df_vals.resample("W-MON").max().fillna(0.0))
+    else:
+        df_daily = trim_zeros(df_vals.resample("D").sum().fillna(0.0))
+        df_weekly = trim_zeros(df_vals.resample("W-MON").sum().fillna(0.0))
+
+    if len(df_daily) == 1:
         df_daily.loc[df_daily.index[-1] + pd.Timedelta(days=1)] = 0.0
-    if not df_weekly.empty:
+    if len(df_weekly) == 1:
         df_weekly.loc[df_weekly.index[-1] + pd.Timedelta(days=7)] = 0.0
 
     def format_daily(ts):

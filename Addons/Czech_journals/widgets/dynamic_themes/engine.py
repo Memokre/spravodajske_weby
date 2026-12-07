@@ -1,0 +1,726 @@
+import math
+import re
+from collections import Counter
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+import numpy as np
+from scipy.sparse import csr_matrix, hstack, issparse, vstack
+from sklearn.cluster import AgglomerativeClustering
+from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
+from sklearn.preprocessing import normalize
+
+
+_TOKEN_RE = re.compile(r"\b[^\W\d_]{2,}\b", re.UNICODE)
+_TRACKING_PARAM_PREFIXES = ("utm_", "fbclid", "gclid", "yclid", "mc_cid", "mc_eid", "ref")
+_CZECH_STOPS = {
+    "a", "aby", "aj", "ale", "ani", "ano", "asi", "aspoň", "až", "bez", "bude",
+    "budem", "budeme", "budete", "budeš", "budou", "by", "byl", "byla", "byli",
+    "bylo", "byly", "byt", "být", "co", "což", "cz", "či", "další", "dnes", "do",
+    "ho", "i", "jak", "jako", "je", "jeho", "jej", "její", "jejich", "jen", "jenž",
+    "ještě", "ji", "jinak", "již", "jsem", "jseš", "jsme", "jsou", "jste", "k",
+    "kam", "kde", "kdo", "kdy", "když", "ke", "která", "které", "kterou", "který",
+    "kteří", "ku", "má", "mají", "mám", "máme", "máte", "máš", "mezi", "mi",
+    "mně", "mnou", "mít", "může", "můžou", "na", "nad", "nám", "námi", "nás",
+    "náš", "naše", "naši", "ne", "nebo", "než", "ni", "nic", "ní", "ním", "nimi",
+    "no", "o", "od", "ode", "on", "ona", "oni", "ono", "ony", "po", "pod",
+    "podle", "pokud", "pouze", "prý", "pro", "proč", "proto", "protože", "před",
+    "přes", "při", "s", "se", "si", "sice", "skoro", "snad", "spolu", "své",
+    "svých", "svým", "svými", "ta", "tak", "také", "taky", "takže", "tam", "tato",
+    "te", "ted", "tedy", "ten", "tento", "ti", "tím", "tímto", "to", "toho",
+    "tohoto", "tom", "tomto", "tomu", "toto", "tu", "tuto", "tvá", "tvé", "ty",
+    "tyto", "u", "už", "v", "vám", "vámi", "vás", "váš", "vaše", "ve", "více",
+    "však", "všechen", "všechno", "vy", "z", "za", "zda", "zde", "ze", "zpět",
+    "že", "the", "and", "for", "with", "that", "this", "from", "are", "was",
+    "říká", "řekl", "řekla", "uvedl", "uvedla", "sdělil", "sdělila", "tvrdí",
+    "kvůli", "lidí", "lidé", "člověk", "česko", "česku", "česka", "český",
+    "česká", "české", "českých", "českém", "nový", "nová", "nové", "nových",
+    "první", "druhý", "let", "rok", "roce", "roku", "letý", "společnost",
+    "společnosti", "místo", "místě", "země", "stát", "státu", "vláda", "vlády",
+    "dny", "den", "týden", "měsíc", "velmi", "téměř", "přesto", "zatím", "navíc",
+}
+
+
+def normalize_dedup_key(val, is_url=False):
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s or s.lower() in ("nan", "none", "null", "?", "-"):
+        return None
+    if is_url:
+        try:
+            parts = urlsplit(s)
+            query_items = [
+                (k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+                if not any(k.lower().startswith(p) for p in _TRACKING_PARAM_PREFIXES)
+            ]
+            clean_path = parts.path.rstrip("/")
+            s = urlunsplit((
+                parts.scheme.lower(),
+                parts.netloc.lower(),
+                clean_path,
+                urlencode(query_items),
+                "",
+            ))
+        except Exception:
+            s = s.rstrip("/").lower()
+    return s.lower()
+
+
+def filter_baseline_indices(baseline_keys, target_keys, is_url=False, exclude_target=True):
+    if not baseline_keys:
+        return []
+    if not exclude_target or not target_keys:
+        return list(range(len(baseline_keys)))
+    target_set = set()
+    for raw in target_keys:
+        k = normalize_dedup_key(raw, is_url=is_url)
+        if k is not None:
+            target_set.add(k)
+    if not target_set:
+        return list(range(len(baseline_keys)))
+    kept = []
+    for idx, raw in enumerate(baseline_keys):
+        k = normalize_dedup_key(raw, is_url=is_url)
+        if k is None or k not in target_set:
+            kept.append(idx)
+    return kept
+
+
+def vectorize_tfidf(baseline_texts, target_texts, baseline_ners=None, target_ners=None, ner_weight=0.35):
+    n_base = len(baseline_texts)
+    n_target = len(target_texts)
+    if n_target == 0:
+        return None, None, None
+
+    combined = list(baseline_texts) + list(target_texts)
+    min_df = 2 if len(combined) >= 5 else 1
+    vectorizer = TfidfVectorizer(
+        ngram_range=(1, 2),
+        sublinear_tf=True,
+        min_df=min_df,
+        max_features=25000,
+        token_pattern=r"(?u)\b[^\W\d_]{2,}\b",
+        stop_words=list(_CZECH_STOPS),
+    )
+    try:
+        mat_text = vectorizer.fit_transform(combined)
+    except ValueError:
+        vectorizer = TfidfVectorizer(
+            ngram_range=(1, 2),
+            sublinear_tf=True,
+            min_df=1,
+            max_features=25000,
+            token_pattern=r"(?u)\b\w+\b",
+        )
+        mat_text = vectorizer.fit_transform(combined)
+
+    mat_text = normalize(mat_text, norm="l2", axis=1, copy=False)
+
+    has_ner = (
+        ner_weight > 0.0
+        and target_ners is not None
+        and any(target_ners)
+    )
+    if has_ner:
+        b_ners = list(baseline_ners) if baseline_ners else [""] * n_base
+        combined_ners = b_ners + list(target_ners)
+        vec_ner = TfidfVectorizer(
+            ngram_range=(1, 1),
+            sublinear_tf=True,
+            min_df=min_df,
+            max_features=15000,
+            token_pattern=r"(?u)\S+",
+            lowercase=False,
+        )
+        try:
+            mat_ner = normalize(vec_ner.fit_transform(combined_ners), norm="l2", axis=1, copy=False)
+            alpha = max(0.1, min(1.0, 1.0 - float(ner_weight)))
+            mat = normalize(
+                hstack([mat_text * math.sqrt(alpha), mat_ner * math.sqrt(1.0 - alpha)]).tocsr(),
+                norm="l2",
+                axis=1,
+                copy=False,
+            )
+        except ValueError:
+            mat = mat_text
+    else:
+        mat = mat_text
+
+    B = mat[:n_base] if n_base > 0 else None
+    T = mat[n_base:]
+    return B, T, vectorizer
+
+
+def _online_centroid_clustering(T, cluster_threshold):
+    n = T.shape[0]
+    labels = np.full(n, -1, dtype=int)
+    centroids = []
+    counts = []
+    for i in range(n):
+        vec = T[i]
+        if not centroids:
+            centroids.append(vec.copy())
+            counts.append(1)
+            labels[i] = 0
+            continue
+        c_mat = csr_matrix(np.vstack([c.toarray().ravel() for c in centroids])) if len(centroids) > 1 else centroids[0]
+        sims = (vec @ c_mat.T).toarray().ravel()
+        best_idx = int(np.argmax(sims))
+        if float(sims[best_idx]) >= cluster_threshold:
+            k_count = counts[best_idx]
+            new_c = normalize((centroids[best_idx] * k_count + vec) / (k_count + 1), norm="l2")
+            centroids[best_idx] = new_c
+            counts[best_idx] = k_count + 1
+            labels[i] = best_idx
+        else:
+            labels[i] = len(centroids)
+            centroids.append(vec.copy())
+            counts.append(1)
+    return labels
+
+
+def cluster_target_vectors(T, cluster_threshold=0.30):
+    n = T.shape[0]
+    if n == 0:
+        return np.array([], dtype=int)
+    if n == 1:
+        return np.array([0], dtype=int)
+
+    if n <= 5000:
+        sim_mat = (T @ T.T).toarray() if issparse(T) else np.dot(T, T.T)
+        dist_mat = np.clip(1.0 - sim_mat, 0.0, 2.0)
+        np.fill_diagonal(dist_mat, 0.0)
+        model = AgglomerativeClustering(
+            n_clusters=None,
+            metric="precomputed",
+            linkage="average",
+            distance_threshold=max(0.01, min(0.99, 1.0 - cluster_threshold)),
+        )
+        return model.fit_predict(dist_mat)
+
+    return _online_centroid_clustering(T, cluster_threshold)
+
+
+def score_novelty(C, B, top_m=5, chunk_size=50000):
+    k = C.shape[0]
+    if B is None or B.shape[0] == 0 or k == 0:
+        return np.full(k, np.nan, dtype=float)
+
+    n_b = B.shape[0]
+    eff_m = min(max(1, int(top_m)), n_b)
+
+    if n_b <= chunk_size:
+        sims = C @ B.T
+        if issparse(sims):
+            sims = sims.toarray()
+        part = np.partition(sims, -eff_m, axis=1)[:, -eff_m:]
+        return 1.0 - np.median(part, axis=1)
+
+    top_chunks = []
+    for start in range(0, n_b, chunk_size):
+        end = min(start + chunk_size, n_b)
+        chunk_sims = C @ B[start:end].T
+        if issparse(chunk_sims):
+            chunk_sims = chunk_sims.toarray()
+        k_chunk = min(eff_m, end - start)
+        top_chunks.append(np.partition(chunk_sims, -k_chunk, axis=1)[:, -k_chunk:])
+
+    merged = np.hstack(top_chunks)
+    final_top = np.partition(merged, -eff_m, axis=1)[:, -eff_m:]
+    return 1.0 - np.median(final_top, axis=1)
+
+
+def _tokenize_ngrams(text):
+    words = [w for w in _TOKEN_RE.findall(str(text or "").lower()) if w not in _CZECH_STOPS]
+    tokens = list(words)
+    for i in range(len(words) - 1):
+        tokens.append(f"{words[i]} {words[i + 1]}")
+    return tokens
+
+
+def count_corpus_tokens(texts):
+    counts = Counter()
+    for text in texts:
+        counts.update(_tokenize_ngrams(text))
+    return counts
+
+
+def _select_non_overlapping_terms(scored_terms, max_label=3, max_terms=8):
+    chosen_label = []
+    chosen_words = set()
+    all_top = []
+    for term, _score in scored_terms:
+        if len(all_top) < max_terms:
+            all_top.append(term)
+        if len(chosen_label) < max_label:
+            term_words = set(term.split())
+            if not (term_words & chosen_words):
+                chosen_label.append(term)
+                chosen_words.update(term_words)
+        if len(all_top) >= max_terms and len(chosen_label) >= max_label:
+            break
+    label_str = " / ".join(chosen_label) if chosen_label else "General"
+    return label_str, ", ".join(all_top)
+
+
+def label_cluster_contrastive(cluster_texts, baseline_counts, n_baseline_tokens):
+    cluster_counts = count_corpus_tokens(cluster_texts)
+    if not cluster_counts:
+        return "Unlabeled", ""
+
+    n_k = sum(cluster_counts.values())
+    if not baseline_counts or n_baseline_tokens <= 0:
+        ranked = cluster_counts.most_common(25)
+        return _select_non_overlapping_terms(ranked)
+
+    total_prior = 0
+    prior_counts = {}
+    for term, c_k in cluster_counts.items():
+        p = c_k + baseline_counts.get(term, 0)
+        prior_counts[term] = p
+        total_prior += p
+    alpha_0 = max(1.0, float(total_prior))
+
+    z_scores = []
+    for term, y_k in cluster_counts.items():
+        y_b = baseline_counts.get(term, 0)
+        a_w = float(prior_counts[term])
+        num_k = y_k + a_w
+        den_k = max(1e-9, (n_k + alpha_0) - num_k)
+        num_b = y_b + a_w
+        den_b = max(1e-9, (n_baseline_tokens + alpha_0) - num_b)
+        delta = math.log(num_k / den_k) - math.log(num_b / den_b)
+        var = (1.0 / num_k) + (1.0 / num_b)
+        z = delta / math.sqrt(var)
+        z_scores.append((term, z))
+
+    z_scores.sort(key=lambda x: x[1], reverse=True)
+    return _select_non_overlapping_terms(z_scores[:30])
+
+
+def label_cluster_ctfidf(cluster_texts, b_df_counts, n_b_docs, min_term_df=2):
+    cv = CountVectorizer(
+        ngram_range=(1, 2),
+        token_pattern=r"(?u)\b[^\W\d_]{2,}\b",
+        stop_words=list(_CZECH_STOPS),
+    )
+    try:
+        mat = cv.fit_transform(cluster_texts)
+    except ValueError:
+        return "Unlabeled", ""
+
+    tf = np.asarray(mat.sum(axis=0)).ravel().astype(float)
+    df_c = np.asarray((mat > 0).sum(axis=0)).ravel().astype(float)
+    n_c = max(1, len(cluster_texts))
+    min_df_req = min(max(1, int(min_term_df)), n_c)
+    inv_vocab = {idx: term for term, idx in cv.vocabulary_.items()}
+
+    scored = []
+    for idx, freq in enumerate(tf):
+        if df_c[idx] < min_df_req:
+            continue
+        term = inv_vocab[idx]
+        in_cluster_ratio = df_c[idx] / n_c
+        if n_b_docs > 0 and b_df_counts is not None:
+            df_b = b_df_counts.get(term, 0)
+            idf = math.log((n_b_docs + 1.0) / (df_b + 1.0)) + 1.0
+        else:
+            idf = 1.0
+        score = freq * in_cluster_ratio * idf
+        scored.append((term, score))
+
+    if not scored:
+        for idx, freq in enumerate(tf):
+            scored.append((inv_vocab[idx], float(freq)))
+
+    scored.sort(key=lambda x: x[1], reverse=True)
+    return _select_non_overlapping_terms(scored[:30])
+
+
+def _compute_awareness_timeline(
+    member_indices,
+    soft_sims,
+    target_dates,
+    target_sources,
+    half_life_days=3.0,
+    partial_thresh=0.18,
+    tau_active=1.5,
+    tau_dead=0.35,
+    extra_items=None,
+):
+    extra_days = [d for d, _, _ in (extra_items or []) if d is not None]
+    valid_days = sorted({d for d in target_dates if d is not None} | set(extra_days))
+    if not valid_days:
+        return [], "ongoing", 0.0, 0.0, 0.0, 0
+
+    lam = math.log(2.0) / max(0.5, float(half_life_days))
+    member_set = set(member_indices)
+    day_articles = {d: [] for d in valid_days}
+    partial_total = 0
+
+    for idx, day in enumerate(target_dates):
+        if day is None:
+            continue
+        src = target_sources[idx] if idx < len(target_sources) else ""
+        if idx in member_set:
+            day_articles[day].append((src, 1.0, True))
+        elif soft_sims is not None and float(soft_sims[idx]) >= partial_thresh:
+            day_articles[day].append((src, float(soft_sims[idx]), False))
+            partial_total += 1
+
+    for b_day, b_src, b_sim in (extra_items or []):
+        if b_day is not None and b_day in day_articles:
+            day_articles[b_day].append((b_src, float(b_sim), True))
+
+    awareness = 0.0
+    peak = 0.0
+    prev_state = None
+    prev_a = 0.0
+    vel = 0.0
+    timeline = []
+
+    for step_idx, day in enumerate(valid_days):
+        if step_idx > 0:
+            delta_days = (day - valid_days[step_idx - 1]).days
+            awareness *= math.exp(-lam * delta_days)
+
+        items = day_articles[day]
+        src_counts = Counter(src for src, _, _ in items if src)
+        main_cnt = 0
+        partial_cnt = 0
+        for src, w_m, is_main in items:
+            w_src = 1.0 / math.sqrt(max(1, src_counts.get(src, 1)))
+            awareness += w_m * w_src
+            if is_main:
+                main_cnt += 1
+            else:
+                partial_cnt += 1
+
+        if awareness > peak:
+            peak = awareness
+        vel = awareness - prev_a
+
+        if awareness < tau_dead:
+            st = "passed"
+        elif prev_state in ("passed", "decaying") and vel > 0.8:
+            st = "resurfacing"
+        elif awareness >= tau_active and awareness >= 0.5 * peak:
+            st = "ongoing"
+        elif awareness < 0.5 * peak and vel <= 0:
+            st = "decaying"
+        else:
+            st = "ongoing"
+
+        timeline.append((str(day), round(awareness, 3), main_cnt, partial_cnt, len(src_counts), st))
+        prev_a = awareness
+        prev_state = st
+
+    return timeline, timeline[-1][5], awareness, peak, vel, partial_total
+
+
+def run_dynamic_themes(
+    target_texts,
+    target_sources,
+    baseline_texts,
+    method="tfcluster",
+    cluster_threshold=0.22,
+    novelty_threshold=0.80,
+    min_articles=2,
+    min_sources=2,
+    min_term_df=2,
+    top_m=5,
+    baseline_counts_cache=None,
+    target_titles=None,
+    target_timestamps=None,
+    target_dates=None,
+    target_ners=None,
+    baseline_ners=None,
+    ner_weight=0.35,
+    half_life_days=3.0,
+    partial_thresh=0.18,
+    detect_passed=True,
+    fade_days=5,
+    baseline_dates=None,
+    baseline_sources=None,
+    baseline_indices=None,
+    append_baseline_related=False,
+    append_baseline_statuses=None,
+):
+    n_t = len(target_texts)
+    if n_t == 0:
+        return [], {}, None, [], {}
+
+    B, T, vectorizer = vectorize_tfidf(
+        baseline_texts,
+        target_texts,
+        baseline_ners=baseline_ners,
+        target_ners=target_ners,
+        ner_weight=ner_weight,
+    )
+    raw_labels = cluster_target_vectors(T, cluster_threshold=cluster_threshold)
+
+    clusters_by_raw = {}
+    for idx, raw_id in enumerate(raw_labels):
+        clusters_by_raw.setdefault(int(raw_id), []).append(idx)
+
+    has_baseline = B is not None and B.shape[0] > 0
+    if has_baseline:
+        if baseline_counts_cache is not None and baseline_counts_cache[0] == method:
+            _, b_counts, n_b_tokens = baseline_counts_cache
+        else:
+            cv = CountVectorizer(
+                vocabulary=vectorizer.vocabulary_,
+                ngram_range=vectorizer.ngram_range,
+                token_pattern=vectorizer.token_pattern,
+                stop_words=vectorizer.stop_words,
+            )
+            b_mat = cv.transform(baseline_texts)
+            if method == "tfcluster":
+                b_sums = np.asarray((b_mat > 0).sum(axis=0)).ravel()
+                n_b_tokens = len(baseline_texts)
+            else:
+                b_sums = np.asarray(b_mat.sum(axis=0)).ravel()
+                n_b_tokens = int(b_sums.sum())
+            inv_vocab = {idx: term for term, idx in vectorizer.vocabulary_.items()}
+            b_counts = {
+                inv_vocab[idx]: int(val)
+                for idx, val in enumerate(b_sums)
+                if val > 0 and idx in inv_vocab
+            }
+            baseline_counts_cache = (method, b_counts, n_b_tokens)
+    else:
+        b_counts = None
+        n_b_tokens = 0
+
+    surviving = []
+    outlier_members = []
+    for raw_id, member_indices in clusters_by_raw.items():
+        sources = {
+            str(target_sources[i]).strip()
+            for i in member_indices
+            if target_sources[i] and str(target_sources[i]).strip()
+        }
+        has_enough_articles = len(member_indices) >= min_articles
+        has_enough_sources = (len(sources) >= min_sources) if min_sources > 1 and any(target_sources) else True
+        if has_enough_articles and has_enough_sources:
+            surviving.append((raw_id, member_indices, sources))
+        else:
+            outlier_members.extend(member_indices)
+
+    centroid_rows = []
+    centroid_sims = {}
+    for _, member_indices, _ in surviving:
+        sub = T[member_indices]
+        mean_vec = sub.mean(axis=0)
+        centroid = normalize(csr_matrix(mean_vec), norm="l2")
+        centroid_rows.append(centroid)
+        sims = (sub @ centroid.T).toarray().ravel() if issparse(sub) else (sub @ centroid.toarray().ravel())
+        for pos, row_idx in enumerate(member_indices):
+            centroid_sims[row_idx] = float(sims[pos])
+
+    if centroid_rows:
+        C = vstack(centroid_rows)
+        novelties = score_novelty(C, B, top_m=top_m)
+        soft_mat = (T @ C.T).toarray() if issparse(T) else (T @ C.T)
+    else:
+        novelties = np.array([], dtype=float)
+        soft_mat = None
+
+    allowed_statuses = {
+        s.lower() for s in (append_baseline_statuses or ("ongoing", "resurfacing", "decaying"))
+    }
+    matched_base_by_orig = {}
+    if append_baseline_related and has_baseline and centroid_rows and B is not None:
+        base_match_thresh = max(0.14, 1.0 - float(novelty_threshold))
+        base_soft = (B @ C.T).toarray() if issparse(B) else (B @ C.T)
+        for b_pos in range(base_soft.shape[0]):
+            best_pos = int(np.argmax(base_soft[b_pos]))
+            best_sim = float(base_soft[b_pos, best_pos])
+            if best_sim >= base_match_thresh:
+                matched_base_by_orig.setdefault(best_pos, {})[b_pos] = best_sim
+
+        for idx_orig in range(len(surviving)):
+            nov_val = float(novelties[idx_orig]) if len(novelties) > idx_orig else float("nan")
+            if not math.isnan(nov_val) and nov_val < novelty_threshold:
+                col_sims = base_soft[:, idx_orig]
+                top_k_idx = np.argsort(col_sims)[::-1][:top_m]
+                bucket = matched_base_by_orig.setdefault(idx_orig, {})
+                for b_pos in top_k_idx:
+                    b_pos_i = int(b_pos)
+                    b_sim = float(col_sims[b_pos_i])
+                    if b_sim >= 0.10 and b_pos_i not in bucket:
+                        bucket[b_pos_i] = b_sim
+
+    order_map = []
+    for idx_orig, (raw_id, member_indices, sources) in enumerate(surviving):
+        nov = float(novelties[idx_orig]) if len(novelties) > idx_orig else float("nan")
+        order_map.append((idx_orig, member_indices, sources, nov))
+    order_map.sort(key=lambda item: (-len(item[1]), -(item[3] if not math.isnan(item[3]) else -1.0)))
+
+    themes = []
+    assignments = {}
+    baseline_assignments = {}
+    timeline_rows = []
+    used_labels = set()
+
+    for theme_num, (idx_orig, member_indices, sources, nov) in enumerate(order_map, start=1):
+        theme_id = f"T{theme_num:03d}"
+        soft_col = soft_mat[:, idx_orig] if soft_mat is not None else None
+        base_matches = list(matched_base_by_orig.get(idx_orig, {}).items())
+        is_emerging_nov = has_baseline and not math.isnan(nov) and nov >= novelty_threshold
+        use_base_for_status = bool(
+            append_baseline_related
+            and base_matches
+            and (not is_emerging_nov or "emerging" in allowed_statuses)
+        )
+        extra_tl_items = []
+        if use_base_for_status and baseline_dates and baseline_sources:
+            for b_pos, b_sim in base_matches:
+                b_d = baseline_dates[b_pos] if b_pos < len(baseline_dates) else None
+                b_s = baseline_sources[b_pos] if b_pos < len(baseline_sources) else ""
+                extra_tl_items.append((b_d, b_s, b_sim))
+
+        tl, decay_state, cur_a, pk_a, vel, partial_cnt = _compute_awareness_timeline(
+            member_indices,
+            soft_col,
+            target_dates or [],
+            target_sources,
+            half_life_days=half_life_days,
+            partial_thresh=partial_thresh,
+            extra_items=extra_tl_items,
+        )
+
+        if not has_baseline or math.isnan(nov):
+            status = "unverified"
+        elif nov >= novelty_threshold:
+            status = "emerging"
+        elif detect_passed:
+            status = decay_state
+        else:
+            status = "ongoing"
+
+        append_this_theme = bool(append_baseline_related and base_matches and status in allowed_statuses)
+        if use_base_for_status and not append_this_theme:
+            tl, _, cur_a, pk_a, vel, partial_cnt = _compute_awareness_timeline(
+                member_indices,
+                soft_col,
+                target_dates or [],
+                target_sources,
+                half_life_days=half_life_days,
+                partial_thresh=partial_thresh,
+                extra_items=None,
+            )
+
+        c_texts = [target_texts[i] for i in member_indices]
+        if method == "tfcluster":
+            fallback_label, top_terms = label_cluster_ctfidf(
+                c_texts, b_counts, n_b_tokens, min_term_df=min_term_df
+            )
+        else:
+            fallback_label, top_terms = label_cluster_contrastive(c_texts, b_counts, n_b_tokens)
+
+        theme_label = fallback_label
+        if target_titles:
+            latest_idx = max(
+                member_indices,
+                key=lambda i: (
+                    target_timestamps[i] if target_timestamps and target_timestamps[i] is not None else -1.0,
+                    centroid_sims.get(i, 0.0),
+                ),
+            )
+            raw_title = str(target_titles[latest_idx] or "").strip()
+            if raw_title:
+                if len(raw_title) > 95:
+                    theme_label = raw_title[:92].rstrip() + "..."
+                else:
+                    theme_label = raw_title
+        if theme_label in used_labels:
+            theme_label = f"{theme_label} ({theme_id})"
+        used_labels.add(theme_label)
+
+        ner_counter = Counter()
+        if target_ners:
+            for i in member_indices:
+                for tok in target_ners[i].split():
+                    ner_counter[tok] += 1
+        top_ners = ", ".join(ent.replace("_", " ").title() for ent, _ in ner_counter.most_common())
+
+        themes.append({
+            "theme_id": theme_id,
+            "theme_label": theme_label,
+            "theme_status": status,
+            "article_count": len(member_indices),
+            "partial_count": partial_cnt,
+            "unique_sources": len(sources),
+            "novelty_score": nov,
+            "current_awareness": cur_a,
+            "peak_awareness": pk_a,
+            "velocity": vel,
+            "top_ners": top_ners,
+            "top_terms": top_terms,
+            "member_indices": sorted(member_indices),
+        })
+
+        for d_str, a_val, m_cnt, p_cnt, src_cnt, st_t in tl:
+            ratio = round(a_val / pk_a, 4) if pk_a > 0 else 0.0
+            timeline_rows.append({
+                "date": d_str,
+                "theme_id": theme_id,
+                "theme_label": theme_label,
+                "awareness_score": a_val,
+                "max_awareness": round(pk_a, 3),
+                "strength_ratio": ratio,
+                "main_mentions": m_cnt,
+                "partial_mentions": p_cnt,
+                "unique_sources": src_cnt,
+                "state_at_t": st_t,
+            })
+
+        for row_idx in member_indices:
+            assignments[row_idx] = {
+                "theme_id": theme_id,
+                "theme_label": theme_label,
+                "theme_status": status,
+                "centroid_similarity": centroid_sims.get(row_idx, 1.0),
+                "novelty_score": nov,
+                "mention_type": "main",
+                "mention_weight": 1.0,
+            }
+
+        if append_this_theme and baseline_indices:
+            for b_pos, b_sim in base_matches:
+                if b_pos < len(baseline_indices):
+                    orig_b_idx = baseline_indices[b_pos]
+                    baseline_assignments[orig_b_idx] = {
+                        "theme_id": theme_id,
+                        "theme_label": theme_label,
+                        "theme_status": status,
+                        "centroid_similarity": b_sim,
+                        "novelty_score": nov,
+                        "mention_type": "baseline",
+                        "mention_weight": b_sim,
+                    }
+
+    for row_idx in outlier_members:
+        best_weight = 0.0
+        best_theme = None
+        if soft_mat is not None and len(themes) > 0:
+            row_sims = soft_mat[row_idx]
+            best_pos = int(np.argmax(row_sims))
+            if float(row_sims[best_pos]) >= partial_thresh:
+                best_weight = float(row_sims[best_pos])
+                for th in themes:
+                    if row_idx not in th["member_indices"]:
+                        best_theme = th
+                        break
+        assignments[row_idx] = {
+            "theme_id": "OUTLIER",
+            "theme_label": "Outlier",
+            "theme_status": "outlier",
+            "centroid_similarity": best_weight,
+            "novelty_score": float("nan"),
+            "mention_type": "partial" if best_weight >= partial_thresh and best_theme is not None else "none",
+            "mention_weight": best_weight if best_weight >= partial_thresh else 0.0,
+        }
+
+    return themes, assignments, baseline_counts_cache, timeline_rows, baseline_assignments

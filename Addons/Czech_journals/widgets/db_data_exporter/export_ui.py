@@ -40,7 +40,14 @@ def _build_articles_panel(tab):
     box_articles_filter = gui.widgetBox(p_articles, "Articles Filter & Output Options")
 
     a_row1 = QHBoxLayout()
-    a_row1.addWidget(QLabel("Limit:"))
+    tab.chk_limit = gui.checkBox(
+        None,
+        tab.main,
+        "db_limit_enabled",
+        "Limit:",
+        callback=tab.on_limit_toggle_changed,
+    )
+    a_row1.addWidget(tab.chk_limit)
     tab.spin_limit = gui.spin(None, tab.main, "db_limit", 1, 100000)
     a_row1.addWidget(tab.spin_limit)
     tab.combo_articles_limit_mode = gui.comboBox(
@@ -61,7 +68,14 @@ def _build_articles_panel(tab):
     a_row1.addWidget(tab.combo_domain)
     box_articles_filter.layout().addLayout(a_row1)
 
-    box_filter = gui.widgetBox(box_articles_filter, "Timeframe Filter")
+    box_filter = gui.widgetBox(box_articles_filter)
+    tab.chk_timeframe = gui.checkBox(
+        box_filter,
+        tab.main,
+        "db_timeframe_enabled",
+        "Timeframe Filter",
+        callback=tab.on_timeframe_toggle_changed,
+    )
     tab.combo_mode = gui.comboBox(
         box_filter,
         tab.main,
@@ -167,12 +181,6 @@ def _build_articles_panel(tab):
 
     btn_row = QHBoxLayout()
     btn_row.setSpacing(10)
-    tab.btn_delete = gui.button(None, tab, "DELETE SELECTED", callback=tab.delete_selected_data)
-    tab.btn_delete.setFixedHeight(44)
-    tab.btn_delete.setStyleSheet(
-        "QPushButton { font-weight: bold; background-color: #f44336; color: white; border-radius: 4px; font-size: 13px; padding: 0 12px; } "
-        "QPushButton:hover { background-color: #d32f2f; }"
-    )
 
     tab.btn_load = gui.button(None, tab, "EXPORT ARTICLES", callback=tab.export_articles)
     tab.btn_load.setFixedHeight(44)
@@ -187,7 +195,6 @@ def _build_articles_panel(tab):
     tab.btn_save_startup.setStyleSheet("background-color: #607D8B; color: white; border-radius: 4px; font-size: 20px;")
     tab.btn_save_startup.clicked.connect(tab.save_startup_action)
 
-    btn_row.addWidget(tab.btn_delete, 2)
     btn_row.addWidget(tab.btn_load, 5)
     btn_row.addWidget(tab.btn_save_startup)
     box_articles_filter.layout().addLayout(btn_row)

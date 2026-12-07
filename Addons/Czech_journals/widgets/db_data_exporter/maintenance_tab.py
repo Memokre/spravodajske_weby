@@ -1,6 +1,6 @@
 from AnyQt.QtWidgets import (
     QWidget, QVBoxLayout, QGridLayout, QLabel, QPushButton, QMessageBox,
-    QSpinBox, QHBoxLayout
+    QSpinBox, QHBoxLayout, QCheckBox
 )
 from AnyQt.QtCore import QThread, pyqtSignal
 from Orange.widgets import gui
@@ -36,6 +36,10 @@ class MaintenanceTab(QWidget):
         self.lbl_file_size = QLabel("Current Database File Size: Calculating...")
         self.lbl_file_size.setStyleSheet("font-size: 13px; font-weight: bold; color: #333;")
         box_size.layout().addWidget(self.lbl_file_size)
+
+        self.lbl_cache_stats = QLabel("Stanza Word Cache: ... | Model Cache: ...")
+        self.lbl_cache_stats.setStyleSheet("font-size: 12px; color: #555;")
+        box_size.layout().addWidget(self.lbl_cache_stats)
 
         self.btn_vacuum = QPushButton("DEFRAGMENT / COMPACT DATABASE (VACUUM)")
         self.btn_vacuum.setFixedHeight(42)
@@ -103,7 +107,7 @@ class MaintenanceTab(QWidget):
         age_row = QHBoxLayout()
         age_row.setSpacing(8)
 
-        age_label = QLabel("Clear entries not accessed in the last")
+        age_label = QLabel("Not accessed in last")
         age_label.setStyleSheet("font-size: 12px;")
         age_row.addWidget(age_label)
 
@@ -112,34 +116,96 @@ class MaintenanceTab(QWidget):
         self.spin_days.setMaximum(365)
         self.spin_days.setValue(7)
         self.spin_days.setSuffix(" days")
-        self.spin_days.setFixedWidth(90)
+        self.spin_days.setFixedWidth(85)
         age_row.addWidget(self.spin_days)
 
         age_row.addStretch()
+
+        self.btn_clear_old_cache = QPushButton("Clear Old Cache Entries")
+        self.btn_clear_old_cache.setFixedHeight(28)
+        self.btn_clear_old_cache.setStyleSheet(
+            "background-color: #fff3e0; border: 1px solid #e65100; border-radius: 4px; "
+            "font-weight: 500; color: #e65100; padding: 0 10px;"
+        )
+        self.btn_clear_old_cache.clicked.connect(self.confirm_clear_old_cache)
+        age_row.addWidget(self.btn_clear_old_cache)
+
         box_age.layout().addLayout(age_row)
 
         self.lbl_old_count = QLabel("Select a timeframe to see how many entries qualify.")
-        self.lbl_old_count.setStyleSheet("font-size: 11px; color: #555; padding: 2px 0;")
+        self.lbl_old_count.setStyleSheet("font-size: 11px; color: #555; padding: 0;")
         box_age.layout().addWidget(self.lbl_old_count)
 
         self.spin_days.valueChanged.connect(self.refresh_old_cache_count)
 
-        self.btn_clear_old_cache = QPushButton("Clear Old Cache Entries")
-        self.btn_clear_old_cache.setFixedHeight(36)
-        self.btn_clear_old_cache.setStyleSheet(
-            "background-color: #fff3e0; border: 1px solid #e65100; border-radius: 4px; "
-            "font-weight: 500; color: #e65100;"
-        )
-        self.btn_clear_old_cache.clicked.connect(self.confirm_clear_old_cache)
-        box_age.layout().addWidget(self.btn_clear_old_cache)
-
         layout.addWidget(box_age)
+
+        box_limits = gui.widgetBox(self, "Cache Limits")
+        self._saved_limits = database.get_cache_limits()
+
+        stanza_row = QHBoxLayout()
+        self.chk_stanza_limit = QCheckBox("Stanza Word Cache Limit:")
+        self.chk_stanza_limit.setChecked(self._saved_limits["stanza_enabled"])
+        self.spin_stanza_limit = QSpinBox()
+        self.spin_stanza_limit.setRange(1000, 5000000)
+        self.spin_stanza_limit.setSingleStep(10000)
+        self.spin_stanza_limit.setValue(self._saved_limits["stanza_limit"])
+        self.spin_stanza_limit.setEnabled(self._saved_limits["stanza_enabled"])
+        self.spin_stanza_limit.setFixedWidth(115)
+        stanza_row.addWidget(self.chk_stanza_limit)
+        stanza_row.addStretch()
+        stanza_row.addWidget(self.spin_stanza_limit)
+        box_limits.layout().addLayout(stanza_row)
+
+        model_row = QHBoxLayout()
+        self.chk_model_limit = QCheckBox("Model Cache Limit:")
+        self.chk_model_limit.setChecked(self._saved_limits["model_enabled"])
+        self.spin_model_limit = QSpinBox()
+        self.spin_model_limit.setRange(1000, 5000000)
+        self.spin_model_limit.setSingleStep(10000)
+        self.spin_model_limit.setValue(self._saved_limits["model_limit"])
+        self.spin_model_limit.setEnabled(self._saved_limits["model_enabled"])
+        self.spin_model_limit.setFixedWidth(115)
+        model_row.addWidget(self.chk_model_limit)
+        model_row.addStretch()
+        model_row.addWidget(self.spin_model_limit)
+        box_limits.layout().addLayout(model_row)
+
+        limits_btn_row = QHBoxLayout()
+        limits_btn_row.addStretch()
+        self.btn_limits_cancel = QPushButton("Cancel")
+        self.btn_limits_cancel.setEnabled(False)
+        self.btn_limits_cancel.clicked.connect(self.cancel_cache_limits)
+        self.btn_limits_apply = QPushButton("Apply")
+        self.btn_limits_apply.setEnabled(False)
+        self.btn_limits_apply.setStyleSheet(
+            "background-color: #1976d2; color: white; border-radius: 4px; "
+            "font-weight: 500; padding: 4px 14px;"
+        )
+        self.btn_limits_apply.clicked.connect(self.apply_cache_limits)
+        limits_btn_row.addWidget(self.btn_limits_cancel)
+        limits_btn_row.addWidget(self.btn_limits_apply)
+        box_limits.layout().addLayout(limits_btn_row)
+
+        self.chk_stanza_limit.stateChanged.connect(self._on_limits_edited)
+        self.spin_stanza_limit.valueChanged.connect(self._on_limits_edited)
+        self.chk_model_limit.stateChanged.connect(self._on_limits_edited)
+        self.spin_model_limit.valueChanged.connect(self._on_limits_edited)
+
+        layout.addWidget(box_limits)
         layout.addStretch()
 
     def update_storage_size_label(self):
         size = database.get_database_file_size()
         mb = size / (1024 * 1024)
         self.lbl_file_size.setText(f"Current Database File Size: {mb:.2f} MB")
+        try:
+            model_cnt, stanza_cnt = database.get_cache_table_counts()
+            self.lbl_cache_stats.setText(
+                f"Stanza Word Cache: {stanza_cnt:,} entries | Model Cache: {model_cnt:,} entries"
+            )
+        except Exception:
+            self.lbl_cache_stats.setText("Cache counts unavailable.")
 
     def start_vacuum(self):
         if self.vacuum_worker and self.vacuum_worker.isRunning():
@@ -278,3 +344,88 @@ class MaintenanceTab(QWidget):
             )
         except Exception:
             self.lbl_old_count.setText("Could not fetch count.")
+
+    def _on_limits_edited(self):
+        self.spin_stanza_limit.setEnabled(self.chk_stanza_limit.isChecked())
+        self.spin_model_limit.setEnabled(self.chk_model_limit.isChecked())
+        dirty = (
+            self.chk_stanza_limit.isChecked() != self._saved_limits["stanza_enabled"]
+            or self.spin_stanza_limit.value() != self._saved_limits["stanza_limit"]
+            or self.chk_model_limit.isChecked() != self._saved_limits["model_enabled"]
+            or self.spin_model_limit.value() != self._saved_limits["model_limit"]
+        )
+        self.btn_limits_apply.setEnabled(dirty)
+        self.btn_limits_cancel.setEnabled(dirty)
+
+    def cancel_cache_limits(self):
+        for w in (
+            self.chk_stanza_limit,
+            self.spin_stanza_limit,
+            self.chk_model_limit,
+            self.spin_model_limit,
+        ):
+            w.blockSignals(True)
+        self.chk_stanza_limit.setChecked(self._saved_limits["stanza_enabled"])
+        self.spin_stanza_limit.setValue(self._saved_limits["stanza_limit"])
+        self.spin_stanza_limit.setEnabled(self._saved_limits["stanza_enabled"])
+        self.chk_model_limit.setChecked(self._saved_limits["model_enabled"])
+        self.spin_model_limit.setValue(self._saved_limits["model_limit"])
+        self.spin_model_limit.setEnabled(self._saved_limits["model_enabled"])
+        for w in (
+            self.chk_stanza_limit,
+            self.spin_stanza_limit,
+            self.chk_model_limit,
+            self.spin_model_limit,
+        ):
+            w.blockSignals(False)
+        self.btn_limits_apply.setEnabled(False)
+        self.btn_limits_cancel.setEnabled(False)
+
+    def apply_cache_limits(self):
+        new_cfg = {
+            "stanza_enabled": self.chk_stanza_limit.isChecked(),
+            "stanza_limit": self.spin_stanza_limit.value(),
+            "model_enabled": self.chk_model_limit.isChecked(),
+            "model_limit": self.spin_model_limit.value(),
+        }
+        try:
+            model_cnt, stanza_cnt = database.get_cache_table_counts()
+        except Exception:
+            model_cnt, stanza_cnt = 0, 0
+
+        excess_stanza = max(0, stanza_cnt - new_cfg["stanza_limit"]) if new_cfg["stanza_enabled"] else 0
+        excess_model = max(0, model_cnt - new_cfg["model_limit"]) if new_cfg["model_enabled"] else 0
+
+        if excess_stanza > 0 or excess_model > 0:
+            parts = []
+            if excess_stanza > 0:
+                parts.append(f"{excess_stanza:,} Stanza word cache entries")
+            if excess_model > 0:
+                parts.append(f"{excess_model:,} Model cache entries")
+            confirm = QMessageBox.question(
+                self,
+                "Confirm Cache Limit Pruning",
+                "Applying these cache limits will immediately delete:\n\n- "
+                + "\n- ".join(parts)
+                + "\n\nOldest accessed entries will be removed. Continue?",
+                QMessageBox.Yes | QMessageBox.No,
+            )
+            if confirm != QMessageBox.Yes:
+                return
+
+        self._saved_limits = database.save_cache_limits(new_cfg)
+        deleted_stanza = database.prune_lemmas_cache() if new_cfg["stanza_enabled"] else 0
+        deleted_model = database.prune_model_cache() if new_cfg["model_enabled"] else 0
+
+        self.btn_limits_apply.setEnabled(False)
+        self.btn_limits_cancel.setEnabled(False)
+        self.main.log_activity(
+            f"Updated cache limits (Stanza={'ON' if new_cfg['stanza_enabled'] else 'OFF'}:{new_cfg['stanza_limit']}, "
+            f"Model={'ON' if new_cfg['model_enabled'] else 'OFF'}:{new_cfg['model_limit']})."
+        )
+        if (deleted_stanza or 0) > 0 or (deleted_model or 0) > 0:
+            self.main.log_activity(
+                f"Pruned {deleted_stanza or 0} Stanza and {deleted_model or 0} Model cache entries."
+            )
+            self.update_storage_size_label()
+            self.refresh_old_cache_count()

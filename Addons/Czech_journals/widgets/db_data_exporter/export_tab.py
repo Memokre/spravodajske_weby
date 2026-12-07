@@ -28,6 +28,8 @@ class ExportTab(QWidget):
 
         build_export_tab_ui(self)
         self.on_table_changed()
+        self.on_limit_toggle_changed()
+        self.on_timeframe_toggle_changed()
         self.on_mode_changed()
 
     def stop_workers(self):
@@ -71,7 +73,20 @@ class ExportTab(QWidget):
     def get_selected_domains(self):
         return self.combo_domain.get_selected()
 
+    def on_limit_toggle_changed(self):
+        enabled = bool(getattr(self.main, "db_limit_enabled", True))
+        self.spin_limit.setEnabled(enabled)
+        self.combo_articles_limit_mode.setEnabled(enabled)
+
+    def on_timeframe_toggle_changed(self):
+        enabled = bool(getattr(self.main, "db_timeframe_enabled", True))
+        self.combo_mode.setEnabled(enabled)
+        self.stack.setEnabled(enabled)
+        self.refresh_export_ui()
+
     def get_dates(self):
+        if not getattr(self.main, "db_timeframe_enabled", True):
+            return None, None
         return get_dates_from_ui(
             self.combo_mode,
             self.spin_year,
@@ -95,11 +110,9 @@ class ExportTab(QWidget):
         if not stats:
             self.combo_domain.set_options([], [])
             self.btn_load.setEnabled(False)
-            self.btn_delete.setEnabled(False)
             return
 
         self.btn_load.setEnabled(True)
-        self.btn_delete.setEnabled(True)
 
         previously_selected = set(self.main.db_selected_domains or [])
         domain_options = []
@@ -123,7 +136,6 @@ class ExportTab(QWidget):
         self.main.log_activity(f"Error fetching domain stats: {err}")
         self.combo_domain.set_options([], [])
         self.btn_load.setEnabled(False)
-        self.btn_delete.setEnabled(False)
 
     def export_articles(self):
         self.stop_workers()
@@ -143,10 +155,11 @@ class ExportTab(QWidget):
         self.btn_load.setEnabled(False)
         self.btn_load.setText("EXPORTING ARTICLES...")
 
+        limit_val = self.spin_limit.value() if getattr(self.main, "db_limit_enabled", True) else None
         self.worker = DbExportArticlesWorker(
             start,
             end,
-            limit=self.spin_limit.value(),
+            limit=limit_val,
             sort_newest=sort_newest,
             domains=selected_doms,
             cache_filter=getattr(self.main, "db_cache_filter", 2),
@@ -314,6 +327,12 @@ class ExportTab(QWidget):
             self.spin_last_days,
             limit_mode=getattr(self.main, "db_articles_limit_mode", 0),
         )
+        if not getattr(self.main, "db_limit_enabled", True):
+            settings["limit"] = None
+        if not getattr(self.main, "db_timeframe_enabled", True):
+            settings["mode"] = 0
+            settings["start"] = None
+            settings["end"] = None
         self.main.startup_export = True
         self.main.startup_settings = settings
         self.main.log_activity("Saved auto-export startup action!")

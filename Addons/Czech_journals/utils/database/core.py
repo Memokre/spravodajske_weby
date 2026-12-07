@@ -297,3 +297,81 @@ def clear_all_caches():
     clear_lemmatized_articles()
     clear_model_cache_task()
 
+
+_DEFAULT_CACHE_LIMITS = {
+    "stanza_enabled": True,
+    "stanza_limit": 500000,
+    "model_enabled": False,
+    "model_limit": 100000,
+}
+
+
+def get_cache_limits():
+    path = os.path.join(DB_DIR, "cache_limits.json")
+    result = dict(_DEFAULT_CACHE_LIMITS)
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                result["stanza_enabled"] = bool(data.get("stanza_enabled", True))
+                result["stanza_limit"] = max(1000, int(data.get("stanza_limit", 500000)))
+                result["model_enabled"] = bool(data.get("model_enabled", False))
+                result["model_limit"] = max(1000, int(data.get("model_limit", 100000)))
+        except Exception:
+            pass
+    return result
+
+
+def save_cache_limits(cfg):
+    os.makedirs(DB_DIR, exist_ok=True)
+    path = os.path.join(DB_DIR, "cache_limits.json")
+    payload = {
+        "stanza_enabled": bool(cfg.get("stanza_enabled", True)),
+        "stanza_limit": max(1000, int(cfg.get("stanza_limit", 500000))),
+        "model_enabled": bool(cfg.get("model_enabled", False)),
+        "model_limit": max(1000, int(cfg.get("model_limit", 100000))),
+    }
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2)
+    return payload
+
+
+def get_cache_table_counts():
+    init_db()
+    conn = get_connection()
+    try:
+        model_cnt = conn.execute("SELECT COUNT(*) FROM model_cache").fetchone()[0]
+        stanza_cnt = conn.execute("SELECT COUNT(*) FROM stanza_cache").fetchone()[0]
+        return model_cnt, stanza_cnt
+    finally:
+        conn.close()
+
+
+def prune_model_cache(limit=None):
+    if limit is None:
+        cfg = get_cache_limits()
+        if not cfg.get("model_enabled", False):
+            return 0
+        limit = cfg.get("model_limit", 100000)
+    limit = max(1, int(limit))
+    init_db()
+    conn = get_connection()
+    try:
+        count = conn.execute("SELECT COUNT(*) FROM model_cache").fetchone()[0]
+        if count <= limit:
+            return 0
+        conn.execute(
+            "DELETE FROM model_cache WHERE rowid NOT IN ("
+            "SELECT rowid FROM model_cache ORDER BY last_accessed DESC LIMIT ?"
+            ")",
+            (limit,),
+        )
+        deleted = conn.execute("SELECT changes()").fetchone()[0]
+        conn.commit()
+        return deleted
+    except Exception:
+        return 0
+    finally:
+        conn.close()
+

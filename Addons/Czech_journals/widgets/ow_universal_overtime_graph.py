@@ -52,12 +52,15 @@ class OWUniversalOverTimeGraph(OWWidget):
     resizing_enabled = True
 
     target_type = Setting("TOPICS", schema_only=True)
+    y_metric = Setting("AUTO", schema_only=True)
     visual_type = Setting(0, schema_only=True)
     time_mode = Setting(1, schema_only=True)
     use_dominant_topic = Setting(True, schema_only=True)
     normalize_series = Setting(True, schema_only=True)
     remove_empty = Setting(True, schema_only=True)
     min_occurrence = Setting(1, schema_only=True)
+    top_filter_mode = Setting("ALL", schema_only=True)
+    top_filter_val = Setting(15, schema_only=True)
     ner_filter = Setting("ALL", schema_only=True)
     ner_top_n = Setting(8, schema_only=True)
     selected_offsets_daily = Setting([], schema_only=True)
@@ -68,10 +71,10 @@ class OWUniversalOverTimeGraph(OWWidget):
         no_data = Msg("No valid data available for selected target over time.")
 
     class Inputs:
-        corpus = Input("Corpus", Corpus) if Corpus else None
+        corpus = Input("Corpus", Table)
 
     class Outputs:
-        selected_corpus = Output("Selected Corpus", Corpus, default=True) if Corpus else None
+        selected_corpus = Output("Selected Corpus", Table, default=True)
         timeline_table = Output("Timeline Table", Table)
 
     def __init__(self):
@@ -117,10 +120,19 @@ class OWUniversalOverTimeGraph(OWWidget):
         self.combo_target.currentIndexChanged.connect(self._on_target_changed)
         box_target.layout().addWidget(self.combo_target)
 
+        self.y_metric_widget = QWidget()
+        y_metric_layout = QHBoxLayout(self.y_metric_widget)
+        y_metric_layout.setContentsMargins(0, 4, 0, 0)
+        y_metric_layout.addWidget(QLabel("Y-Axis:"))
+        self.combo_y_metric = QComboBox()
+        self.combo_y_metric.currentIndexChanged.connect(self._on_y_metric_changed)
+        y_metric_layout.addWidget(self.combo_y_metric, 1)
+        box_target.layout().addWidget(self.y_metric_widget)
+
         box_visual = gui.widgetBox(self.sidebar, "Visual Type")
         gui.radioButtons(
             box_visual, self, "visual_type",
-            btnLabels=["Lines", "Columns"],
+            btnLabels=["Lines", "Stacked", "Columns"],
             orientation=Qt.Horizontal,
             callback=self._update_chart
         )
@@ -193,6 +205,26 @@ class OWUniversalOverTimeGraph(OWWidget):
             callback=self._debounce_reprocess
         )
 
+        top_row = QHBoxLayout()
+        top_row.addWidget(QLabel("Show:"))
+        self.combo_top_mode = QComboBox()
+        self.combo_top_mode.addItem("All", "ALL")
+        self.combo_top_mode.addItem("Top N", "TOP_N")
+        self.combo_top_mode.addItem("Top %", "TOP_PCT")
+        idx_tm = self.combo_top_mode.findData(self.top_filter_mode)
+        if idx_tm >= 0:
+            self.combo_top_mode.setCurrentIndex(idx_tm)
+        self.combo_top_mode.currentIndexChanged.connect(self._on_top_filter_changed)
+        top_row.addWidget(self.combo_top_mode, 1)
+
+        self.spin_top_filter = QSpinBox()
+        self.spin_top_filter.setRange(1, 500)
+        self.spin_top_filter.setValue(int(self.top_filter_val))
+        self.spin_top_filter.valueChanged.connect(self._on_top_filter_changed)
+        top_row.addWidget(self.spin_top_filter)
+        self.box_filters.layout().addLayout(top_row)
+        self._update_top_filter_controls()
+
         box_legend = gui.widgetBox(self.sidebar, "Tracked Series")
         self.legend_layout = QVBoxLayout()
         scroll = QScrollArea()
@@ -231,11 +263,47 @@ class OWUniversalOverTimeGraph(OWWidget):
         self._stop_workers()
         super().onDeleteWidget()
 
+    def _populate_y_metric_options(self):
+        if not hasattr(self, "combo_y_metric"):
+            return
+        options = []
+        if self.target_type == "THEMES":
+            if self.v_info.get("awareness_score") is not None:
+                options.append(("awareness_score", "Awareness Score"))
+            if self.v_info.get("strength_ratio") is not None:
+                options.append(("strength_ratio", "Strength Ratio (Score / Max)"))
+            if self.v_info.get("max_awareness") is not None:
+                options.append(("max_awareness", "Peak Awareness"))
+            if self.v_info.get("main_mentions") is not None:
+                options.append(("main_mentions", "Main Articles"))
+            if self.v_info.get("main_mentions") is not None and self.v_info.get("partial_mentions") is not None:
+                options.append(("total_mentions", "Total Articles (Main + Partial)"))
+            if self.v_info.get("unique_sources") is not None:
+                options.append(("unique_sources", "Unique Sources"))
+            if not options:
+                options.append(("count", "Article Count"))
+
+        self.combo_y_metric.blockSignals(True)
+        self.combo_y_metric.clear()
+        sel_idx = 0
+        for i, (key, lbl) in enumerate(options):
+            self.combo_y_metric.addItem(lbl, key)
+            if key == self.y_metric:
+                sel_idx = i
+        if options:
+            self.combo_y_metric.setCurrentIndex(sel_idx)
+            self.y_metric = options[sel_idx][0]
+        else:
+            self.y_metric = "AUTO"
+        self.combo_y_metric.blockSignals(False)
+
     def _update_controls_visibility(self):
         is_topic = (self.target_type == "TOPICS")
         is_ner = (self.target_type == "NER")
+        is_themes = (self.target_type == "THEMES")
         self.check_dominant.setVisible(is_topic)
         self.ner_extra_widget.setVisible(is_ner)
+        self.y_metric_widget.setVisible(is_themes)
 
     def _on_load_finished(self, ok):
         if ok:
@@ -246,7 +314,7 @@ class OWUniversalOverTimeGraph(OWWidget):
     def set_corpus(self, corpus):
         self.corpus = corpus
         self.v_info = detect_timeline_variables(self.corpus)
-        self.available_targets = get_available_timeline_targets(self.v_info)
+        self.available_targets = get_available_timeline_targets(self.v_info, self.corpus)
 
         self.combo_target.blockSignals(True)
         self.combo_target.clear()
@@ -260,6 +328,7 @@ class OWUniversalOverTimeGraph(OWWidget):
             self.target_type = self.available_targets[selected_idx][0]
         self.combo_target.blockSignals(False)
 
+        self._populate_y_metric_options()
         self._update_controls_visibility()
         self._reprocess_data()
 
@@ -267,10 +336,30 @@ class OWUniversalOverTimeGraph(OWWidget):
         if idx < 0:
             return
         self.target_type = self.combo_target.currentData()
+        self._populate_y_metric_options()
         self._update_controls_visibility()
         self._reprocess_data()
 
+    def _on_y_metric_changed(self, idx):
+        if idx < 0:
+            return
+        self.y_metric = self.combo_y_metric.currentData()
+        self._debounce_timer.start()
+
     def _debounce_reprocess(self):
+        self._debounce_timer.start()
+
+    def _update_top_filter_controls(self):
+        mode = self.combo_top_mode.currentData() if hasattr(self, "combo_top_mode") else "ALL"
+        if hasattr(self, "spin_top_filter"):
+            self.spin_top_filter.setEnabled(mode != "ALL")
+            self.spin_top_filter.setMaximum(100 if mode == "TOP_PCT" else 500)
+            self.spin_top_filter.setSuffix("%" if mode == "TOP_PCT" else "")
+
+    def _on_top_filter_changed(self):
+        self.top_filter_mode = self.combo_top_mode.currentData()
+        self.top_filter_val = self.spin_top_filter.value()
+        self._update_top_filter_controls()
         self._debounce_timer.start()
 
     def _on_ner_settings_changed(self):
@@ -295,7 +384,8 @@ class OWUniversalOverTimeGraph(OWWidget):
         target_opts = {
             "use_dominant": self.use_dominant_topic,
             "ner_filter": self.ner_filter,
-            "ner_top_n": self.ner_top_n
+            "ner_top_n": self.ner_top_n,
+            "y_metric": self.y_metric,
         }
 
         self.worker = TimelineComputeWorker(
@@ -305,7 +395,9 @@ class OWUniversalOverTimeGraph(OWWidget):
             target_opts,
             normalize=self.normalize_series,
             remove_empty=self.remove_empty,
-            min_occurrence=self.min_occurrence
+            min_occurrence=self.min_occurrence,
+            top_filter_mode=self.top_filter_mode,
+            top_filter_val=self.top_filter_val,
         )
         self.worker.finished.connect(self._on_timeline_computed)
         self.worker.error.connect(self._on_timeline_error)
@@ -513,7 +605,9 @@ class OWUniversalOverTimeGraph(OWWidget):
         json_data = json.dumps(self._build_web_payload())
         json_sel = json.dumps(resolved_indices)
         mode_str = "weekly" if self.time_mode == 1 else "daily"
-        visual_str = "columns" if self.visual_type == 1 else "lines"
+        visual_modes = ("lines", "stacked", "columns")
+        v_idx = max(0, min(len(visual_modes) - 1, int(self.visual_type)))
+        visual_str = visual_modes[v_idx]
         self.webview.page().runJavaScript(
             f"if (window.updateData) window.updateData({json_data}, '{mode_str}', '{visual_str}', {json_sel});"
         )
@@ -534,7 +628,9 @@ class OWUniversalOverTimeGraph(OWWidget):
 
     def send_report(self):
         time_label = "Weekly" if self.time_mode == 1 else "Daily"
-        visual_label = "Columns" if self.visual_type == 1 else "Lines"
+        visual_labels = ("Lines", "Stacked", "Columns")
+        v_idx = max(0, min(len(visual_labels) - 1, int(self.visual_type)))
+        visual_label = visual_labels[v_idx]
         chart_data = getattr(self, "chart_data", None) or {}
         series = chart_data.get("topics", [])
         buckets = chart_data.get("weekly" if self.time_mode == 1 else "daily", [])

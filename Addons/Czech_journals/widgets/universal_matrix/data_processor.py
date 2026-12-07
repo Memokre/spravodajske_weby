@@ -3,12 +3,17 @@ import math
 from collections import Counter, defaultdict
 from Addons.Czech_journals.utils.corpus import (
     detect_corpus_attributes as detect_matrix_variables,
+    discover_usable_domain_targets,
+    find_corpus_variable,
+    get_instance_value,
     parse_date_value,
-    split_ner_tokens
+    split_ner_tokens,
 )
 
-def get_available_matrix_axes(v_info):
+def get_available_matrix_axes(v_info, corpus=None):
     axes = []
+    if v_info.get("theme_label"):
+        axes.append(("THEMES", "Dynamic Themes"))
     if v_info.get("topics"):
         axes.append(("TOPICS", "Topics"))
     if v_info.get("ner_per"):
@@ -28,9 +33,11 @@ def get_available_matrix_axes(v_info):
         axes.append(("SOURCE", "News Sources"))
     if v_info.get("date"):
         axes.append(("MONTH", "Time (Year-Month)"))
+    if corpus is not None:
+        axes.extend(discover_usable_domain_targets(corpus, v_info=v_info, allow_continuous=False))
     return axes
 
-def extract_axis_items_from_row(row, axis_id, v_info):
+def extract_axis_items_from_row(row, axis_id, v_info, all_vars=None):
     if axis_id == "TOPICS":
         var_ref = v_info.get("topics")
         if not var_ref:
@@ -120,6 +127,16 @@ def extract_axis_items_from_row(row, axis_id, v_info):
                 return {src: 1.0}
         return {}
 
+    elif axis_id == "THEMES":
+        t_ref = v_info.get("theme_label")
+        if t_ref:
+            raw = get_instance_value(row, t_ref)
+            if raw is not None:
+                lbl = str(raw).strip()
+                if lbl:
+                    return {lbl: 1.0}
+        return {}
+
     elif axis_id == "MONTH":
         d_ref = v_info.get("date")
         if not d_ref:
@@ -130,12 +147,23 @@ def extract_axis_items_from_row(row, axis_id, v_info):
             return {dt.strftime("%Y-%m"): 1.0}
         return {}
 
+    elif axis_id.startswith("COL::"):
+        col_var = find_corpus_variable(all_vars or [], [axis_id[5:]])
+        if col_var is not None:
+            raw = get_instance_value(row, col_var)
+            if raw is not None:
+                val = str(raw).strip()
+                if val:
+                    return {val: 1.0}
+        return {}
+
     return {}
 
 def compute_matrix_crosstab(corpus, v_info, row_axis, col_axis, metric_mode="COUNT", top_n_row=15, top_n_col=15, min_cell_count=1, filter_empty=True, is_stopped_cb=None):
     if not corpus or len(corpus) == 0:
         return [], [], [], [], {}
 
+    all_vars = list(corpus.domain.variables) + list(corpus.domain.metas)
     row_doc_counts = Counter()
     col_doc_counts = Counter()
     pair_counts = Counter()
@@ -147,8 +175,8 @@ def compute_matrix_crosstab(corpus, v_info, row_axis, col_axis, metric_mode="COU
     for idx, inst in enumerate(corpus):
         if is_stopped_cb and is_stopped_cb():
             return None, None, None, None, None
-        r_items = extract_axis_items_from_row(inst, row_axis, v_info)
-        c_items = extract_axis_items_from_row(inst, col_axis, v_info)
+        r_items = extract_axis_items_from_row(inst, row_axis, v_info, all_vars=all_vars)
+        c_items = extract_axis_items_from_row(inst, col_axis, v_info, all_vars=all_vars)
 
         for r_k in r_items:
             row_doc_counts[r_k] += 1

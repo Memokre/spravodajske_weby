@@ -1,5 +1,6 @@
 import numpy as np
-from Orange.data import Table, Domain, ContinuousVariable, StringVariable
+from Orange.data import Table, Domain, ContinuousVariable, StringVariable, TimeVariable
+from Addons.Czech_journals.utils.funcs import to_unix_timestamp
 
 
 def build_deduplicated_corpus(corpus, canonical_indices, cluster_meta_by_row):
@@ -57,7 +58,7 @@ def build_clusters_table(clusters):
         ],
         metas=[
             StringVariable("Cluster_ID"),
-            StringVariable("Oldest_Date"),
+            TimeVariable("Oldest_Date", have_date=1, have_time=1),
             StringVariable("Canonical_Source"),
             StringVariable("Canonical_Title"),
             StringVariable("Sources"),
@@ -69,10 +70,13 @@ def build_clusters_table(clusters):
     for cl in clusters:
         can = cl["canonical"]
         sources = sorted({m["source"] for m in cl["members"] if m.get("source")})
-        x_rows.append([float(cl["count"]), float(cl["max_dist"])])
+        x_rows.append([
+            float(cl["count"]),
+            float(cl["max_dist"]),
+        ])
         m_rows.append([
             str(cl["cluster_id"]),
-            str(can.get("date_str", "")),
+            to_unix_timestamp(can.get("date_str")),
             str(can.get("source", "")),
             str(can.get("title", "")),
             ", ".join(sources),

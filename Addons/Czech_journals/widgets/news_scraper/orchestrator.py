@@ -39,60 +39,70 @@ def get_available_sources() -> List[str]:
 import re
 
 BOILERPLATE_MARKERS = [
-    r'(?m)^Psali jsme:$', 
-    r'(?m)^Líbil se Vám tento článek\? Podpořte nás',
-    r'(?m)^box PL na Seznam\.cz',
     r'Tyto soubory cookie mohou společnosti třetích stran použít',
-    r'(?m)Kryptoměny-Bitcoin,Ethereum Zlato',
-    r'(?m)Dluhopisy,Podílové fondy',
-    r'(?m)Ropa-PHM,Benzín,Nafta',
-    r'(?m)Pokud potřebujete poradit, napište nám, nebo zavolejte',
-    r'(?m)Na místě zasahují stovky hasičů s výškovou technikou',
-    r'(?m)Část objektu se zbortila',
-    r'(?m)Rozložené lidské tělo! Nemohou určit',
-    r'(?m)Dusno v Babišově koalici',
-    r'(?m)Počet knihkupectví v Litvě',
-    r'(?m)V Irsku podle podniků gangy prohledávají koše',
-    r'(?m)V oteplujícím se Baltském moři sílí pobřežní vlny chladu',
-    r'(?m)Politiky rozzuřilo Juchelkovo chování',
-    r'(?m)Za tohle by se končilo i v Jižním Súdánu',
-    r'Bez souhlasu Economia, a\.s\. je zapovězeno',
     r'Jakékoliv užití obsahu, včetně převzetí článků, je bez souhlasu',
-    r'Vaše nastavení platí pro následující stránky: Aktuálně\.cz',
-    r'Chcete-li používat naše stránky bez reklamy'
+    r'Chcete-li používat naše stránky bez reklamy',
+    r'To view this video please enable JavaScript',
 ]
 
-def clean_article_boilerplate(data: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    if not data or not data.get("full_content"):
-        return data
-    content = data["full_content"]
+
+def clean_boilerplate_text(
+    content: str,
+    author: str = "",
+    extra_markers: Optional[List[str]] = None,
+    prefix_patterns: Optional[List[str]] = None,
+) -> str:
+    if not content:
+        return content
+    for pat in (prefix_patterns or ()):
+        content = re.sub(pat, '', content)
+    if author and len(author.strip()) >= 4:
+        lines = content.splitlines()
+        if lines and lines[0].strip().lower() == author.strip().lower():
+            content = "\n".join(lines[1:]).lstrip()
     content = re.sub(r'(?i)beginning of dialog window\..*?end of dialog window\.\s*(this is a modal window\.)?', '', content, flags=re.DOTALL)
     cutoff = len(content)
-    for marker in BOILERPLATE_MARKERS:
+    for marker in list(BOILERPLATE_MARKERS) + list(extra_markers or ()):
         match = re.search(marker, content)
         if match:
             cutoff = min(cutoff, match.start())
-    data["full_content"] = content[:cutoff].strip()
+    return content[:cutoff].strip()
+
+
+def clean_article_boilerplate(
+    data: Optional[Dict[str, Any]],
+    scraper_module: Any = None,
+) -> Optional[Dict[str, Any]]:
+    if not data or not data.get("full_content"):
+        return data
+    extra_markers = getattr(scraper_module, "BOILERPLATE_MARKERS", None)
+    prefix_patterns = getattr(scraper_module, "PREFIX_PATTERNS", None)
+    data["full_content"] = clean_boilerplate_text(
+        data["full_content"],
+        author=str(data.get("author", "") or ""),
+        extra_markers=extra_markers,
+        prefix_patterns=prefix_patterns,
+    )
     return data
 
-def is_valid_article(data: Optional[Dict[str, Any]]) -> tuple[bool, str]:
-    """
-    Validates if the scraped data represents a legitimate news article.
-    Acts as a bouncer before saving to the database.
-    """
+
+def is_valid_article(data: Optional[Dict[str, Any]], scraper_module: Any = None) -> tuple[bool, str]:
     if not data:
         return False, "No data returned"
-        
+
     title = data.get("title", "").strip()
+    title_l = title.lower()
     if not title or len(title) < 5 or "404" in title or "Not Found" in title:
         return False, "Missing or invalid title"
-        
+
+    title_blacklist = getattr(scraper_module, "TITLE_BLACKLIST", ())
+    if any(bad in title_l for bad in title_blacklist):
+        return False, "Blacklisted title"
+
     content = data.get("full_content", "").strip()
     if len(content) < 150:
         return False, f"Content too short ({len(content)} chars)"
-        
-    # We do NOT enforce strict Date/Author checks since some sites omit them or they are hard to parse.
-    
+
     return True, "Valid"
 
 async def _run_round_robin(
@@ -230,8 +240,8 @@ async def _run_round_robin(
                         ctx = await manager.create_context_for_source(config) 
                         page = await ctx.new_page()
                         data = await module.scrape_article(page, url)
-                        data = clean_article_boilerplate(data)
-                        is_valid, reason = is_valid_article(data)
+                        data = clean_article_boilerplate(data, scraper_module=mod)
+                        is_valid, reason = is_valid_article(data, scraper_module=mod)
                         if is_valid:
                             database.save_article(data)
                             results_by_source[name].append(data)

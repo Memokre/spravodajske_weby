@@ -14,6 +14,16 @@ SCRAPER_CONFIG = {
     "locale": "cs-CZ"
 }
 
+BOILERPLATE_MARKERS = [
+    r'(?m)Kryptoměny-Bitcoin,Ethereum Zlato',
+    r'(?m)Dluhopisy,Podílové fondy',
+    r'(?m)Ropa-PHM,Benzín,Nafta',
+    r'(?m)^Akcie USA,\s*Akcie CZ,\s*DIP',
+    r'(?m)^Podpora v nezaměstnanosti\s*$',
+    r'(?m)^Úřad práce,\s*Mzda,\s*Platy',
+    r'(?m)^Úrokové sazby,\s*Hypotéky',
+]
+
 # --- 2. HARVEST FUNCTION ---
 async def get_front_page_links(page) -> Set[str]:
     unique_urls = set()
@@ -104,13 +114,12 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         author = author_el.get_text(strip=True) if author_el else "Kurzy"
 
         # CONTENT
-        content_parts = []
-        for p in soup.find_all("p"):
-            text = p.get_text(strip=True)
-            if text and len(text) > 20:
-                content_parts.append(text)
-
-        full_content = "\n\n".join(content_parts)
+        from .base_scraper import AbstractScraper
+        full_content = AbstractScraper.extract_clean_soup_body(
+            soup,
+            ["div.news-text", "div#zprava", "div.zprava", "div.article-body", "article", "main"],
+            min_len=21,
+        )
         if not full_content: return None
 
 

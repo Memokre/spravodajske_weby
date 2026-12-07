@@ -1,5 +1,6 @@
 import numpy as np
-from Orange.data import Table, Domain, ContinuousVariable, StringVariable
+from Orange.data import Table, Domain, ContinuousVariable, StringVariable, TimeVariable
+from Addons.Czech_journals.utils.funcs import to_unix_timestamp
 from .parser import safe_float
 
 def clean_var_name(name):
@@ -43,7 +44,7 @@ def build_flattened_table(corpus, articles):
             metas.append(var)
 
     var_title = StringVariable("Title")
-    var_date = StringVariable("Date")
+    var_date = TimeVariable("Date", have_date=1, have_time=1)
     var_author = StringVariable("Author")
     var_publisher = StringVariable("Publisher")
     var_category = StringVariable("Category")
@@ -125,7 +126,7 @@ def build_flattened_table(corpus, articles):
         row_m = []
 
         row_m.append(str(art.get("title", "") or ""))
-        row_m.append(str(art.get("date", "") or ""))
+        row_m.append(to_unix_timestamp(art.get("date")))
         row_m.append(str(art.get("author", "") or ""))
         row_m.append(str(art.get("publisher", "") or ""))
         row_m.append(str(art.get("category", "") or ""))

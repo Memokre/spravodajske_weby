@@ -1,0 +1,76 @@
+from AnyQt.QtCore import Qt
+from AnyQt.QtWidgets import (
+    QHBoxLayout, QLabel, QPushButton,
+    QCheckBox, QLineEdit, QTableWidget, QDoubleSpinBox,
+    QAbstractItemView, QHeaderView
+)
+from Orange.widgets import gui
+
+from .core import STATUS_ORDER
+
+
+def build_dynamic_theme_filter_ui(widget):
+    widget.resize(760, 680)
+    if widget.controlArea.layout() is not None:
+        widget.controlArea.layout().setContentsMargins(5, 5, 5, 5)
+
+    box_mode = gui.widgetBox(widget.controlArea, "Filtering Mode")
+    status_row = QHBoxLayout()
+    widget.status_checks = {}
+    for st in STATUS_ORDER:
+        chk = QCheckBox(st.capitalize())
+        chk.setChecked(st in widget.selected_statuses)
+        chk.stateChanged.connect(widget.on_status_check_changed)
+        widget.status_checks[st] = chk
+        status_row.addWidget(chk)
+    status_row.addStretch(1)
+    status_row.addWidget(QLabel("Min Novelty:"))
+    widget.spin_min_novelty = QDoubleSpinBox()
+    widget.spin_min_novelty.setRange(0.0, 1.0)
+    widget.spin_min_novelty.setSingleStep(0.05)
+    widget.spin_min_novelty.setDecimals(2)
+    widget.spin_min_novelty.setValue(widget.min_novelty)
+    widget.spin_min_novelty.valueChanged.connect(widget.on_min_novelty_changed)
+    status_row.addWidget(widget.spin_min_novelty)
+    box_mode.layout().addLayout(status_row)
+
+    box_themes = gui.widgetBox(widget.controlArea, "Themes")
+
+    toolbar = QHBoxLayout()
+    widget.search_input = QLineEdit()
+    widget.search_input.setPlaceholderText("Search themes...")
+    widget.search_input.textChanged.connect(widget.filter_visible_themes)
+    toolbar.addWidget(widget.search_input)
+
+    widget.btn_all = QPushButton("ALL")
+    widget.btn_all.clicked.connect(widget.select_all_themes)
+    widget.btn_none = QPushButton("NONE")
+    widget.btn_none.clicked.connect(widget.deselect_all_themes)
+    toolbar.addWidget(widget.btn_all)
+    toolbar.addWidget(widget.btn_none)
+    box_themes.layout().addLayout(toolbar)
+
+    widget.themes_table = QTableWidget(0, 6)
+    widget.themes_table.setHorizontalHeaderLabels(["", "Theme", "Status", "Articles", "Sources", "Novelty"])
+    widget.themes_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+    widget.themes_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+    widget.themes_table.setAlternatingRowColors(True)
+    widget.themes_table.setSortingEnabled(True)
+    widget.themes_table.verticalHeader().setVisible(False)
+    header = widget.themes_table.horizontalHeader()
+    header.setSectionResizeMode(0, QHeaderView.Fixed)
+    widget.themes_table.setColumnWidth(0, 28)
+    header.setSectionResizeMode(1, QHeaderView.Stretch)
+    for col, width in ((2, 105), (3, 70), (4, 70), (5, 75)):
+        header.setSectionResizeMode(col, QHeaderView.Interactive)
+        widget.themes_table.setColumnWidth(col, width)
+    widget.themes_table.itemChanged.connect(widget.on_theme_item_changed)
+    box_themes.layout().addWidget(widget.themes_table)
+
+    widget.lbl_summary = QLabel("No corpus connected.")
+    widget.lbl_summary.setStyleSheet("color: #64748b; font-size: 11px; padding: 2px 2px;")
+    box_themes.layout().addWidget(widget.lbl_summary)
+
+    widget.btn_apply = QPushButton("Apply Filter")
+    widget.btn_apply.clicked.connect(widget.apply_filter)
+    widget.controlArea.layout().addWidget(widget.btn_apply)

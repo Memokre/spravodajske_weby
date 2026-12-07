@@ -52,14 +52,12 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             perex = "No perex found"
             
         # Content
-        paragraphs = await page.query_selector_all(".article-content p, article p, .post-content p, .article__content p")
-        content_texts = []
-        for p_tag in paragraphs:
-            text = await p_tag.inner_text()
-            if text.strip():
-                content_texts.append(text.strip())
-        
-        full_content = perex + "\n\n" + "\n".join(content_texts)
+        from .base_scraper import AbstractScraper
+        body_text = await AbstractScraper.extract_clean_page_paragraphs(
+            page,
+            [".article-content", ".post-content", ".article__content", "article"],
+        )
+        full_content = (perex.strip() + "\n\n" + body_text).strip() if perex and perex != "No perex found" else body_text
         
         # Date
         date = ""

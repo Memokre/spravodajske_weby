@@ -44,6 +44,8 @@ SCRAPER_CONFIG = {
     "cookies": MAFRA_CONSENT_COOKIES
 }
 
+TITLE_BLACKLIST = ("neviditelný pes", "vyhrajte auto", "knihu roku podle čtenářů ln")
+
 async def _handle_consent(page):
     if "nastaveni-souhlasu" not in page.url:
         return True
@@ -102,7 +104,7 @@ async def get_front_page_links(page) -> Set[str]:
             await asyncio.sleep(1.0)
         links = await page.eval_on_selector_all("a[href*='lidovky.cz/']", "els => els.map(e => e.href)")
         for link in links:
-            if ".A" in link and "lidovky.cz/" in link and "tv.idnes" not in link and "blog.idnes" not in link:
+            if ".A" in link and "lidovky.cz/" in link and "tv.idnes" not in link and "blog.idnes" not in link and "neviditelnypes" not in link:
                 from .base_scraper import AbstractScraper
                 if AbstractScraper.is_valid_article_url(link, base_domain="lidovky.cz"):
                     unique_urls.add(link)
@@ -112,6 +114,8 @@ async def get_front_page_links(page) -> Set[str]:
 
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
     try:
+        if "neviditelnypes" in url.lower():
+            return None
         context = page.context
         try:
             await context.add_cookies(MAFRA_CONSENT_COOKIES)
@@ -150,7 +154,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
 
         title_el = soup.select_one('h1.arttit, h1[itemprop="name headline"], h1')
         title = title_el.get_text(strip=True) if title_el else ""
-        if title in ["Lidovky.cz", "iDNES.cz"]:
+        if title in ["Lidovky.cz", "iDNES.cz"] or "neviditelný pes" in title.lower():
             title = ""
         if not title:
             return None

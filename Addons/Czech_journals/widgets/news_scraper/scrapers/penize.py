@@ -9,6 +9,11 @@ SCRAPER_CONFIG = {
     "locale": "cs-CZ"
 }
 
+BOILERPLATE_MARKERS = [
+    r'Největší web o osobních financích v Česku je tu s vámi už 25 let',
+    r'Retro galerie:\s*Čtvrt století s Peníze\.cz',
+]
+
 async def get_front_page_links(page) -> Set[str]:
     unique_urls = set()
     try:
@@ -53,15 +58,12 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         else:
             perex = "No perex found"
             
-        # Content
-        paragraphs = await page.query_selector_all(".article p, .article-body p, .content p, .article-content p, .post-content p")
-        content_texts = []
-        for p_tag in paragraphs:
-            text = await p_tag.inner_text()
-            if text.strip():
-                content_texts.append(text.strip())
-        
-        full_content = perex + "\n\n" + "\n".join(content_texts)
+        from .base_scraper import AbstractScraper
+        body_text = await AbstractScraper.extract_clean_page_paragraphs(
+            page,
+            [".article-body", ".article-content", ".post-content", ".content", ".article", "article"],
+        )
+        full_content = (perex.strip() + "\n\n" + body_text).strip() if perex and perex != "No perex found" else body_text
         
         # Date
         date = ""

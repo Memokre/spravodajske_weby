@@ -11,6 +11,18 @@ SCRAPER_CONFIG = {
     "locale": "cs-CZ"
 }
 
+BOILERPLATE_MARKERS = [
+    r'(?m)^Psali jsme:$',
+    r'(?m)^Líbil se Vám tento článek\? Podpořte nás',
+    r'(?m)^box PL na Seznam\.cz',
+    r'(?m)^Štítky\s*$',
+    r'(?m)^Hodnotit\s*$',
+    r'(?m)^Položit dotaz\s*$',
+    r'(?m)^Odpovědi\s*$',
+    r'(?m)^Sympatizovat\s*$',
+    r'(?m)^Profil\s*$',
+]
+
 async def get_front_page_links(page) -> Set[str]:
     unique_urls = set()
     try:
@@ -96,8 +108,11 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                 except:
                     pass
 
-        body_el = soup.select_one("article, main, .article-content, .article-body, #article-content, .section-content")
-        full_content = body_el.get_text(separator="\n", strip=True) if body_el else ""
+        from .base_scraper import AbstractScraper
+        full_content = AbstractScraper.extract_clean_soup_body(
+            soup,
+            [".article-content", ".article-body", "#article-content", ".section-content", "article", "main"],
+        )
 
         if full_content:
             import re

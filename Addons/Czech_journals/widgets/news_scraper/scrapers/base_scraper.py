@@ -1,5 +1,5 @@
 import asyncio
-from typing import Optional, Dict, Set, Any
+from typing import Optional, Dict, Set, Any, List
 from abc import ABC, abstractmethod
 from urllib.parse import urlparse
 from playwright.async_api import async_playwright, Playwright, Browser, BrowserContext, Page
@@ -70,6 +70,63 @@ class AbstractScraper(ABC):
             return True
         except Exception:
             return False
+
+    @staticmethod
+    def extract_clean_soup_body(soup, container_selectors: List[str], min_len: int = 15) -> str:
+        if soup is None:
+            return ""
+        body_el = None
+        for sel in container_selectors:
+            body_el = soup.select_one(sel)
+            if body_el is not None:
+                break
+        if body_el is None:
+            return ""
+
+        noise_selectors = (
+            "nav, aside, footer, header, form, script, style, noscript, "
+            ".related, .recommended, .promo, .ad, .ads, .reklama, "
+            ".paywall, .subscription, .tags, .breadcrumbs, .share, "
+            ".social, .author-box, .comments, "
+            "[class*='related'], [class*='promo'], [class*='paywall'], [class*='newsletter']"
+        )
+        for bad in body_el.select(noise_selectors):
+            bad.decompose()
+
+        parts = []
+        for tag in body_el.find_all(["p", "h2", "h3", "blockquote", "li"]):
+            txt = tag.get_text(" ", strip=True)
+            if txt and len(txt) >= min_len:
+                parts.append(txt)
+        if not parts:
+            txt = body_el.get_text(separator="\n", strip=True)
+            return txt
+        return "\n\n".join(parts)
+
+    @staticmethod
+    async def extract_clean_page_paragraphs(page: Page, container_selectors: List[str], min_len: int = 15) -> str:
+        return await page.evaluate(
+            """([selectors, minLen]) => {
+                let root = null;
+                for (const sel of selectors) {
+                    const el = document.querySelector(sel);
+                    if (el) {
+                        root = el;
+                        break;
+                    }
+                }
+                if (!root) return "";
+                const noiseSel = "nav, aside, footer, header, form, script, style, noscript, .related, .recommended, .promo, .ad, .ads, .reklama, .paywall, .subscription, .tags, .breadcrumbs, .share, .social, .author-box, .comments, [class*='related'], [class*='promo'], [class*='paywall'], [class*='newsletter']";
+                const parts = [];
+                for (const tag of root.querySelectorAll("p, h2, h3, blockquote")) {
+                    if (tag.closest(noiseSel)) continue;
+                    const txt = (tag.innerText || "").trim();
+                    if (txt.length >= minLen) parts.push(txt);
+                }
+                return parts.join("\\n\\n");
+            }""",
+            [container_selectors, min_len],
+        )
 
 class BrowserManager:
     """

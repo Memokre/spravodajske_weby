@@ -9,6 +9,20 @@ SCRAPER_CONFIG = {
     "locale": "cs-CZ"
 }
 
+BOILERPLATE_MARKERS = [
+    r'Bez souhlasu Economia, a\.s\. je zapovězeno',
+    r'Účet s tímto e-mailem již existuje',
+    r'Pro účet\s+již máte aktivní předplatné',
+    r'Můžete si prohlédnout kompletní nabídku,\s*která obsahuje předplatné',
+    r'Zaškrtnutím políčka přijdete o možnost získavat informace',
+    r'Beru na vědomí,\s*že budu dostávat obchodní sdělení',
+    r'(?m)^Odmítnout zasílání\s*$',
+    r'(?m)^S reklamou a bez mobilní aplikace:',
+    r'Zajímají vás další kvalitní články z Hospodářských novin\?',
+    r'Přeji si dostávat obchodní sdělení společnosti Economia',
+    r'Odesláním objednávky beru na vědomí,\s*že mé osobní údaje',
+]
+
 async def get_front_page_links(page) -> Set[str]:
     unique_urls = set()
     try:
@@ -45,17 +59,14 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             else:
                 perex = await perex_elem.inner_text()
         else:
-            perex = "No perex found"
-            
-        # Content
-        paragraphs = await page.query_selector_all("article p, .article-body p, .content p, .article-content p")
-        content_texts = []
-        for p_tag in paragraphs:
-            text = await p_tag.inner_text()
-            if text.strip():
-                content_texts.append(text.strip())
-        
-        full_content = perex + "\n\n" + "\n".join(content_texts)
+            perex = ""
+
+        from .base_scraper import AbstractScraper
+        body_text = await AbstractScraper.extract_clean_page_paragraphs(
+            page,
+            [".article-body", ".article-content", ".content", "article"],
+        )
+        full_content = (perex.strip() + "\n\n" + body_text).strip() if perex else body_text
         
         # Date
         date = ""

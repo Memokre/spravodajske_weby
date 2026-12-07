@@ -99,7 +99,104 @@ def detect_corpus_attributes(corpus) -> Dict[str, Any]:
     v_info["ner_loc"] = find_corpus_variable(all_vars, ['NER_LOC', 'entities_loc', 'ner_loc'])
     v_info["ner_misc"] = find_corpus_variable(all_vars, ['NER_MISC', 'entities_misc', 'ner_misc'])
     v_info["ner_json"] = find_corpus_variable(all_vars, ['NER_JSON', 'entities_json', 'ner_json'])
+    v_info["theme_label"] = find_corpus_variable(all_vars, ['theme_label'])
+    v_info["awareness_score"] = find_corpus_variable(all_vars, ['awareness_score'])
+    v_info["max_awareness"] = find_corpus_variable(all_vars, ['max_awareness'])
+    v_info["strength_ratio"] = find_corpus_variable(all_vars, ['strength_ratio'])
+    v_info["main_mentions"] = find_corpus_variable(all_vars, ['main_mentions'])
+    v_info["partial_mentions"] = find_corpus_variable(all_vars, ['partial_mentions'])
+    v_info["unique_sources"] = find_corpus_variable(all_vars, ['unique_sources'])
     return v_info
+
+
+_UNUSABLE_COL_NAMES = {
+    "url", "link", "source_url", "adresa",
+    "id", "uid", "theme_id", "cluster_id",
+    "title", "headline", "nadpis", "titulek", "canonical_title",
+    "perex", "lead", "abstract", "summary", "anotace",
+    "body", "full_content", "content", "text", "clanek", "obsah",
+    "filtered_content", "cleaned_text", "cleaned_content",
+    "tagged_content", "tokens_json", "lemmatized_content",
+    "topics", "topics_json",
+    "ner_json", "entities_json", "sentiment_json", "entity_sentiment_json",
+}
+
+
+def discover_usable_domain_targets(corpus, v_info=None, allow_continuous=True):
+    if corpus is None or len(corpus) == 0:
+        return []
+
+    from Orange.data import ContinuousVariable, DiscreteVariable, StringVariable, TimeVariable
+
+    known_names = set()
+    if v_info:
+        for k, var in v_info.items():
+            if var is not None and k != "author":
+                known_names.add(var.name)
+
+    all_vars = list(corpus.domain.variables) + list(corpus.domain.metas)
+    sample_n = min(len(corpus), 300)
+    candidates = []
+
+    for var in all_vars:
+        if isinstance(var, TimeVariable):
+            continue
+        if var.name in known_names:
+            continue
+        if var.name.lower() in _UNUSABLE_COL_NAMES:
+            continue
+
+        if isinstance(var, ContinuousVariable):
+            if not allow_continuous:
+                continue
+            vals = set()
+            for i in range(sample_n):
+                val = get_instance_value(corpus[i], var, None)
+                if val is not None:
+                    vals.add(float(val))
+            if len(vals) < 2:
+                continue
+            candidates.append((3, -len(vals), var.name.lower(), f"COL::{var.name}", f"{var.name} (Numeric)"))
+            continue
+
+        if isinstance(var, DiscreteVariable):
+            vals = set()
+            for i in range(sample_n):
+                val = get_instance_value(corpus[i], var, None)
+                if val is not None and str(val).strip():
+                    vals.add(str(val).strip())
+            n_u = len(vals)
+            if n_u < 2 or n_u > 80:
+                continue
+            tier = 0 if n_u <= 30 else 2
+            candidates.append((tier, n_u, var.name.lower(), f"COL::{var.name}", var.name))
+            continue
+
+        if isinstance(var, StringVariable):
+            vals = []
+            distinct = set()
+            has_json = False
+            for i in range(sample_n):
+                val = get_instance_value(corpus[i], var, None)
+                if val is not None:
+                    s = str(val).strip()
+                    if s:
+                        vals.append(s)
+                        distinct.add(s)
+                        if s.startswith("{") or s.startswith("["):
+                            has_json = True
+            if has_json or len(distinct) < 2:
+                continue
+            avg_len = sum(len(s) for s in vals) / max(1, len(vals))
+            if avg_len > 80:
+                continue
+            n_u = len(distinct)
+            if n_u > 40 or (n_u > 15 and n_u / max(1, len(vals)) > 0.6):
+                continue
+            candidates.append((1, n_u, var.name.lower(), f"COL::{var.name}", var.name))
+
+    candidates.sort(key=lambda item: (item[0], item[1], item[2]))
+    return [(key, label) for _, _, _, key, label in candidates]
 
 def get_instance_value(inst, var, default=None):
     if inst is None or not var:
@@ -144,8 +241,9 @@ def parse_date_value(val):
     if not s or s.lower() in ("nan", "?", "none", "null", "unknown", ""):
         return None
     s_cleaned = re.sub(r'(\d+)\.\s*(\d+)\.\s*(\d{4})', r'\1.\2.\3', s)
+    is_iso = bool(re.match(r'^\d{4}-\d{2}-\d{2}', s_cleaned))
     try:
-        dt = pd.to_datetime(s_cleaned, dayfirst=True)
+        dt = pd.to_datetime(s_cleaned, dayfirst=not is_iso)
         if getattr(dt, "tz", None) is not None:
             dt = dt.tz_localize(None)
         return dt

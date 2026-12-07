@@ -109,7 +109,7 @@ class OWUniversalDistributionDiagram(OWWidget):
         self.article_list.clear()
         self.drawer.hide()
         self.v_info = detect_corpus_variables(self.corpus)
-        self.available_targets = get_available_targets(self.v_info)
+        self.available_targets = get_available_targets(self.v_info, self.corpus)
 
         self.combo_target.blockSignals(True)
         self.combo_target.clear()

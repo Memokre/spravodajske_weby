@@ -6,13 +6,17 @@ from Addons.Czech_journals.utils.corpus import (
     NER_PALETTE as NER_CAT_COLORS,
     UNIVERSAL_PALETTE as TOPIC_PALETTE,
     detect_corpus_attributes as detect_corpus_variables,
+    discover_usable_domain_targets,
+    find_corpus_variable,
     get_instance_value as get_inst_val,
     split_ner_tokens as split_ner_items,
 )
 
 
-def get_available_targets(v_info):
+def get_available_targets(v_info, corpus=None):
     targets = []
+    if v_info.get("theme_label"):
+        targets.append(("THEMES", "Dynamic Themes"))
     if v_info.get("topics"):
         targets.append(("TOPICS", "Topics"))
     has_pol = v_info.get("sentiment_json") or v_info.get("pol_var") or v_info.get("p_pos")
@@ -30,6 +34,10 @@ def get_available_targets(v_info):
     )
     if has_ner:
         targets.append(("NER", "Named Entities (NER)"))
+    if v_info.get("source"):
+        targets.append(("SOURCE", "News Sources"))
+    if corpus is not None:
+        targets.extend(discover_usable_domain_targets(corpus, v_info=v_info, allow_continuous=False))
     return targets
 
 
@@ -403,5 +411,51 @@ def extract_ner(corpus, v_info, mode, ner_mode, top_n=10, ner_filter="ALL", inst
                 if ename not in top_names:
                     other_indices.update(idxs)
             entry["article_indices"] = sorted(other_indices)
+        res.append(entry)
+    return res
+
+
+def extract_category_column(corpus, v_info, target_type, mode, inst=None):
+    if target_type == "THEMES":
+        col_var = v_info.get("theme_label")
+    elif target_type == "SOURCE":
+        col_var = v_info.get("source")
+    elif target_type.startswith("COL::"):
+        all_vars = list(corpus.domain.variables) + list(corpus.domain.metas)
+        col_var = find_corpus_variable(all_vars, [target_type[5:]])
+    else:
+        col_var = None
+
+    if col_var is None:
+        return []
+
+    counts = Counter()
+    cat_articles = defaultdict(set)
+    target_rows = [inst] if mode == "ARTICLE" and inst is not None else corpus
+    for idx, row in enumerate(target_rows):
+        raw = get_inst_val(row, col_var)
+        if raw is None:
+            continue
+        val = str(raw).strip()
+        if not val:
+            continue
+        counts[val] += 1
+        if mode != "ARTICLE":
+            cat_articles[val].add(idx)
+
+    total = sum(counts.values())
+    if total <= 0:
+        return []
+
+    res = []
+    for i, (name, cnt) in enumerate(counts.most_common()):
+        entry = {
+            "name": name,
+            "value": cnt / total,
+            "color": TOPIC_PALETTE[i % len(TOPIC_PALETTE)],
+            "count": cnt,
+        }
+        if mode != "ARTICLE":
+            entry["article_indices"] = sorted(cat_articles[name])
         res.append(entry)
     return res

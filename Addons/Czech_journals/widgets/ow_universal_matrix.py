@@ -273,7 +273,7 @@ class OWUniversalMatrix(OWWidget):
     def set_data(self, data):
         self.corpus = data
         self.v_info = detect_matrix_variables(self.corpus)
-        self.available_axes = get_available_matrix_axes(self.v_info)
+        self.available_axes = get_available_matrix_axes(self.v_info, self.corpus)
 
         self.combo_row.blockSignals(True)
         self.combo_col.blockSignals(True)

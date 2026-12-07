@@ -47,6 +47,13 @@ SCRAPER_CONFIG = {
     "cookies": MAFRA_CONSENT_COOKIES
 }
 
+TITLE_BLACKLIST = ("idnes premium", "vyhrajte auto")
+
+BOILERPLATE_MARKERS = [
+    r'(?m)^Připojte se ještě dnes a získejte:',
+    r'Prohlédněte si pohodlně všechny fotografie',
+]
+
 async def _handle_consent(page: Page):
     if "nastaveni-souhlasu" not in page.url:
         return True

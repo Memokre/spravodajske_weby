@@ -12,6 +12,10 @@ SCRAPER_CONFIG = {
     "locale": "cs-CZ"
 }
 
+BOILERPLATE_MARKERS = [
+    r'Staňte se předplatitelem Deníku nebo se přihlaste\.',
+]
+
 # --- 2. POMOCNÉ FUNKCE ---
 
 async def _handle_consent(page):

@@ -13,6 +13,10 @@ SCRAPER_CONFIG = {
     "locale": "cs-CZ"
 }
 
+BOILERPLATE_MARKERS = [
+    r'(?m)Pokud potřebujete poradit, napište nám, nebo zavolejte',
+]
+
 _TISCALI_DOMAIN = "zpravy.tiscali.cz"
 
 _INVALID_PATH_PREFIXES = [

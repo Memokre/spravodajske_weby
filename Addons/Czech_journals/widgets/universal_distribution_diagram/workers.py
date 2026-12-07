@@ -3,7 +3,8 @@ from .data_adapter import (
     extract_topics,
     extract_polarity,
     extract_emotion,
-    extract_ner
+    extract_ner,
+    extract_category_column,
 )
 
 class DistributionComputeWorker(QThread):
@@ -44,6 +45,12 @@ class DistributionComputeWorker(QThread):
                 segments = extract_ner(self.corpus, self.v_info, self.view_mode, self.ner_submode, self.ner_top_n, self.ner_filter, self.inst)
                 ner_mode_label = "Categories" if self.ner_submode == "CATEGORIES" else f"Top {self.ner_top_n} Entities"
                 heading = self.title if self.view_mode == "ARTICLE" else f"Corpus NER ({ner_mode_label})"
+            elif self.target_type in ("THEMES", "SOURCE") or self.target_type.startswith("COL::"):
+                segments = extract_category_column(self.corpus, self.v_info, self.target_type, self.view_mode, self.inst)
+                col_title = "Dynamic Themes" if self.target_type == "THEMES" else (
+                    "News Sources" if self.target_type == "SOURCE" else self.target_type[5:]
+                )
+                heading = self.title if self.view_mode == "ARTICLE" else f"Corpus {col_title} Distribution"
 
             if self.is_stopped:
                 return

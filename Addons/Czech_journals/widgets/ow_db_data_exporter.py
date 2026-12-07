@@ -18,9 +18,9 @@ from Addons.Czech_journals.utils import database
 from Addons.Czech_journals.utils import funcs
 from Addons.Czech_journals.widgets.db_data_exporter.export_tab import ExportTab
 from Addons.Czech_journals.widgets.db_data_exporter.maintenance_tab import MaintenanceTab
+from Addons.Czech_journals.widgets.db_data_exporter.article_maintenance_tab import ArticleMaintenanceTab
 from Addons.Czech_journals.widgets.db_data_exporter.on_start_tab import OnStartTab
 from Addons.Czech_journals.widgets.db_data_exporter.startup_executor import execute_startup_export
-from Addons.Czech_journals.widgets.news_scraper.stats_tab import StatsTab
 
 
 class OWDbDataExporter(CzechJournalsBaseWidget):
@@ -48,6 +48,8 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
     db_model_tasks_selected = Setting(["NER", "TOPIC", "EMOTION", "POLARITY", "ENTITY_SENTIMENT", "INSIGHTS", "THEMES"], schema_only=True)
     db_model_sort = Setting(0, schema_only=True)
     db_articles_limit_mode = Setting(0, schema_only=True)
+    db_limit_enabled = Setting(True, schema_only=True)
+    db_timeframe_enabled = Setting(True, schema_only=True)
     db_timeframe_mode = Setting(0, schema_only=True)
     db_spin_year = Setting(datetime.datetime.now().year, schema_only=True)
     db_combo_month = Setting(datetime.datetime.now().month - 1, schema_only=True)
@@ -82,17 +84,17 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
         self.export_tab = ExportTab(t1, self)
         t1.layout().addWidget(self.export_tab)
 
-        t2 = gui.createTabPage(self.tabs_widget, "Maintenance")
+        t2 = gui.createTabPage(self.tabs_widget, "Cache Maintenance")
         self.maintenance_tab = MaintenanceTab(t2, self)
         t2.layout().addWidget(self.maintenance_tab)
 
-        t3 = gui.createTabPage(self.tabs_widget, "On Start")
-        self.on_start_tab = OnStartTab(t3, self)
-        t3.layout().addWidget(self.on_start_tab)
+        t3 = gui.createTabPage(self.tabs_widget, "Article Maintenance")
+        self.article_maintenance_tab = ArticleMaintenanceTab(t3, self)
+        t3.layout().addWidget(self.article_maintenance_tab)
 
-        t4 = gui.createTabPage(self.tabs_widget, "Stats")
-        self.stats_tab = StatsTab(t4, self)
-        t4.layout().addWidget(self.stats_tab)
+        t4 = gui.createTabPage(self.tabs_widget, "On Start")
+        self.on_start_tab = OnStartTab(t4, self)
+        t4.layout().addWidget(self.on_start_tab)
 
         self.tabs_widget.currentChanged.connect(self.on_tab_changed)
 
@@ -103,11 +105,12 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
     def on_tab_changed(self, index):
         if index == 1:
             self.maintenance_tab.update_storage_size_label()
+            self.maintenance_tab.refresh_old_cache_count()
         elif index == 2:
-            self.on_start_tab.refresh_ui()
+            if not self.article_maintenance_tab.loaded:
+                self.article_maintenance_tab.refresh_all()
         elif index == 3:
-            if not self.stats_tab.loaded:
-                self.stats_tab.refresh_stats()
+            self.on_start_tab.refresh_ui()
 
     def check_startup_export(self):
         execute_startup_export(self)

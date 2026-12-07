@@ -1,4 +1,4 @@
-from .core import init_db, get_connection
+from .core import init_db, get_connection, get_cache_limits
 
 def get_lemmas_batch(raw_texts):
     if not raw_texts:
@@ -57,26 +57,34 @@ def save_lemmas_batch(mapping_data):
         conn.close()
         prune_lemmas_cache()
 
-def prune_lemmas_cache(limit=500000):
+def prune_lemmas_cache(limit=None):
+    if limit is None:
+        cfg = get_cache_limits()
+        if not cfg.get("stanza_enabled", True):
+            return 0
+        limit = cfg.get("stanza_limit", 500000)
+    limit = max(1, int(limit))
     init_db()
     conn = get_connection()
     c = conn.cursor()
     try:
         c.execute("SELECT COUNT(*) FROM stanza_cache")
         count = c.fetchone()[0]
-        if count > limit:
-            # Delete everything not in the top 100000 most recently accessed
-            c.execute(f'''
-                DELETE FROM stanza_cache 
-                WHERE raw_text NOT IN (
-                    SELECT raw_text FROM stanza_cache 
-                    ORDER BY last_accessed DESC, LENGTH(raw_text) ASC 
-                    LIMIT {limit}
-                )
-            ''')
-            conn.commit()
+        if count <= limit:
+            return 0
+        c.execute(
+            "DELETE FROM stanza_cache WHERE raw_text NOT IN ("
+            "SELECT raw_text FROM stanza_cache "
+            "ORDER BY last_accessed DESC, LENGTH(raw_text) ASC "
+            "LIMIT ?"
+            ")",
+            (limit,),
+        )
+        deleted = conn.execute("SELECT changes()").fetchone()[0]
+        conn.commit()
+        return deleted
     except Exception:
-        pass
+        return 0
     finally:
         conn.close()
 

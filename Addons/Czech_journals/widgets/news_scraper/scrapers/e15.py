@@ -11,6 +11,21 @@ SCRAPER_CONFIG = {
     "locale": "cs-CZ"
 }
 
+PREFIX_PATTERNS = [
+    r'^\s*e15\.cz\s*\n+',
+    r'^\s*(?:Byznys|Finexpert|Domácí|Zahraniční|Názory a analýzy|Tech|Krypto|Reality|Auto|Životní styl|Ekonomika|Technologie a média|Průmysl a energetika)\s*\n+',
+]
+
+BOILERPLATE_MARKERS = [
+    r'(?m)^Blesk hráči\s*$',
+    r'(?m)^F1 Sport\s*$',
+    r'(?m)^Blesk\.cz\s*$',
+    r'(?m)^Reklama\s*$',
+    r'(?m)^Doporučujeme\s*$',
+    r'(?m)^Zdravotní pojištění OSVČ\s*$',
+    r'(?m)^Životní pojištění a penzijní produkty\s*$',
+]
+
 async def get_front_page_links(page) -> Set[str]:
     unique_urls = set()
     try:
@@ -62,8 +77,11 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                 date_str = dt_obj.strftime("%Y-%m-%dT%H:%M:%S")
             except: pass
 
-        body_el = soup.select_one("article, main, .article-content, .article-body, #article-content, .article__content")
-        full_content = body_el.get_text(separator="\n", strip=True) if body_el else ""
+        from .base_scraper import AbstractScraper
+        full_content = AbstractScraper.extract_clean_soup_body(
+            soup,
+            [".article-content", ".article-body", "#article-content", ".article__content", ".bbtext", "article", "main"],
+        )
 
         if not full_content: return None
 

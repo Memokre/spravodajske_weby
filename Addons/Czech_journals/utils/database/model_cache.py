@@ -1,5 +1,5 @@
 import os
-from .core import get_connection
+from .core import get_connection, prune_model_cache
 
 def get_model_cache(urls, task_type, model_hash):
     conn = get_connection()
@@ -27,6 +27,7 @@ def save_model_cache(task_type, model_hash, results_dict):
             """, (url, task_type, model_hash, outputs))
     conn.commit()
     conn.close()
+    prune_model_cache()
     
 def clear_model_cache(task_type):
     conn = get_connection()
@@ -34,6 +35,7 @@ def clear_model_cache(task_type):
     c.execute("DELETE FROM model_cache WHERE task_type = ?", (task_type,))
     conn.commit()
     conn.close()
+    prune_model_cache()
 
 
 import hashlib
@@ -91,6 +93,7 @@ def save_entity_sentiment_cache(model_hash, mentions_by_pair):
         )
     conn.commit()
     conn.close()
+    prune_model_cache()
 
 def compute_insights_hash(model_name, level="sub"):
     key = f"{model_name}:{level}"
@@ -133,6 +136,7 @@ def save_insights_cache(model_name, level, stored_n, raw_topics):
     )
     conn.commit()
     conn.close()
+    prune_model_cache()
 
 def clear_insights_cache():
     clear_model_cache("INSIGHTS")
@@ -151,6 +155,7 @@ def clear_topic_cache():
     c.execute("DELETE FROM model_cache WHERE task_type = 'TOPIC'")
     conn.commit()
     conn.close()
+    prune_model_cache()
 
 def get_ner_cleaner_rules():
     conn = get_connection()
@@ -196,6 +201,7 @@ def save_ner_cleaner_rules(rules_dict):
         """, (main_ent, m_hash, _json.dumps(merged_data, ensure_ascii=False)))
     conn.commit()
     conn.close()
+    prune_model_cache()
 
 def clear_ner_cleaner_rules():
     conn = get_connection()
@@ -203,6 +209,7 @@ def clear_ner_cleaner_rules():
     c.execute("DELETE FROM model_cache WHERE task_type = 'NER_RULES'")
     conn.commit()
     conn.close()
+    prune_model_cache()
 
 def get_baseline_cache(profile_hash):
     if not profile_hash:
@@ -234,6 +241,7 @@ def save_baseline_cache(profile_hash, start_date, end_date, profile_data):
     )
     conn.commit()
     conn.close()
+    prune_model_cache()
 
 def clear_theme_cache():
     conn = get_connection()
@@ -241,4 +249,5 @@ def clear_theme_cache():
     c.execute("DELETE FROM model_cache WHERE task_type = 'THEMES'")
     conn.commit()
     conn.close()
+    prune_model_cache()
 

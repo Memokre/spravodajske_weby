@@ -163,9 +163,6 @@ class DatabaseTab(QWidget):
 
         # Action Buttons Row
         btn_row = QHBoxLayout()
-        self.btn_delete = gui.button(None, self, "DELETE SELECTED", callback=self.delete_data)
-        self.btn_delete.setFixedHeight(40)
-        self.btn_delete.setStyleSheet("QPushButton { font-weight: bold; background-color: #f44336; color: white; border-radius: 4px; } QPushButton:hover { background-color: #d32f2f; }")
         
         self.btn_load = gui.button(None, self, "EXPORT ARTICLES", callback=self.load_data)
         self.btn_load.setFixedHeight(40)
@@ -177,7 +174,6 @@ class DatabaseTab(QWidget):
         self.btn_save_startup.setStyleSheet("background-color: #607D8B; color: white; border-radius: 4px; font-size: 18px;")
         self.btn_save_startup.clicked.connect(self.save_startup_action)
         
-        btn_row.addWidget(self.btn_delete, 1)
         btn_row.addWidget(self.btn_load, 4)
         btn_row.addWidget(self.btn_save_startup)
         box_export.layout().addLayout(btn_row)
@@ -319,15 +315,13 @@ class DatabaseTab(QWidget):
         
         if not counts:
             self.grid_layout.addWidget(QLabel("(No data found in DB for this period)"), 0, 0)
-            self.btn_load.setEnabled(True) 
+            self.btn_load.setEnabled(True)
             self.btn_load.setText("REFRESH DATABASE VIEW")
             self.btn_load.setStyleSheet("QPushButton { font-weight: bold; background-color: #FF9800; color: white; border-radius: 4px; } QPushButton:hover { background-color: #4CAF50; }")
-            self.btn_delete.setEnabled(False)
         else:
             self.btn_load.setEnabled(True)
             self.btn_load.setText("EXPORT ARTICLES")
             self.btn_load.setStyleSheet("QPushButton { font-weight: bold; background-color: #FF9800; color: white; border-radius: 4px; } QPushButton:hover { background-color: #4CAF50; }")
-            self.btn_delete.setEnabled(True)
             
             sorted_items = sorted(counts.items())
             for i, (dom, count) in enumerate(sorted_items):
