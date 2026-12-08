@@ -240,8 +240,8 @@ async def _run_round_robin(
                         ctx = await manager.create_context_for_source(config) 
                         page = await ctx.new_page()
                         data = await module.scrape_article(page, url)
-                        data = clean_article_boilerplate(data, scraper_module=mod)
-                        is_valid, reason = is_valid_article(data, scraper_module=mod)
+                        data = clean_article_boilerplate(data, scraper_module=module)
+                        is_valid, reason = is_valid_article(data, scraper_module=module)
                         if is_valid:
                             database.save_article(data)
                             results_by_source[name].append(data)
