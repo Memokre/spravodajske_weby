@@ -8,7 +8,7 @@ Signals
 
 **Inputs**:
 
-- **Corpus**: An Orange Corpus object containing raw or cleaned Czech text.
+- **Corpus**: An Orange Corpus object containing Czech text (run **Lemmatizer** before **Corpus Cleaner**).
 
 **Outputs**:
 
@@ -22,6 +22,7 @@ The **Lemmatizer** widget runs morphological analysis using the Stanford Stanza 
 ### Settings
 
 - **LEMMATIZATION**: Enables or disables lemma extraction during processing.
+- **POS TAGGING**: Enables or disables Part-of-Speech tag output (required downstream by **Corpus Cleaner** for POS filtering).
 - **Multithreading**: Configures parallel processing across multiple CPU worker threads for high-throughput batch lemmatization.
 - **Clear article cache**: Clears cached processed articles to force complete re-evaluation.
 - **Wipe word cache**: Flushes the local word-level morphological dictionary cache.

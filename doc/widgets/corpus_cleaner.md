@@ -1,43 +1,36 @@
 Corpus Cleaner
 ==============
 
-A visual interface for cleaning text, applying POS filters, and lemmatization.
+Filters and normalizes lemmatized/POS-tagged Czech text by word length, POS tags, and known bigrams.
 
 Signals
 -------
 
 **Inputs**:
 
-- **Corpus**: An Orange Corpus object containing the text data to be processed.
+- **Corpus**: An Orange Corpus object preprocessed by **Lemmatizer** (containing `tagged_content` with lemmas and POS tags).
 
 **Outputs**:
 
-- **Corpus**: The processed Corpus with lemmatized and filtered text.
+- **Corpus**: The filtered Corpus with `filtered_content` (and optional retention of original body / `tagged_content`).
 
 Description
 -----------
 
-The **Corpus Cleaner** utilizes the Stanza NLP library to process Czech text. It performs tokenization, lemmatization, and Part-of-Speech (POS) filtering.
+The **Corpus Cleaner** filters tokens produced by the **Lemmatizer** widget. **Lemmatizer** is a prerequisite: connect **Lemmatizer** (with `POS TAGGING` enabled) before **Corpus Cleaner** so POS tags are available in `tagged_content`.
 
-### Text Processing
-
-- **Enable Lemmatization**: If checked, words are converted to their dictionary base form (e.g., "psali" -> "psát").
-- **Case Transformation**:
-  - *lowercase*: Converts all text to lowercase.
-  - *UPPERCASE*: Converts all text to uppercase.
-- **Redownload Models**: Redownloads the Stanza models if models are missing or corrupted.
-
-### Filter Words (POS)
-
-Select which parts of speech to keep. Unchecked categories will be removed from the text:
-- **Nouns (NOUN)**: Keep nouns.
-- **Verbs (VERB)**: Keep verbs.
-- **Adjectives (ADJ)**: Keep adjectives.
-- **Adverbs (ADV)**: Keep adverbs.
-- **Proper Nouns (PROPN)**: Keep proper nouns.
-
-### Constraints & Control
+### Word Length
 
 - **Min Word Length**: If enabled, removes words shorter than the specified character count.
 - **Max Word Length**: If enabled, removes words longer than the specified character count.
-- **Apply Changes**: Runs the cleaner worker on background threads and outputs the filtered corpus. When no changes are pending, the button indicates Applied.
+
+### Filter Words (POS)
+
+- **Apply Known Bigrams**: Joins recognized Czech multi-word expressions/bigrams during filtering.
+- **Allowed POS Tags**: Multi-select dropdown of Part-of-Speech tags discovered from `tagged_content` (`NOUN`, `VERB`, `ADJ`, `ADV`, `PROPN`, etc.). Unchecked categories are removed from `filtered_content`.
+
+### Corpus Retention & Control
+
+- **Keep Original Body**: Retains the original uncleaned body text column in the output Corpus.
+- **Keep Tagged Content**: Retains the `tagged_content` JSON column in the output Corpus.
+- **APPLY FILTER**: Runs the cleaner worker in the background and emits the filtered Corpus.
