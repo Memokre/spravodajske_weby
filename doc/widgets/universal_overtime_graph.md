@@ -9,6 +9,7 @@ Signals
 **Inputs**:
 
 - **Corpus**: An Orange Corpus containing recognized publication date metadata.
+- **Table**: An Orange Table containing a recognized date column (such as `Theme Timeline` from Dynamic Themes).
 
 **Outputs**:
 

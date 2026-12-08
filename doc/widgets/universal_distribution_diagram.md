@@ -9,6 +9,7 @@ Signals
 **Inputs**:
 
 - **Corpus**: An Orange Corpus containing topic, sentiment, or entity annotations.
+- **Table**: An Orange Table containing categorical or annotation columns.
 
 **Outputs**:
 
