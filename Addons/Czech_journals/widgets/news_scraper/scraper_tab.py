@@ -91,7 +91,7 @@ class ScraperTab(QWidget):
         self.btn_save_startup = QPushButton("💾")
         self.btn_save_startup.setFixedSize(40, 40)
         self.btn_save_startup.setToolTip("Save these settings to run automatically when workflow opens")
-        self.btn_save_startup.setStyleSheet("background-color: #607D8B; color: white; border-radius: 4px; font-size: 18px;")
+        self.btn_save_startup.setStyleSheet("QPushButton { background-color: #607D8B; color: white; border-radius: 4px; font-size: 18px; }")
         self.btn_save_startup.clicked.connect(self.save_startup_action)
         
         control_layout.addWidget(self.btn_toggle, 1)

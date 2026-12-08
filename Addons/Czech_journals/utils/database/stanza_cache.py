@@ -23,9 +23,12 @@ def get_lemmas_batch(raw_texts):
                     results[row['raw_text']] = {'lemma': row['lemma_text'], 'pos': row['pos_tag']}
                     hit_texts.append(row['raw_text'])
                 
-                # Update last_accessed for hits (only if older than 24 hours to save write wear)
                 hit_placeholders = ','.join(['?'] * len(hit_texts))
-                c.execute(f"UPDATE stanza_cache SET last_accessed = CURRENT_TIMESTAMP WHERE raw_text IN ({hit_placeholders}) AND (julianday(CURRENT_TIMESTAMP) - julianday(last_accessed)) > 1.0", hit_texts)
+                c.execute(
+                    f"UPDATE stanza_cache SET last_accessed = CURRENT_TIMESTAMP "
+                    f"WHERE raw_text IN ({hit_placeholders}) AND last_accessed < datetime('now', '-16 hours')",
+                    hit_texts,
+                )
         
         conn.commit()
         return results

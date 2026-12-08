@@ -85,7 +85,10 @@ def find_topic_model_file(model_name):
     cfg_file = os.path.join(mdir, "model_config.json")
     if os.path.exists(cfg_file):
         return cfg_file
-    for fname in os.listdir(mdir):
+    for fname in sorted(os.listdir(mdir)):
+        if fname.endswith(".kv"):
+            return os.path.join(mdir, fname)
+    for fname in sorted(os.listdir(mdir)):
         if fname.endswith(".bin") or fname.endswith(".model"):
             return os.path.join(mdir, fname)
     return None
@@ -170,10 +173,16 @@ def load_topic_model(model_file, model_type):
     is_vector = "Word2Vec" in model_type or "GloVe" in model_type
     if is_vector:
         from gensim.models import KeyedVectors
-        try:
-            kv = KeyedVectors.load_word2vec_format(model_file, binary=True, mmap='r')
-        except Exception:
-            kv = KeyedVectors.load_word2vec_format(model_file, binary=True)
+        if model_file.endswith(".kv"):
+            try:
+                kv = KeyedVectors.load(model_file, mmap="r")
+            except Exception:
+                kv = KeyedVectors.load(model_file)
+        else:
+            try:
+                kv = KeyedVectors.load_word2vec_format(model_file, binary=True, mmap='r')
+            except Exception:
+                kv = KeyedVectors.load_word2vec_format(model_file, binary=True)
         centroids_path = os.path.join(os.path.dirname(model_file), "topic_centroids.npy")
         if not os.path.exists(centroids_path):
             raise FileNotFoundError(f"topic_centroids.npy missing for {model_type} at {centroids_path}")

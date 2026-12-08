@@ -66,6 +66,8 @@ class OWNewsScraper(CzechJournalsBaseWidget):
     db_cache_filter = Setting(2, schema_only=True)
     db_selected_domains = Setting([], schema_only=True)
     db_last_n_days = Setting(7, schema_only=True)
+    freeze_outputs = Setting(False, schema_only=True)
+    frozen_snapshot_id = Setting("", schema_only=True)
     
     # --- THREAD SIGNALS ---
     sig_log = pyqtSignal(str)
@@ -131,9 +133,19 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         
         self._worker_thread = None
         self._worker = None
+        self._last_emitted_corpus = None
+
+        from Addons.Czech_journals.utils import funcs
+        funcs.style_freeze_button(
+            self.db_tab.btn_freeze,
+            self.freeze_outputs,
+            export_btn=self.db_tab.btn_load,
+        )
 
         # Execute startup action if configured
         from AnyQt.QtCore import QTimer
+        if self.freeze_outputs and self.frozen_snapshot_id:
+            QTimer.singleShot(300, self._restore_frozen_outputs)
         QTimer.singleShot(1000, self.execute_startup_action)
 
     def on_tab_changed(self, index):
@@ -147,6 +159,28 @@ class OWNewsScraper(CzechJournalsBaseWidget):
     def switch_to_startup_tab(self):
         self.on_start_tab.refresh_ui()
         self.tabs_widget.setCurrentIndex(2)
+
+    def on_freeze_toggled(self, checked):
+        from Addons.Czech_journals.utils import funcs
+        funcs.handle_freeze_toggle(
+            self,
+            checked,
+            self.db_tab.btn_freeze,
+            self.db_tab.btn_load,
+        )
+
+    def _restore_frozen_outputs(self):
+        if not self.freeze_outputs or not self.frozen_snapshot_id:
+            return
+        from Addons.Czech_journals.utils import funcs
+        corpus = funcs.load_frozen_snapshot(self.frozen_snapshot_id)
+        if corpus is None:
+            return
+        self._last_emitted_corpus = corpus
+        if TRY_CORPUS and isinstance(corpus, Corpus):
+            self.Outputs.corpus.send(corpus)
+        self.Outputs.data.send(corpus)
+        self.log_activity(f"Restored frozen outputs ({len(corpus)} rows).")
 
     def execute_startup_action(self):
         execute_startup_action(self)
@@ -210,6 +244,9 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         self.db_tab.refresh_ui()
 
     def process_output(self, rows_or_df):
+        if getattr(self, "freeze_outputs", False):
+            self.log_activity("Outputs are frozen — skipping update.")
+            return
         if rows_or_df is None: return
         data_list = rows_or_df.to_dict('records') if hasattr(rows_or_df, "to_dict") else rows_or_df
         
@@ -228,6 +265,7 @@ class OWNewsScraper(CzechJournalsBaseWidget):
             from Addons.Czech_journals.utils import funcs
             corpus = funcs.transform_to_corpus(data_list)
             if corpus is not None:
+                self._last_emitted_corpus = corpus
                 if TRY_CORPUS and isinstance(corpus, Corpus):
                     self.Outputs.corpus.send(corpus)
                 self.Outputs.data.send(corpus)

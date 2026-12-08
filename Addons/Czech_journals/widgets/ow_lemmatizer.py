@@ -56,6 +56,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
     height = 400
 
     do_lemma = Setting(True, schema_only=True)
+    do_pos = Setting(True, schema_only=True)
     is_multi = Setting(False, schema_only=True)
     num_threads = Setting(2, schema_only=True)
 
@@ -71,19 +72,21 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         self.worker = None
         self.logic = LemmatizerLogic(self.log_activity, lambda: False)
         
-        box = gui.widgetBox(self.controls_panel, "Lemmatization Settings")
-        
+        box = gui.widgetBox(self.controls_panel, "Lemmatization & POS Settings")
+
         gui.checkBox(box, self, "do_lemma", "LEMMATIZATION", callback=self.on_settings_changed)
-        gui.checkBox(box, self, "is_multi", "MULTITHREAD", callback=self.toggle_multithread)
-        
+        chk_pos = gui.checkBox(box, self, "do_pos", "POS TAGGING", callback=self.on_settings_changed)
+        chk_pos.setToolTip("Extracts Universal POS tags (NOUN, VERB, ADJ...) used by Corpus Cleaner.")
+        gui.checkBox(box, self, "is_multi", "MULTIPROCESS", callback=self.toggle_multithread)
+
         self.spin_threads = gui.spin(
             box, self, "num_threads", 1, 16, step=1,
-            label="THREADS:"
+            label="WORKERS:"
         )
         self.toggle_multithread()
 
         self.controls_layout.addSpacing(20)
-        self.apply_btn = self.build_action_button("START LEMMATIZATION")
+        self.apply_btn = self.build_action_button("START PROCESSING")
         self.apply_btn.setEnabled(False)
         self.apply_btn.clicked.connect(self.commit)
         self.controls_layout.addWidget(self.apply_btn)
@@ -102,14 +105,15 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         current_settings = self.get_current_settings()
         if not hasattr(self, '_last_applied_settings') or self._last_applied_settings != current_settings:
             self.apply_btn.setEnabled(True)
-            self.apply_btn.setText("START LEMMATIZATION")
+            self.apply_btn.setText("START PROCESSING")
         else:
             self.apply_btn.setEnabled(False)
-            self.apply_btn.setText("START LEMMATIZATION")
+            self.apply_btn.setText("START PROCESSING")
 
     def get_current_settings(self):
         return {
-            "do_lemma": self.do_lemma
+            "do_lemma": self.do_lemma,
+            "do_pos": self.do_pos,
         }
 
     @Inputs.corpus
@@ -122,7 +126,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
             self.log_activity("Data disconnected.")
             self.Outputs.corpus.send(None)
             self.apply_btn.setEnabled(False)
-            self.apply_btn.setText("START LEMMATIZATION")
+            self.apply_btn.setText("START PROCESSING")
 
     def commit(self):
         if not self.corpus:
@@ -136,13 +140,14 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
 
         self._last_applied_settings = self.get_current_settings()
         self.apply_btn.setEnabled(False)
-        self.apply_btn.setText("START LEMMATIZATION")
+        self.apply_btn.setText("START PROCESSING")
         self.progressBarInit()
-        
+
         settings = {
             "do_lemma": self.do_lemma,
+            "do_pos": self.do_pos,
             "is_multi": self.is_multi,
-            "num_threads": self.num_threads
+            "num_threads": self.num_threads,
         }
         
         self.worker = LemmatizerWorker(self.logic, self.corpus, settings)

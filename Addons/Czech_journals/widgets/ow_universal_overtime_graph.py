@@ -71,7 +71,8 @@ class OWUniversalOverTimeGraph(OWWidget):
         no_data = Msg("No valid data available for selected target over time.")
 
     class Inputs:
-        corpus = Input("Corpus", Table)
+        corpus = Input("Corpus", Corpus if Corpus else Table)
+        table = Input("Table", Table)
 
     class Outputs:
         selected_corpus = Output("Selected Corpus", Table, default=True)
@@ -80,6 +81,9 @@ class OWUniversalOverTimeGraph(OWWidget):
     def __init__(self):
         super().__init__()
         self.corpus = None
+        self._corpus_input = None
+        self._table_input = None
+        self._last_input_kind = None
         self.v_info = {}
         self.available_targets = []
         self._html_loaded = False
@@ -310,9 +314,17 @@ class OWUniversalOverTimeGraph(OWWidget):
             self._html_loaded = True
             self._update_chart()
 
-    @Inputs.corpus
-    def set_corpus(self, corpus):
-        self.corpus = corpus
+    def _apply_active_input(self):
+        if self._last_input_kind == "table" and self._table_input is not None:
+            active = self._table_input
+        elif self._last_input_kind == "corpus" and self._corpus_input is not None:
+            active = self._corpus_input
+        elif self._table_input is not None:
+            active = self._table_input
+        else:
+            active = self._corpus_input
+
+        self.corpus = active
         self.v_info = detect_timeline_variables(self.corpus)
         self.available_targets = get_available_timeline_targets(self.v_info, self.corpus)
 
@@ -331,6 +343,24 @@ class OWUniversalOverTimeGraph(OWWidget):
         self._populate_y_metric_options()
         self._update_controls_visibility()
         self._reprocess_data()
+
+    @Inputs.corpus
+    def set_corpus(self, corpus):
+        self._corpus_input = corpus
+        if corpus is not None:
+            self._last_input_kind = "corpus"
+        elif self._table_input is not None:
+            self._last_input_kind = "table"
+        self._apply_active_input()
+
+    @Inputs.table
+    def set_table(self, table):
+        self._table_input = table
+        if table is not None:
+            self._last_input_kind = "table"
+        elif self._corpus_input is not None:
+            self._last_input_kind = "corpus"
+        self._apply_active_input()
 
     def _on_target_changed(self, idx):
         if idx < 0:

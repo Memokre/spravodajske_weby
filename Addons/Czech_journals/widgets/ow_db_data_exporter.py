@@ -64,6 +64,8 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
     db_last_n_days = Setting(7, schema_only=True)
     startup_export = Setting(False, schema_only=True)
     startup_settings = Setting({}, schema_only=True)
+    freeze_outputs = Setting(False, schema_only=True)
+    frozen_snapshot_id = Setting("", schema_only=True)
 
     TRY_CORPUS = TRY_CORPUS
 
@@ -99,23 +101,56 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
         self.tabs_widget.currentChanged.connect(self.on_tab_changed)
 
         database.init_db()
+        self._last_emitted_corpus = None
+        funcs.style_freeze_button(
+            self.export_tab.btn_freeze,
+            self.freeze_outputs,
+            export_btn=self.export_tab.btn_load,
+        )
+        self.resize(860, 620)
 
+        if self.freeze_outputs and self.frozen_snapshot_id:
+            QTimer.singleShot(300, self._restore_frozen_outputs)
         QTimer.singleShot(1000, self.check_startup_export)
 
     def on_tab_changed(self, index):
         if index == 1:
             self.maintenance_tab.update_storage_size_label()
             self.maintenance_tab.refresh_old_cache_count()
+            self.maintenance_tab.refresh_old_tagged_count()
         elif index == 2:
             if not self.article_maintenance_tab.loaded:
                 self.article_maintenance_tab.refresh_all()
         elif index == 3:
             self.on_start_tab.refresh_ui()
 
+    def on_freeze_toggled(self, checked):
+        funcs.handle_freeze_toggle(
+            self,
+            checked,
+            self.export_tab.btn_freeze,
+            self.export_tab.btn_load,
+        )
+
+    def _restore_frozen_outputs(self):
+        if not self.freeze_outputs or not self.frozen_snapshot_id:
+            return
+        corpus = funcs.load_frozen_snapshot(self.frozen_snapshot_id)
+        if corpus is None:
+            return
+        self._last_emitted_corpus = corpus
+        if TRY_CORPUS and isinstance(corpus, Corpus):
+            self.Outputs.corpus.send(corpus)
+        self.Outputs.data.send(corpus)
+        self.log_activity(f"Restored frozen outputs ({len(corpus)} rows).")
+
     def check_startup_export(self):
         execute_startup_export(self)
 
     def process_output(self, rows_or_df):
+        if getattr(self, "freeze_outputs", False):
+            self.log_activity("Outputs are frozen — skipping export update.")
+            return
         if rows_or_df is None:
             return
         data_list = rows_or_df.to_dict('records') if hasattr(rows_or_df, "to_dict") else rows_or_df
@@ -132,6 +167,7 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
         try:
             corpus = funcs.transform_to_corpus(data_list)
             if corpus is not None:
+                self._last_emitted_corpus = corpus
                 if TRY_CORPUS and isinstance(corpus, Corpus):
                     self.Outputs.corpus.send(corpus)
                 self.Outputs.data.send(corpus)

@@ -192,11 +192,18 @@ def _build_articles_panel(tab):
     tab.btn_save_startup = QPushButton("💾")
     tab.btn_save_startup.setFixedSize(44, 44)
     tab.btn_save_startup.setToolTip("Save these settings to run automatically when workflow opens")
-    tab.btn_save_startup.setStyleSheet("background-color: #607D8B; color: white; border-radius: 4px; font-size: 20px;")
+    tab.btn_save_startup.setStyleSheet("QPushButton { background-color: #607D8B; color: white; border-radius: 4px; font-size: 20px; }")
     tab.btn_save_startup.clicked.connect(tab.save_startup_action)
+
+    tab.btn_freeze = QPushButton("❄️")
+    tab.btn_freeze.setCheckable(True)
+    tab.btn_freeze.setFixedSize(44, 44)
+    tab.btn_freeze.setToolTip("FREEZE CURRENT\nOUTPUTS")
+    tab.btn_freeze.toggled.connect(tab.main.on_freeze_toggled)
 
     btn_row.addWidget(tab.btn_load, 5)
     btn_row.addWidget(tab.btn_save_startup)
+    btn_row.addWidget(tab.btn_freeze)
     box_articles_filter.layout().addLayout(btn_row)
 
     l_articles.addStretch()

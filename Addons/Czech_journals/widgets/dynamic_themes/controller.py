@@ -3,7 +3,12 @@ from AnyQt.QtCore import Qt
 from AnyQt.QtGui import QBrush, QColor, QFont
 from AnyQt.QtWidgets import QTreeWidgetItem
 
-from Addons.Czech_journals.utils.corpus import get_instance_value
+from Addons.Czech_journals.utils.corpus import (
+    detect_corpus_attributes,
+    find_corpus_variable,
+    get_instance_value,
+    parse_date_value,
+)
 from .table_builder import (
     build_classified_target,
     build_themes_summary,
@@ -57,12 +62,78 @@ def _sorted_themes(widget):
     return sorted(widget._themes, key=key_fn, reverse=reverse)
 
 
+def _build_baseline_child_items(widget, baseline_members, italic_font):
+    if not baseline_members or widget.baseline_corpus is None:
+        return []
+    b_corpus = widget.baseline_corpus
+    b_vars = widget._baseline_attr_vars or detect_corpus_attributes(b_corpus)
+    var_title = b_vars.get("title")
+    var_source = b_vars.get("source")
+    var_author = b_vars.get("author")
+    var_date = b_vars.get("date")
+    var_scraped = find_corpus_variable(
+        list(b_corpus.domain.variables) + list(b_corpus.domain.metas),
+        ["scraped_at"],
+    )
+    entries = []
+    n_b = len(b_corpus)
+    for orig_b_idx, b_sim in baseline_members:
+        if orig_b_idx < 0 or orig_b_idx >= n_b:
+            continue
+        inst = b_corpus[orig_b_idx]
+        title_val = get_instance_value(inst, var_title, None)
+        title = str(title_val).strip() if title_val else f"Baseline {orig_b_idx + 1}"
+        src = str(get_instance_value(inst, var_source, "") or "").strip()
+        auth = str(get_instance_value(inst, var_author, "") or "").strip()
+        raw_date = get_instance_value(inst, var_date, None)
+        dt = parse_date_value(raw_date)
+        if dt is None and var_scraped is not None:
+            raw_scraped = get_instance_value(inst, var_scraped, None)
+            dt = parse_date_value(raw_scraped)
+            if dt is not None:
+                raw_date = raw_scraped
+        date_str = dt.strftime("%Y-%m-%d %H:%M") if dt is not None else (
+            str(raw_date).strip() if raw_date is not None else ""
+        )
+        ts = dt.timestamp() if dt is not None else float("inf")
+        entries.append((ts, -float(b_sim), orig_b_idx, title, src, date_str, float(b_sim), auth))
+    entries.sort(key=lambda x: (x[0], x[1]))
+    bg_brush = QBrush(QColor(248, 250, 252))
+    fg_brush = QBrush(QColor(71, 85, 105))
+    items = []
+    for _, _, orig_b_idx, title, src, date_str, b_sim, auth in entries:
+        child = QTreeWidgetItem([
+            title,
+            src,
+            "BASELINE",
+            date_str,
+            f"{b_sim:.2f}",
+            "",
+            auth,
+            "",
+        ])
+        child.setTextAlignment(2, Qt.AlignCenter)
+        child.setFont(0, italic_font)
+        child.setFont(2, italic_font)
+        for col in range(8):
+            child.setBackground(col, bg_brush)
+            child.setForeground(col, fg_brush)
+        child.setData(0, Qt.UserRole, {
+            "type": "baseline_article",
+            "idx": orig_b_idx,
+        })
+        items.append(child)
+    return items
+
+
 def render_themes(widget):
     widget.theme_tree.blockSignals(True)
     widget.theme_tree.clear()
 
     bold_font = QFont()
     bold_font.setBold(True)
+    italic_font = QFont()
+    italic_font.setItalic(True)
 
     meta_by_idx = {m["row_idx"]: m for m in widget._target_meta}
     assignments = widget._assignments
@@ -74,7 +145,9 @@ def render_themes(widget):
         pk_a = th.get("peak_awareness", 0.0)
         aware_str = f"{cur_a:.1f} / {pk_a:.1f}" if pk_a > 0 else "-"
         status = th.get("theme_status", "unverified")
-        art_str = f"{th.get('article_count', 0)} (+{th.get('partial_count', 0)})"
+        base_members = th.get("baseline_members", []) if widget.append_baseline_related else []
+        base_items = _build_baseline_child_items(widget, base_members, italic_font)
+        art_str = str(th.get("article_count", 0))
 
         theme_item = QTreeWidgetItem([
             th.get("theme_label", ""),
@@ -103,6 +176,14 @@ def render_themes(widget):
             "type": "theme",
             "indices": list(th.get("member_indices", [])),
         })
+        rule_info = th.get("baseline_rule")
+        if rule_info:
+            anchors_str = ", ".join(rule_info.get("anchors", []))
+            broad_str = ", ".join(rule_info.get("broad", []))
+            theme_item.setToolTip(0, f"Baseline rule\nAnchors: {anchors_str}\nBroad: {broad_str}")
+
+        for base_child in base_items:
+            theme_item.addChild(base_child)
 
         members_sorted = sorted(
             th.get("member_indices", []),
@@ -165,7 +246,7 @@ def emit_selected_corpus(widget):
         payload = item.data(0, Qt.UserRole) or {}
         if payload.get("type") == "theme":
             selected_indices.update(payload.get("indices", []))
-        elif payload.get("idx") is not None:
+        elif payload.get("type") == "article" and payload.get("idx") is not None:
             selected_indices.add(payload["idx"])
 
     if not selected_indices:
@@ -180,28 +261,40 @@ def emit_selected_corpus(widget):
 
 
 def open_item_in_drawer(widget, item):
-    if widget.target_corpus is None:
-        return
     payload = item.data(0, Qt.UserRole) or {}
-    row_idx = payload.get("idx")
-    if row_idx is None:
-        indices = payload.get("indices") or []
-        row_idx = indices[0] if indices else None
-    if row_idx is None or row_idx < 0 or row_idx >= len(widget.target_corpus):
-        return
+    item_type = payload.get("type")
+    if item_type == "baseline_article":
+        corpus = widget.baseline_corpus
+        if corpus is None:
+            return
+        row_idx = payload.get("idx")
+        if row_idx is None or row_idx < 0 or row_idx >= len(corpus):
+            return
+        attr_vars = widget._baseline_attr_vars or detect_corpus_attributes(corpus)
+    else:
+        corpus = widget.target_corpus
+        if corpus is None:
+            return
+        row_idx = payload.get("idx")
+        if row_idx is None:
+            indices = payload.get("indices") or []
+            row_idx = indices[0] if indices else None
+        if row_idx is None or row_idx < 0 or row_idx >= len(corpus):
+            return
+        attr_vars = widget._attr_vars
 
-    inst = widget.target_corpus[row_idx]
-    var_title = widget._attr_vars.get("title")
+    inst = corpus[row_idx]
+    var_title = attr_vars.get("title")
     title_val = get_instance_value(inst, var_title, None)
     title = str(title_val) if title_val else f"Article {row_idx + 1}"
 
     widget.drawer.render_from_corpus(
         inst,
         var_title,
-        widget._attr_vars.get("source"),
-        widget._attr_vars.get("author"),
-        widget._attr_vars.get("date"),
-        widget._attr_vars.get("body"),
+        attr_vars.get("source"),
+        attr_vars.get("author"),
+        attr_vars.get("date"),
+        attr_vars.get("body"),
         title,
     )
     widget.drawer.show()

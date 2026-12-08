@@ -132,7 +132,7 @@ def infer_topic_distributions(model_info, data_items, threshold=0.001, level="su
             vecs = [kv[w] for w in tokens if w in kv]
             if not vecs:
                 continue
-            doc_vec = np.mean(vecs, axis=0)
+            doc_vec = np.mean(vecs, axis=0, dtype=np.float32)
             if mean_vec is not None:
                 doc_vec = doc_vec - mean_vec
             doc_norm = np.linalg.norm(doc_vec)

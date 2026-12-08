@@ -7,6 +7,10 @@ def is_model_downloaded(model_name):
     if not model_file or not os.path.exists(model_file):
         return False
     if "word2vec" in model_name.lower() or "glove" in model_name.lower():
+        if model_file.endswith(".kv"):
+            vectors_path = f"{model_file}.vectors.npy"
+            if not os.path.exists(vectors_path):
+                return False
         centroids_path = os.path.join(os.path.dirname(model_file), "topic_centroids.npy")
         if not os.path.exists(centroids_path):
             return False

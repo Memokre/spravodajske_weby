@@ -28,11 +28,11 @@ class MaintenanceTab(QWidget):
         self.vacuum_worker = None
 
         layout = QVBoxLayout()
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(12)
+        layout.setContentsMargins(8, 6, 8, 6)
+        layout.setSpacing(6)
         self.setLayout(layout)
 
-        box_size = gui.widgetBox(self, "Database Storage & Defragmentation")
+        box_size = gui.widgetBox(self, "Database Storage")
         self.lbl_file_size = QLabel("Current Database File Size: Calculating...")
         self.lbl_file_size.setStyleSheet("font-size: 13px; font-weight: bold; color: #333;")
         box_size.layout().addWidget(self.lbl_file_size)
@@ -40,62 +40,56 @@ class MaintenanceTab(QWidget):
         self.lbl_cache_stats = QLabel("Stanza Word Cache: ... | Model Cache: ...")
         self.lbl_cache_stats.setStyleSheet("font-size: 12px; color: #555;")
         box_size.layout().addWidget(self.lbl_cache_stats)
-
-        self.btn_vacuum = QPushButton("DEFRAGMENT / COMPACT DATABASE (VACUUM)")
-        self.btn_vacuum.setFixedHeight(42)
-        self.btn_vacuum.setStyleSheet("QPushButton { font-weight: bold; background-color: #673AB7; color: white; border-radius: 4px; font-size: 12px; } QPushButton:hover { background-color: #512DA8; }")
-        self.btn_vacuum.clicked.connect(self.start_vacuum)
-        box_size.layout().addWidget(self.btn_vacuum)
         layout.addWidget(box_size)
 
         box_cache = gui.widgetBox(self, "Maintenance")
         btn_grid = QGridLayout()
-        btn_grid.setSpacing(8)
+        btn_grid.setSpacing(5)
 
         self.btn_clear_stanza = QPushButton("Clear Stanza Word Cache")
-        self.btn_clear_stanza.setFixedHeight(36)
+        self.btn_clear_stanza.setFixedHeight(28)
         self.btn_clear_stanza.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
         self.btn_clear_stanza.clicked.connect(lambda: self.confirm_cache_clear("stanza"))
         btn_grid.addWidget(self.btn_clear_stanza, 0, 0, 1, 2)
 
         self.btn_clear_ner = QPushButton("Clear NER Predictions")
-        self.btn_clear_ner.setFixedHeight(36)
+        self.btn_clear_ner.setFixedHeight(28)
         self.btn_clear_ner.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
         self.btn_clear_ner.clicked.connect(lambda: self.confirm_cache_clear("ner"))
         btn_grid.addWidget(self.btn_clear_ner, 1, 0)
 
         self.btn_clear_sentiment = QPushButton("Clear Sentiment Predictions")
-        self.btn_clear_sentiment.setFixedHeight(36)
+        self.btn_clear_sentiment.setFixedHeight(28)
         self.btn_clear_sentiment.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
         self.btn_clear_sentiment.clicked.connect(lambda: self.confirm_cache_clear("sentiment"))
         btn_grid.addWidget(self.btn_clear_sentiment, 1, 1)
 
         self.btn_clear_topics = QPushButton("Clear Topic Predictions")
-        self.btn_clear_topics.setFixedHeight(36)
+        self.btn_clear_topics.setFixedHeight(28)
         self.btn_clear_topics.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
         self.btn_clear_topics.clicked.connect(lambda: self.confirm_cache_clear("topic"))
         btn_grid.addWidget(self.btn_clear_topics, 2, 0)
 
         self.btn_clear_insights = QPushButton("Clear Topic Insights Cache")
-        self.btn_clear_insights.setFixedHeight(36)
+        self.btn_clear_insights.setFixedHeight(28)
         self.btn_clear_insights.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
         self.btn_clear_insights.clicked.connect(lambda: self.confirm_cache_clear("insights"))
         btn_grid.addWidget(self.btn_clear_insights, 2, 1)
 
         self.btn_clear_entity_sentiment = QPushButton("Clear Entity Sentiment Cache")
-        self.btn_clear_entity_sentiment.setFixedHeight(36)
+        self.btn_clear_entity_sentiment.setFixedHeight(28)
         self.btn_clear_entity_sentiment.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
         self.btn_clear_entity_sentiment.clicked.connect(lambda: self.confirm_cache_clear("entity_sentiment"))
         btn_grid.addWidget(self.btn_clear_entity_sentiment, 3, 0)
 
         self.btn_clear_ner_rules = QPushButton("Clear NER Cleaner Rules")
-        self.btn_clear_ner_rules.setFixedHeight(36)
+        self.btn_clear_ner_rules.setFixedHeight(28)
         self.btn_clear_ner_rules.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
         self.btn_clear_ner_rules.clicked.connect(lambda: self.confirm_cache_clear("ner_rules"))
         btn_grid.addWidget(self.btn_clear_ner_rules, 3, 1)
 
         self.btn_clear_themes = QPushButton("Clear Theme Cache")
-        self.btn_clear_themes.setFixedHeight(36)
+        self.btn_clear_themes.setFixedHeight(28)
         self.btn_clear_themes.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
         self.btn_clear_themes.clicked.connect(lambda: self.confirm_cache_clear("themes"))
         btn_grid.addWidget(self.btn_clear_themes, 4, 0, 1, 2)
@@ -103,7 +97,7 @@ class MaintenanceTab(QWidget):
         box_cache.layout().addLayout(btn_grid)
         layout.addWidget(box_cache)
 
-        box_age = gui.widgetBox(self, "Clear Old Model Cache")
+        box_age = gui.widgetBox(self, "Clear Old Cache & Tagged Content")
         age_row = QHBoxLayout()
         age_row.setSpacing(8)
 
@@ -137,6 +131,38 @@ class MaintenanceTab(QWidget):
         box_age.layout().addWidget(self.lbl_old_count)
 
         self.spin_days.valueChanged.connect(self.refresh_old_cache_count)
+
+        tagged_row = QHBoxLayout()
+        tagged_row.setSpacing(8)
+        tagged_label = QLabel("Tagged content older than")
+        tagged_label.setStyleSheet("font-size: 12px;")
+        tagged_row.addWidget(tagged_label)
+
+        self.spin_tagged_days = QSpinBox()
+        self.spin_tagged_days.setMinimum(1)
+        self.spin_tagged_days.setMaximum(365)
+        self.spin_tagged_days.setValue(30)
+        self.spin_tagged_days.setSuffix(" days")
+        self.spin_tagged_days.setFixedWidth(85)
+        tagged_row.addWidget(self.spin_tagged_days)
+
+        tagged_row.addStretch()
+
+        self.btn_clear_old_tagged = QPushButton("Clear Old Tagged Content")
+        self.btn_clear_old_tagged.setFixedHeight(28)
+        self.btn_clear_old_tagged.setStyleSheet(
+            "background-color: #fff3e0; border: 1px solid #e65100; border-radius: 4px; "
+            "font-weight: 500; color: #e65100; padding: 0 10px;"
+        )
+        self.btn_clear_old_tagged.clicked.connect(self.confirm_clear_old_tagged)
+        tagged_row.addWidget(self.btn_clear_old_tagged)
+        box_age.layout().addLayout(tagged_row)
+
+        self.lbl_old_tagged_count = QLabel("Select a timeframe to see how many articles qualify.")
+        self.lbl_old_tagged_count.setStyleSheet("font-size: 11px; color: #555; padding: 0;")
+        box_age.layout().addWidget(self.lbl_old_tagged_count)
+
+        self.spin_tagged_days.valueChanged.connect(self.refresh_old_tagged_count)
 
         layout.addWidget(box_age)
 
@@ -207,20 +233,23 @@ class MaintenanceTab(QWidget):
         except Exception:
             self.lbl_cache_stats.setText("Cache counts unavailable.")
 
-    def start_vacuum(self):
+    def _confirm_with_vacuum_option(self, title, text):
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Question)
+        box.setWindowTitle(title)
+        box.setText(text)
+        box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        box.setDefaultButton(QMessageBox.No)
+        chk = QCheckBox("Defragment database (VACUUM) after data removal")
+        chk.setChecked(False)
+        box.setCheckBox(chk)
+        return box.exec() == QMessageBox.Yes, chk.isChecked()
+
+    def _run_vacuum_if_requested(self, do_vacuum):
+        if not do_vacuum:
+            return
         if self.vacuum_worker and self.vacuum_worker.isRunning():
             return
-
-        confirm = QMessageBox.question(
-            self, "Confirm Defragmentation",
-            "Do you want to proceed with database defragmentation (VACUUM)?\n\nThis will reclaim unused disk space and rebuild internal database indexes.",
-            QMessageBox.Yes | QMessageBox.No
-        )
-        if confirm != QMessageBox.Yes:
-            return
-
-        self.btn_vacuum.setEnabled(False)
-        self.btn_vacuum.setText("COMPACTING DATABASE... PLEASE WAIT")
         self.main.log_activity("Starting database defragmentation (VACUUM)...")
         self.vacuum_worker = VacuumWorker()
         self.vacuum_worker.sig_done.connect(self.on_vacuum_done)
@@ -228,8 +257,6 @@ class MaintenanceTab(QWidget):
         self.vacuum_worker.start()
 
     def on_vacuum_done(self, before, after):
-        self.btn_vacuum.setEnabled(True)
-        self.btn_vacuum.setText("DEFRAGMENT / COMPACT DATABASE (VACUUM)")
         diff = before - after
         mb_before = before / (1024 * 1024)
         mb_after = after / (1024 * 1024)
@@ -242,8 +269,6 @@ class MaintenanceTab(QWidget):
         )
 
     def on_vacuum_error(self, err):
-        self.btn_vacuum.setEnabled(True)
-        self.btn_vacuum.setText("DEFRAGMENT / COMPACT DATABASE (VACUUM)")
         self.main.log_activity(f"Vacuum failed: {err}")
         QMessageBox.critical(self, "Vacuum Error", f"Defragmentation failed: {err}")
 
@@ -262,12 +287,11 @@ class MaintenanceTab(QWidget):
             "all": "ALL intermediate caches"
         }
         name = type_names.get(cache_type, cache_type)
-        confirm = QMessageBox.question(
-            self, "Confirm Cache Deletion",
+        confirmed, do_vacuum = self._confirm_with_vacuum_option(
+            "Confirm Cache Deletion",
             f"Do you want to proceed?\n\nAre you sure you want to clear {name}?\nRaw scraped articles will remain preserved in the database.",
-            QMessageBox.Yes | QMessageBox.No
         )
-        if confirm == QMessageBox.Yes:
+        if confirmed:
             try:
                 if cache_type == "stanza":
                     database.clear_stanza_cache()
@@ -301,19 +325,19 @@ class MaintenanceTab(QWidget):
                 self.update_storage_size_label()
                 if hasattr(self.main, "export_tab"):
                     self.main.export_tab.refresh_export_ui()
-                QMessageBox.information(self, "Success", f"{name} cleared successfully! You can run VACUUM to reclaim disk space.")
+                QMessageBox.information(self, "Success", f"{name} cleared successfully!")
+                self._run_vacuum_if_requested(do_vacuum)
             except Exception as e:
                 self.main.log_activity(f"Error clearing {name}: {e}")
                 QMessageBox.critical(self, "Error", f"Failed to clear {name}: {e}")
 
     def confirm_clear_old_cache(self):
         days = self.spin_days.value()
-        confirm = QMessageBox.question(
-            self, "Confirm Old Cache Deletion",
+        confirmed, do_vacuum = self._confirm_with_vacuum_option(
+            "Confirm Old Cache Deletion",
             f"Delete all model & word cache entries not accessed in the last {days} day(s)?\n\nRaw scraped articles will remain preserved.",
-            QMessageBox.Yes | QMessageBox.No
         )
-        if confirm != QMessageBox.Yes:
+        if not confirmed:
             return
         try:
             model_deleted, stanza_deleted = database.clear_model_cache_older_than(days)
@@ -328,8 +352,9 @@ class MaintenanceTab(QWidget):
             QMessageBox.information(
                 self, "Done",
                 f"Removed {total} entries ({model_deleted} model, {stanza_deleted} word cache) "
-                f"not accessed in the last {days} day(s).\nRun VACUUM to reclaim disk space."
+                f"not accessed in the last {days} day(s)."
             )
+            self._run_vacuum_if_requested(do_vacuum)
         except Exception as e:
             self.main.log_activity(f"Error clearing old cache: {e}")
             QMessageBox.critical(self, "Error", f"Failed to clear old cache: {e}")
@@ -344,6 +369,51 @@ class MaintenanceTab(QWidget):
             )
         except Exception:
             self.lbl_old_count.setText("Could not fetch count.")
+
+    def refresh_old_tagged_count(self):
+        days = self.spin_tagged_days.value()
+        try:
+            cnt = database.count_tagged_articles_older_than(days)
+            self.lbl_old_tagged_count.setText(f"{cnt:,} articles qualify")
+        except Exception:
+            self.lbl_old_tagged_count.setText("Could not fetch count.")
+
+    def confirm_clear_old_tagged(self):
+        days = self.spin_tagged_days.value()
+        try:
+            qualifying = database.count_tagged_articles_older_than(days)
+        except Exception:
+            qualifying = 0
+        if qualifying == 0:
+            QMessageBox.information(
+                self, "Nothing to Clear",
+                f"No articles older than {days} day(s) have tagged content."
+            )
+            return
+        confirmed, do_vacuum = self._confirm_with_vacuum_option(
+            "Confirm Tagged Content Cleanup",
+            f"Clear lemmatized tagged content from {qualifying:,} article(s) scraped more than {days} day(s) ago?\n\n"
+            "Raw scraped article text will remain preserved.",
+        )
+        if not confirmed:
+            return
+        try:
+            cleared = database.clear_tagged_articles_older_than(days)
+            self.main.log_activity(f"Cleared tagged_content from {cleared:,} articles older than {days} days.")
+            self.update_storage_size_label()
+            self.refresh_old_tagged_count()
+            if hasattr(self.main, "export_tab"):
+                self.main.export_tab.refresh_export_ui()
+            if hasattr(self.main, "article_maintenance_tab"):
+                self.main.article_maintenance_tab.loaded = False
+            QMessageBox.information(
+                self, "Done",
+                f"Cleared tagged content from {cleared:,} article(s)."
+            )
+            self._run_vacuum_if_requested(do_vacuum)
+        except Exception as e:
+            self.main.log_activity(f"Error clearing old tagged content: {e}")
+            QMessageBox.critical(self, "Error", f"Failed to clear old tagged content: {e}")
 
     def _on_limits_edited(self):
         self.spin_stanza_limit.setEnabled(self.chk_stanza_limit.isChecked())

@@ -6,6 +6,9 @@ from Addons.Czech_journals.widgets.db_data_exporter.startup_executor import Star
 def execute_startup_action(widget):
     if not widget.startup_action:
         return
+    if getattr(widget, "freeze_outputs", False) and widget.startup_action == "export":
+        widget.log_activity("Startup export skipped (outputs are frozen).")
+        return
 
     widget.log_activity(f"Executing saved startup action: {widget.startup_action}")
     widget.tabs_widget.setCurrentIndex(2)
@@ -74,6 +77,10 @@ def execute_startup_action(widget):
 
         def _on_done(corpus, count):
             if corpus is not None:
+                if getattr(widget, "freeze_outputs", False):
+                    widget.log_activity("Startup export skipped (outputs are frozen).")
+                    return
+                widget._last_emitted_corpus = corpus
                 widget.log_activity(f"Startup: Exported {count} articles from DB.")
                 if hasattr(widget.Outputs, "corpus") and widget.Outputs.corpus:
                     widget.Outputs.corpus.send(corpus)

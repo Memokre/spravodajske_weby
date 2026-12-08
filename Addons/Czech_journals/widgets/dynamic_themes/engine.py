@@ -1,6 +1,6 @@
 import math
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import numpy as np
@@ -418,6 +418,166 @@ def _compute_awareness_timeline(
     return timeline, timeline[-1][5], awareness, peak, vel, partial_total
 
 
+_CZ_SUFFIXES = (
+    "ovými", "ových", "ového", "ovému", "ovou", "ový", "ová", "ové",
+    "ými", "ých", "ého", "ému", "ami", "ách", "ům", "em", "ou",
+    "ích", "ím", "ně", "ní", "á", "é", "í", "ý", "ů",
+    "a", "e", "i", "o", "u", "y", "ě",
+)
+
+
+def _czech_light_stem(word):
+    w = word.lower().strip()
+    if len(w) <= 4:
+        return w
+    for suf in _CZ_SUFFIXES:
+        if w.endswith(suf) and len(w) - len(suf) >= 4:
+            return w[: -len(suf)]
+    return w
+
+
+def _build_confidence_baseline_matches(
+    surviving,
+    T,
+    B,
+    vectorizer,
+    target_titles=None,
+    baseline_titles=None,
+    min_conf=0.40,
+    max_matches_per_theme=30,
+    progress_cb=None,
+    prog_start=52,
+    prog_end=82,
+):
+    if vectorizer is None or B is None or B.shape[0] == 0:
+        return {}, {}
+    vocab = vectorizer.vocabulary_
+    inv_vocab = {idx: term for term, idx in vocab.items()}
+    n_text_vocab = len(vocab)
+    n_b = B.shape[0]
+
+    stem_to_cols = defaultdict(list)
+    col_to_stem = {}
+    for col_idx, term in inv_vocab.items():
+        if " " in term or len(term) < 3 or term in _CZECH_STOPS:
+            continue
+        st = _czech_light_stem(term)
+        if len(st) >= 4:
+            stem_to_cols[st].append(col_idx)
+            col_to_stem[col_idx] = st
+
+    b_csc = B.tocsc()
+    t_text = T[:, :n_text_vocab].tocsr()
+    stem_b_cache = {}
+    default_idf = math.log(n_b + 1.0) + 1.0
+
+    def _get_stem_b_rows(st):
+        if st not in stem_b_cache:
+            rows = set()
+            for c_i in stem_to_cols.get(st, ()):
+                rows.update(int(x) for x in b_csc[:, c_i].indices)
+            stem_b_cache[st] = rows
+        return stem_b_cache[st]
+
+    base_title_stems = None
+    if baseline_titles:
+        base_title_stems = [
+            {_czech_light_stem(m.group(0)) for m in _TOKEN_RE.finditer(t or "") if m.group(0).lower() not in _CZECH_STOPS}
+            for t in baseline_titles
+        ]
+
+    rules_by_orig = {}
+    matches_by_orig = {}
+    n_surv = max(1, len(surviving))
+    last_pct = prog_start
+
+    for idx_orig, (_, member_indices, _) in enumerate(surviving):
+        if progress_cb is not None:
+            cur_pct = prog_start + int(((idx_orig + 1) / n_surv) * (prog_end - prog_start))
+            if cur_pct > last_pct:
+                last_pct = cur_pct
+                progress_cb(cur_pct)
+        n_m = len(member_indices)
+        min_cons = max(2, math.ceil(0.5 * n_m))
+
+        t_title_stems = Counter()
+        if target_titles:
+            for m_i in member_indices:
+                t_str = target_titles[m_i] if m_i < len(target_titles) else ""
+                for tok in _TOKEN_RE.findall(t_str or ""):
+                    if tok.lower() not in _CZECH_STOPS:
+                        t_title_stems[_czech_light_stem(tok)] += 1
+
+        stem_member_hits = defaultdict(set)
+        t_sub = t_text[member_indices].tocoo()
+        for r_pos, col_idx in zip(t_sub.row, t_sub.col):
+            st = col_to_stem.get(int(col_idx))
+            if st is not None:
+                stem_member_hits[st].add(int(r_pos))
+
+        candidates = []
+        for st, hit_members in stem_member_hits.items():
+            cnt = len(hit_members)
+            if cnt < min_cons:
+                continue
+            b_rows = _get_stem_b_rows(st)
+            idf_v = math.log((n_b + 1.0) / (len(b_rows) + 1.0)) + 1.0 if b_rows else default_idf
+            cons_ratio = cnt / n_m
+            in_title = 1.35 if t_title_stems.get(st, 0) >= 1 else 1.0
+            candidates.append((cons_ratio * idf_v * in_title, st, idf_v))
+
+        if not candidates and stem_member_hits:
+            for st, hit_members in stem_member_hits.items():
+                b_rows = _get_stem_b_rows(st)
+                idf_v = math.log((n_b + 1.0) / (len(b_rows) + 1.0)) + 1.0 if b_rows else default_idf
+                cons_ratio = len(hit_members) / n_m
+                in_title = 1.35 if t_title_stems.get(st, 0) >= 1 else 1.0
+                candidates.append((cons_ratio * idf_v * in_title, st, idf_v))
+
+        candidates.sort(key=lambda x: -x[0])
+        profile = candidates[:10]
+        if not profile:
+            continue
+
+        rules_by_orig[idx_orig] = {
+            "anchors": [item[1] for item in profile[:5]],
+            "broad": [item[1] for item in profile[5:]],
+        }
+
+        top_weight_sum = sum(item[0] for item in profile[:6])
+        if top_weight_sum <= 0:
+            continue
+
+        cand_hits = defaultdict(list)
+        for w, st, idf_v in profile:
+            for b_i in _get_stem_b_rows(st):
+                cand_hits[b_i].append((w, st, idf_v))
+
+        scored_base = []
+        for b_i, hits in cand_hits.items():
+            if len(hits) < 2:
+                continue
+            matched_w = sum(h[0] for h in hits)
+            recall = min(1.0, matched_w / top_weight_sum)
+            max_idf = max(h[2] for h in hits)
+            specificity = max(0.0, min(1.0, (max_idf - 3.5) / 4.0))
+            if base_title_stems is not None and b_i < len(base_title_stems):
+                b_t_st = base_title_stems[b_i]
+                title_hits = sum(1 for _, st, _ in hits if st in b_t_st)
+                title_ratio = min(1.0, title_hits / 2.0)
+                conf = specificity * (0.75 * recall + 0.25 * title_ratio)
+            else:
+                conf = specificity * recall
+            if conf >= min_conf:
+                scored_base.append((b_i, conf))
+
+        scored_base.sort(key=lambda x: -x[1])
+        if scored_base:
+            matches_by_orig[idx_orig] = scored_base[:max_matches_per_theme]
+
+    return matches_by_orig, rules_by_orig
+
+
 def run_dynamic_themes(
     target_texts,
     target_sources,
@@ -445,11 +605,22 @@ def run_dynamic_themes(
     baseline_indices=None,
     append_baseline_related=False,
     append_baseline_statuses=None,
+    baseline_titles=None,
+    baseline_top_anchors=5,
+    baseline_top_broad=7,
+    baseline_min_anchors=1,
+    baseline_min_total=3,
+    progress_cb=None,
 ):
+    def _emit_prog(val):
+        if progress_cb is not None:
+            progress_cb(int(val))
+
     n_t = len(target_texts)
     if n_t == 0:
         return [], {}, None, [], {}
 
+    _emit_prog(27)
     B, T, vectorizer = vectorize_tfidf(
         baseline_texts,
         target_texts,
@@ -457,7 +628,9 @@ def run_dynamic_themes(
         target_ners=target_ners,
         ner_weight=ner_weight,
     )
+    _emit_prog(44)
     raw_labels = cluster_target_vectors(T, cluster_threshold=cluster_threshold)
+    _emit_prog(48)
 
     clusters_by_raw = {}
     for idx, raw_id in enumerate(raw_labels):
@@ -491,6 +664,7 @@ def run_dynamic_themes(
     else:
         b_counts = None
         n_b_tokens = 0
+    _emit_prog(50)
 
     surviving = []
     outlier_members = []
@@ -525,31 +699,26 @@ def run_dynamic_themes(
     else:
         novelties = np.array([], dtype=float)
         soft_mat = None
+    _emit_prog(52)
 
     allowed_statuses = {
         s.lower() for s in (append_baseline_statuses or ("ongoing", "resurfacing", "decaying"))
     }
     matched_base_by_orig = {}
+    rules_by_orig = {}
     if append_baseline_related and has_baseline and centroid_rows and B is not None:
-        base_match_thresh = max(0.14, 1.0 - float(novelty_threshold))
-        base_soft = (B @ C.T).toarray() if issparse(B) else (B @ C.T)
-        for b_pos in range(base_soft.shape[0]):
-            best_pos = int(np.argmax(base_soft[b_pos]))
-            best_sim = float(base_soft[b_pos, best_pos])
-            if best_sim >= base_match_thresh:
-                matched_base_by_orig.setdefault(best_pos, {})[b_pos] = best_sim
-
-        for idx_orig in range(len(surviving)):
-            nov_val = float(novelties[idx_orig]) if len(novelties) > idx_orig else float("nan")
-            if not math.isnan(nov_val) and nov_val < novelty_threshold:
-                col_sims = base_soft[:, idx_orig]
-                top_k_idx = np.argsort(col_sims)[::-1][:top_m]
-                bucket = matched_base_by_orig.setdefault(idx_orig, {})
-                for b_pos in top_k_idx:
-                    b_pos_i = int(b_pos)
-                    b_sim = float(col_sims[b_pos_i])
-                    if b_sim >= 0.10 and b_pos_i not in bucket:
-                        bucket[b_pos_i] = b_sim
+        matched_base_by_orig, rules_by_orig = _build_confidence_baseline_matches(
+            surviving=surviving,
+            T=T,
+            B=B,
+            vectorizer=vectorizer,
+            target_titles=target_titles,
+            baseline_titles=baseline_titles,
+            progress_cb=progress_cb,
+            prog_start=52,
+            prog_end=82,
+        )
+    _emit_prog(82)
 
     order_map = []
     for idx_orig, (raw_id, member_indices, sources) in enumerate(surviving):
@@ -563,10 +732,16 @@ def run_dynamic_themes(
     timeline_rows = []
     used_labels = set()
 
+    total_themes = max(1, len(order_map))
+    last_theme_pct = 82
     for theme_num, (idx_orig, member_indices, sources, nov) in enumerate(order_map, start=1):
+        cur_pct = 82 + int((theme_num / total_themes) * 17)
+        if cur_pct > last_theme_pct:
+            last_theme_pct = cur_pct
+            _emit_prog(cur_pct)
         theme_id = f"T{theme_num:03d}"
         soft_col = soft_mat[:, idx_orig] if soft_mat is not None else None
-        base_matches = list(matched_base_by_orig.get(idx_orig, {}).items())
+        base_matches = matched_base_by_orig.get(idx_orig, [])
         is_emerging_nov = has_baseline and not math.isnan(nov) and nov >= novelty_threshold
         use_base_for_status = bool(
             append_baseline_related
@@ -645,6 +820,22 @@ def run_dynamic_themes(
                     ner_counter[tok] += 1
         top_ners = ", ".join(ent.replace("_", " ").title() for ent, _ in ner_counter.most_common())
 
+        theme_baseline_members = []
+        if append_this_theme and baseline_indices:
+            for b_pos, b_sim in base_matches:
+                if b_pos < len(baseline_indices):
+                    orig_b_idx = baseline_indices[b_pos]
+                    theme_baseline_members.append((orig_b_idx, float(b_sim)))
+                    baseline_assignments[orig_b_idx] = {
+                        "theme_id": theme_id,
+                        "theme_label": theme_label,
+                        "theme_status": status,
+                        "centroid_similarity": b_sim,
+                        "novelty_score": nov,
+                        "mention_type": "baseline",
+                        "mention_weight": b_sim,
+                    }
+
         themes.append({
             "theme_id": theme_id,
             "theme_label": theme_label,
@@ -659,6 +850,8 @@ def run_dynamic_themes(
             "top_ners": top_ners,
             "top_terms": top_terms,
             "member_indices": sorted(member_indices),
+            "baseline_members": theme_baseline_members,
+            "baseline_rule": rules_by_orig.get(idx_orig),
         })
 
         for d_str, a_val, m_cnt, p_cnt, src_cnt, st_t in tl:
@@ -687,19 +880,7 @@ def run_dynamic_themes(
                 "mention_weight": 1.0,
             }
 
-        if append_this_theme and baseline_indices:
-            for b_pos, b_sim in base_matches:
-                if b_pos < len(baseline_indices):
-                    orig_b_idx = baseline_indices[b_pos]
-                    baseline_assignments[orig_b_idx] = {
-                        "theme_id": theme_id,
-                        "theme_label": theme_label,
-                        "theme_status": status,
-                        "centroid_similarity": b_sim,
-                        "novelty_score": nov,
-                        "mention_type": "baseline",
-                        "mention_weight": b_sim,
-                    }
+
 
     for row_idx in outlier_members:
         best_weight = 0.0

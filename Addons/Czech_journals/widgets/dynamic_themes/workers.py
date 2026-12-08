@@ -2,6 +2,7 @@ from AnyQt.QtCore import QThread, pyqtSignal
 
 from Addons.Czech_journals.utils.corpus import (
     detect_corpus_attributes,
+    find_corpus_variable,
     get_instance_value,
     parse_date_value,
     split_ner_tokens,
@@ -63,6 +64,10 @@ class DynamicThemesWorker(QThread):
         baseline_counts_cache=None,
         append_baseline_related=False,
         append_baseline_statuses=None,
+        baseline_top_anchors=5,
+        baseline_top_broad=7,
+        baseline_min_anchors=1,
+        baseline_min_total=3,
     ):
         super().__init__()
         self.target_corpus = target_corpus
@@ -85,6 +90,10 @@ class DynamicThemesWorker(QThread):
         self.baseline_counts_cache = baseline_counts_cache
         self.append_baseline_related = append_baseline_related
         self.append_baseline_statuses = list(append_baseline_statuses or ("ongoing", "resurfacing", "decaying"))
+        self.baseline_top_anchors = baseline_top_anchors
+        self.baseline_top_broad = baseline_top_broad
+        self.baseline_min_anchors = baseline_min_anchors
+        self.baseline_min_total = baseline_min_total
         self._is_stopped = False
 
     def stop(self):
@@ -119,6 +128,10 @@ class DynamicThemesWorker(QThread):
             t_text_vars, t_dedup_var, t_source_var, t_ner_vars, t_attrs = self._resolve_vars(self.target_corpus)
             var_title = t_attrs.get("title")
             var_date = t_attrs.get("date")
+            var_scraped = find_corpus_variable(
+                list(self.target_corpus.domain.variables) + list(self.target_corpus.domain.metas),
+                ["scraped_at"],
+            )
             var_author = t_attrs.get("author")
 
             target_texts = []
@@ -129,9 +142,15 @@ class DynamicThemesWorker(QThread):
             target_meta = []
 
             n_t = len(self.target_corpus)
+            last_t_pct = 1
             for idx in range(n_t):
                 if self._is_stopped:
                     return
+                if n_t > 0 and idx % 200 == 0:
+                    pct = 1 + int((idx / n_t) * 9)
+                    if pct > last_t_pct:
+                        last_t_pct = pct
+                        self.progress.emit(pct)
                 inst = self.target_corpus[idx]
                 txt = _extract_combined_text(inst, t_text_vars, title_var=var_title)
                 ner_str = _extract_ner_string(inst, t_ner_vars)
@@ -143,6 +162,11 @@ class DynamicThemesWorker(QThread):
 
                 raw_date = get_instance_value(inst, var_date, None)
                 dt = parse_date_value(raw_date)
+                if dt is None and var_scraped is not None:
+                    raw_scraped = get_instance_value(inst, var_scraped, None)
+                    dt = parse_date_value(raw_scraped)
+                    if dt is not None:
+                        raw_date = raw_scraped
                 date_str = dt.strftime("%Y-%m-%d %H:%M") if dt is not None else (
                     str(raw_date).strip() if raw_date is not None else ""
                 )
@@ -161,7 +185,7 @@ class DynamicThemesWorker(QThread):
                     "timestamp": dt.timestamp() if dt is not None else None,
                 })
 
-            self.progress.emit(30)
+            self.progress.emit(10)
             if self._is_stopped:
                 return
 
@@ -169,11 +193,16 @@ class DynamicThemesWorker(QThread):
             baseline_ners = []
             baseline_dates = []
             baseline_sources = []
+            baseline_titles = []
             kept_indices = []
             if self.baseline_corpus is not None and len(self.baseline_corpus) > 0:
                 b_text_vars, b_dedup_var, b_source_var, b_ner_vars, b_attrs = self._resolve_vars(self.baseline_corpus)
                 b_title_var = b_attrs.get("title")
                 b_date_var = b_attrs.get("date")
+                b_scraped_var = find_corpus_variable(
+                    list(self.baseline_corpus.domain.variables) + list(self.baseline_corpus.domain.metas),
+                    ["scraped_at"],
+                )
                 n_b = len(self.baseline_corpus)
 
                 if t_dedup_var is not None and b_dedup_var is not None and self.exclude_target:
@@ -191,18 +220,28 @@ class DynamicThemesWorker(QThread):
                 else:
                     kept_indices = list(range(n_b))
 
-                for b_idx in kept_indices:
+                n_kept = len(kept_indices)
+                last_b_pct = 10
+                for pos, b_idx in enumerate(kept_indices):
                     if self._is_stopped:
                         return
+                    if n_kept > 0 and pos % 500 == 0:
+                        pct = 10 + int((pos / n_kept) * 15)
+                        if pct > last_b_pct:
+                            last_b_pct = pct
+                            self.progress.emit(pct)
                     inst = self.baseline_corpus[b_idx]
                     baseline_texts.append(_extract_combined_text(inst, b_text_vars, title_var=b_title_var))
                     baseline_ners.append(_extract_ner_string(inst, b_ner_vars))
                     if self.append_baseline_related:
                         b_dt = parse_date_value(get_instance_value(inst, b_date_var, None))
+                        if b_dt is None and b_scraped_var is not None:
+                            b_dt = parse_date_value(get_instance_value(inst, b_scraped_var, None))
                         baseline_dates.append(b_dt.date() if b_dt is not None else None)
                         baseline_sources.append(str(get_instance_value(inst, b_source_var, "") or "").strip())
+                        baseline_titles.append(str(get_instance_value(inst, b_title_var, "") or "").strip())
 
-            self.progress.emit(60)
+            self.progress.emit(25)
             if self._is_stopped:
                 return
 
@@ -232,6 +271,12 @@ class DynamicThemesWorker(QThread):
                 baseline_indices=kept_indices,
                 append_baseline_related=self.append_baseline_related,
                 append_baseline_statuses=self.append_baseline_statuses,
+                baseline_titles=baseline_titles,
+                baseline_top_anchors=self.baseline_top_anchors,
+                baseline_top_broad=self.baseline_top_broad,
+                baseline_min_anchors=self.baseline_min_anchors,
+                baseline_min_total=self.baseline_min_total,
+                progress_cb=self.progress.emit,
             )
             self.progress.emit(100)
             if not self._is_stopped:

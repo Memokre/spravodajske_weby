@@ -56,6 +56,9 @@ class StartupExportWorker(QThread):
 
 
 def execute_startup_export(widget):
+    if getattr(widget, "freeze_outputs", False):
+        widget.log_activity("Startup export skipped (outputs are frozen).")
+        return
     if not getattr(widget, "startup_export", False) or not getattr(widget, "startup_settings", {}):
         return
 
@@ -78,6 +81,10 @@ def execute_startup_export(widget):
 
     def _on_done(corpus, count):
         if corpus is not None:
+            if getattr(widget, "freeze_outputs", False):
+                widget.log_activity("Startup export skipped (outputs are frozen).")
+                return
+            widget._last_emitted_corpus = corpus
             widget.log_activity(f"Startup: Exported {count} articles from database.")
             if getattr(widget, "TRY_CORPUS", False) and hasattr(widget.Outputs, "corpus") and widget.Outputs.corpus:
                 widget.Outputs.corpus.send(corpus)

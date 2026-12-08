@@ -284,6 +284,43 @@ def delete_articles_by_domain(domains: List[str], start_date: datetime = None, e
     finally:
         conn.close()
 
+
+def count_tagged_articles_older_than(days: int) -> int:
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        c.execute(
+            "SELECT COUNT(*) FROM articles "
+            "WHERE tagged_content IS NOT NULL AND LENGTH(tagged_content) > 0 "
+            "AND scraped_at IS NOT NULL AND scraped_at < datetime('now', ?)",
+            (f"-{int(days)} days",),
+        )
+        row = c.fetchone()
+        return int(row[0]) if row else 0
+    except Exception:
+        return 0
+    finally:
+        conn.close()
+
+
+def clear_tagged_articles_older_than(days: int) -> int:
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    try:
+        c.execute(
+            "UPDATE articles SET tagged_content = NULL "
+            "WHERE tagged_content IS NOT NULL AND LENGTH(tagged_content) > 0 "
+            "AND scraped_at IS NOT NULL AND scraped_at < datetime('now', ?)",
+            (f"-{int(days)} days",),
+        )
+        deleted = c.rowcount
+        conn.commit()
+        return int(deleted or 0)
+    finally:
+        conn.close()
+
 def get_database_stats() -> Dict[str, Any]:
     init_db()
     conn = get_connection()

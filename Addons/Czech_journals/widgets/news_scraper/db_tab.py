@@ -171,11 +171,18 @@ class DatabaseTab(QWidget):
         self.btn_save_startup = QPushButton("💾")
         self.btn_save_startup.setFixedSize(40, 40)
         self.btn_save_startup.setToolTip("Save these settings to run automatically when workflow opens")
-        self.btn_save_startup.setStyleSheet("background-color: #607D8B; color: white; border-radius: 4px; font-size: 18px;")
+        self.btn_save_startup.setStyleSheet("QPushButton { background-color: #607D8B; color: white; border-radius: 4px; font-size: 18px; }")
         self.btn_save_startup.clicked.connect(self.save_startup_action)
-        
+
+        self.btn_freeze = QPushButton("❄️")
+        self.btn_freeze.setCheckable(True)
+        self.btn_freeze.setFixedSize(40, 40)
+        self.btn_freeze.setToolTip("FREEZE CURRENT\nOUTPUTS")
+        self.btn_freeze.toggled.connect(self.main.on_freeze_toggled)
+
         btn_row.addWidget(self.btn_load, 4)
         btn_row.addWidget(self.btn_save_startup)
+        btn_row.addWidget(self.btn_freeze)
         box_export.layout().addLayout(btn_row)
 
         layout.addWidget(box_export)

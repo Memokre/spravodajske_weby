@@ -107,6 +107,7 @@ class OWDynamicThemes(OWWidget):
         self._target_meta = []
         self._timeline_rows = []
         self._attr_vars = {}
+        self._baseline_attr_vars = {}
         self._baseline_cache = None
         self._baseline_cache_sig = None
         self._sort_col = 2
@@ -249,6 +250,7 @@ class OWDynamicThemes(OWWidget):
     def set_baseline_corpus(self, data):
         self._stop_worker()
         self.baseline_corpus = data
+        self._baseline_attr_vars = detect_corpus_attributes(data) if data is not None else {}
         self._baseline_cache = None
         self._baseline_cache_sig = None
         if self.target_corpus is not None and len(self.target_corpus) > 0:

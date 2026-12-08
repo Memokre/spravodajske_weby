@@ -10,7 +10,7 @@ from Addons.Czech_journals.utils import funcs, database
 from Addons.Czech_journals.widgets.lemmatizer.lemmatizer_worker import init_worker, process_line
 
 
-def _rebuild_article_chunk(items, cached_lemmas, do_lemma):
+def _rebuild_article_chunk(items, cached_lemmas, do_lemma, do_pos=True):
     results = []
     for item in items:
         row_idx = item["id"]
@@ -25,15 +25,15 @@ def _rebuild_article_chunk(items, cached_lemmas, do_lemma):
                 continue
             if t in cached_lemmas:
                 l = cached_lemmas[t]["lemma"]
-                p = cached_lemmas[t]["pos"]
+                p = cached_lemmas[t]["pos"] if do_pos else ""
             else:
                 l = t
-                p = "X" if any(c.isalpha() for c in t) else "PUNCT"
+                p = ("X" if any(c.isalpha() for c in t) else "PUNCT") if do_pos else ""
             tags.append({"w": t, "l": l, "p": p})
             target_word = l if do_lemma else t
             final_tokens.append({"t": target_word, "p": p, "n": "O"})
 
-        tags_json = json.dumps(tags, ensure_ascii=False) if url else None
+        tags_json = json.dumps(tags, ensure_ascii=False) if (url and do_lemma and do_pos) else None
         row_dict["tagged_content"] = json.dumps(final_tokens, ensure_ascii=False)
         results.append((row_idx, row_dict, url, tags_json))
     return results
@@ -78,11 +78,12 @@ class LemmatizerLogic:
 
     def perform_lemmatization(self, corpus, settings, progress_cb):
         do_lemma = settings.get("do_lemma", True)
+        do_pos = settings.get("do_pos", True)
         is_multi = settings.get("is_multi", False)
         num_threads = settings.get("num_threads", 1) if is_multi else 1
 
         total = len(corpus)
-        self.logger(f"Processing {total} articles (Multithread: {is_multi}, Workers: {num_threads})...")
+        self.logger(f"Processing {total} articles (Multiprocess: {is_multi}, Workers: {num_threads})...")
         
         new_data_list = [None] * total
         uncached = []
@@ -104,15 +105,18 @@ class LemmatizerLogic:
                 try:
                     parsed = json.loads(tagged_json_str)
                     if isinstance(parsed, list) and len(parsed) > 0:
+                        has_pos = any(isinstance(tok, dict) and tok.get("p") for tok in parsed)
+                        if do_pos and not has_pos:
+                            parsed = []
                         final_tokens = []
-                        valid_items = True
+                        valid_items = len(parsed) > 0
                         for tok in parsed:
                             if not isinstance(tok, dict):
                                 valid_items = False
                                 break
                             w = tok.get("w", "")
                             l = tok.get("l", w)
-                            p = tok.get("p", "")
+                            p = tok.get("p", "") if do_pos else ""
                             n = tok.get("n", "O")
                             target = l if do_lemma else w
                             final_tokens.append({"t": target, "p": p, "n": n})
@@ -293,7 +297,7 @@ class LemmatizerLogic:
 
             with ThreadPoolExecutor(max_workers=num_threads) as executor:
                 futures = {
-                    executor.submit(_rebuild_article_chunk, chunk, cached_lemmas, do_lemma): chunk
+                    executor.submit(_rebuild_article_chunk, chunk, cached_lemmas, do_lemma, do_pos): chunk
                     for chunk in chunks
                 }
                 for future in as_completed(futures):

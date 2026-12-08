@@ -66,6 +66,7 @@ class OWUniversalDistributionDiagram(OWWidget):
 
     class Inputs:
         data = Input("Corpus", Corpus) if Corpus else None
+        table = Input("Table", Table)
 
     class Outputs:
         selected_corpus = Output("Selected Corpus", Corpus, default=True) if Corpus else None
@@ -74,6 +75,9 @@ class OWUniversalDistributionDiagram(OWWidget):
     def __init__(self):
         super().__init__()
         self.corpus = None
+        self._corpus_input = None
+        self._table_input = None
+        self._last_input_kind = None
         self.v_info = {}
         self.available_targets = []
         self._last_segments = []
@@ -105,7 +109,33 @@ class OWUniversalDistributionDiagram(OWWidget):
 
     @Inputs.data
     def set_data(self, data):
-        self.corpus = data
+        self._corpus_input = data
+        if data is not None:
+            self._last_input_kind = "corpus"
+        elif self._table_input is not None:
+            self._last_input_kind = "table"
+        self._apply_active_input()
+
+    @Inputs.table
+    def set_table(self, table):
+        self._table_input = table
+        if table is not None:
+            self._last_input_kind = "table"
+        elif self._corpus_input is not None:
+            self._last_input_kind = "corpus"
+        self._apply_active_input()
+
+    def _apply_active_input(self):
+        if self._last_input_kind == "table" and self._table_input is not None:
+            active = self._table_input
+        elif self._last_input_kind == "corpus" and self._corpus_input is not None:
+            active = self._corpus_input
+        elif self._table_input is not None:
+            active = self._table_input
+        else:
+            active = self._corpus_input
+
+        self.corpus = active
         self.article_list.clear()
         self.drawer.hide()
         self.v_info = detect_corpus_variables(self.corpus)

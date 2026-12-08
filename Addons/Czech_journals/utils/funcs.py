@@ -179,4 +179,95 @@ def mark_workflow_unsaved(widget: Any) -> None:
             if not scheme_widget.isModified():
                 scheme_widget.setModified(True)
     except Exception:
-        pass
+        pass
+
+
+def get_frozen_snapshot_path(snapshot_id: str) -> str:
+    import os
+    from Addons.Czech_journals.utils.database.core import DB_DIR
+    frozen_dir = os.path.join(os.path.dirname(DB_DIR), "frozen")
+    os.makedirs(frozen_dir, exist_ok=True)
+    return os.path.join(frozen_dir, f"{snapshot_id}.pkl.gz")
+
+
+def save_frozen_snapshot(snapshot_id: str, data: Any) -> bool:
+    if not snapshot_id or data is None:
+        return False
+    import gzip
+    import pickle
+    try:
+        path = get_frozen_snapshot_path(snapshot_id)
+        with gzip.open(path, "wb") as f:
+            pickle.dump(data, f, protocol=pickle.HIGHEST_PROTOCOL)
+        return True
+    except Exception:
+        return False
+
+
+def load_frozen_snapshot(snapshot_id: str) -> Any:
+    if not snapshot_id:
+        return None
+    import gzip
+    import os
+    import pickle
+    try:
+        path = get_frozen_snapshot_path(snapshot_id)
+        if not os.path.exists(path):
+            return None
+        with gzip.open(path, "rb") as f:
+            return pickle.load(f)
+    except Exception:
+        return None
+
+
+def delete_frozen_snapshot(snapshot_id: str) -> None:
+    if not snapshot_id:
+        return
+    import os
+    try:
+        path = get_frozen_snapshot_path(snapshot_id)
+        if os.path.exists(path):
+            os.remove(path)
+    except Exception:
+        pass
+
+
+def style_freeze_button(btn: Any, frozen: bool, export_btn: Any = None) -> None:
+    if btn is None:
+        return
+    btn.blockSignals(True)
+    btn.setChecked(bool(frozen))
+    btn.blockSignals(False)
+    if frozen:
+        btn.setStyleSheet(
+            "QPushButton { background-color: #0284c7; color: white; border: 2px solid #0369a1; "
+            "border-radius: 4px; font-size: 18px; }"
+        )
+    else:
+        btn.setStyleSheet(
+            "QPushButton { background-color: #607D8B; color: white; border-radius: 4px; font-size: 18px; }"
+        )
+    if export_btn is not None:
+        export_btn.setEnabled(not bool(frozen))
+
+
+def handle_freeze_toggle(widget: Any, checked: bool, btn_freeze: Any, btn_export: Any) -> None:
+    import uuid
+    widget.freeze_outputs = bool(checked)
+    if widget.freeze_outputs:
+        last_out = getattr(widget, "_last_emitted_corpus", None)
+        if last_out is not None:
+            if not getattr(widget, "frozen_snapshot_id", ""):
+                widget.frozen_snapshot_id = str(uuid.uuid4())
+            save_frozen_snapshot(widget.frozen_snapshot_id, last_out)
+            widget.log_activity("Outputs FROZEN (snapshot saved).")
+        else:
+            widget.log_activity("Outputs FROZEN (no active output yet; exports blocked).")
+    else:
+        old_id = getattr(widget, "frozen_snapshot_id", "")
+        if old_id:
+            delete_frozen_snapshot(old_id)
+            widget.frozen_snapshot_id = ""
+        widget.log_activity("Outputs UNFROZEN.")
+    style_freeze_button(btn_freeze, widget.freeze_outputs, export_btn=btn_export)
+    mark_workflow_unsaved(widget)

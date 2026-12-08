@@ -56,7 +56,7 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
         corpus = Output("Corpus", Corpus) if TRY_CORPUS else None
 
     class Warning(OWWidget.Warning):
-        no_lemmas = Msg("Input Corpus lacks lemmatized tokens ('tagged_content'). Please connect a Lemmatizer before cleaning.")
+        no_lemmas = Msg("Input Corpus lacks POS tags ('tagged_content'). Please connect a Lemmatizer with POS TAGGING enabled before cleaning.")
 
     def __init__(self):
         super().__init__()

@@ -72,7 +72,7 @@ class LabelerWorker(QThread):
             
             model_file = self.get_model_file()
             if not model_file:
-                raise ValueError(f"No .model or .bin file found for {self.model_name}")
+                raise ValueError(f"No .model, .kv, or .bin file found for {self.model_name}")
 
             topics_var = StringVariable("TOPICS")
             primary_topic_var = StringVariable("Primary_Topic")
