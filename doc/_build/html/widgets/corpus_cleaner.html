@@ -59,11 +59,11 @@
         <section class="signals-container">
             <div class="signal-group">
                 <span class="signal-label">Inputs:</span>
-                <span class="signal-pill input" title="An Orange Corpus object containing the text data to be processed.">Corpus</span>
+                <span class="signal-pill input" title="An Orange Corpus object preprocessed by **Lemmatizer** (containing `tagged_content` with lemmas and POS tags).">Corpus</span>
             </div>
             <div class="signal-group">
                 <span class="signal-label">Outputs:</span>
-                <span class="signal-pill output" title="The processed Corpus with lemmatized and filtered text.">Corpus</span>
+                <span class="signal-pill output" title="The filtered Corpus with `filtered_content` (and optional retention of original body / `tagged_content`).">Corpus</span>
             </div>
         </section>
 
@@ -76,32 +76,22 @@
 
         <article class="article-content">
             <h2>Description</h2>
-<p>The <strong>Corpus Cleaner</strong> utilizes the Stanza NLP library to process Czech text. It performs tokenization, lemmatization, and Part-of-Speech (POS) filtering.</p>
-<h3>Text Processing</h3>
-<ul>
-<li><strong>Enable Lemmatization</strong>: If checked, words are converted to their dictionary base form (e.g., &quot;psali&quot; -&gt; &quot;psát&quot;).</li>
-<li><strong>Case Transformation</strong>:
-<ul>
-<li><em>lowercase</em>: Converts all text to lowercase.</li>
-<li><em>UPPERCASE</em>: Converts all text to uppercase.</li>
-</ul>
-</li>
-<li><strong>Redownload Models</strong>: Redownloads the Stanza models if models are missing or corrupted.</li>
-</ul>
-<h3>Filter Words (POS)</h3>
-<p>Select which parts of speech to keep. Unchecked categories will be removed from the text:</p>
-<ul>
-<li><strong>Nouns (NOUN)</strong>: Keep nouns.</li>
-<li><strong>Verbs (VERB)</strong>: Keep verbs.</li>
-<li><strong>Adjectives (ADJ)</strong>: Keep adjectives.</li>
-<li><strong>Adverbs (ADV)</strong>: Keep adverbs.</li>
-<li><strong>Proper Nouns (PROPN)</strong>: Keep proper nouns.</li>
-</ul>
-<h3>Constraints &amp; Control</h3>
+<p>The <strong>Corpus Cleaner</strong> filters tokens produced by the <strong>Lemmatizer</strong> widget. <strong>Lemmatizer</strong> is a prerequisite: connect <strong>Lemmatizer</strong> (with <code>POS TAGGING</code> enabled) before <strong>Corpus Cleaner</strong> so POS tags are available in <code>tagged_content</code>.</p>
+<h3>Word Length</h3>
 <ul>
 <li><strong>Min Word Length</strong>: If enabled, removes words shorter than the specified character count.</li>
 <li><strong>Max Word Length</strong>: If enabled, removes words longer than the specified character count.</li>
-<li><strong>Apply Changes</strong>: Runs the cleaner worker on background threads and outputs the filtered corpus. When no changes are pending, the button indicates Applied.</li>
+</ul>
+<h3>Filter Words (POS)</h3>
+<ul>
+<li><strong>Apply Known Bigrams</strong>: Joins recognized Czech multi-word expressions/bigrams during filtering.</li>
+<li><strong>Allowed POS Tags</strong>: Multi-select dropdown of Part-of-Speech tags discovered from <code>tagged_content</code> (<code>NOUN</code>, <code>VERB</code>, <code>ADJ</code>, <code>ADV</code>, <code>PROPN</code>, etc.). Unchecked categories are removed from <code>filtered_content</code>.</li>
+</ul>
+<h3>Corpus Retention &amp; Control</h3>
+<ul>
+<li><strong>Keep Original Body</strong>: Retains the original uncleaned body text column in the output Corpus.</li>
+<li><strong>Keep Tagged Content</strong>: Retains the <code>tagged_content</code> JSON column in the output Corpus.</li>
+<li><strong>APPLY FILTER</strong>: Runs the cleaner worker in the background and emits the filtered Corpus.</li>
 </ul>
 
         </article>

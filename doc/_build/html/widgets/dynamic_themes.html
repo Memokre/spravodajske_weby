@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Themes</title>
+    <link rel="stylesheet" href="../_static/help_style.css">
+</head>
+<body>
+    <aside id="sidebar">
+        <div class="sidebar-header">
+            <a href="../index.html" class="brand-title">
+                <img src="../_static/icons/category.svg" alt="Czech Journals Icon">
+                <span>Czech Journals</span>
+            </a>
+        </div>
+        <nav class="sidebar-menu">
+            <ul class="sidebar-nav-list">
+                <li class="sidebar-nav-item"><a href="article_insights.html"><img src="../_static/icons/article_insights.svg" alt=""><span>Article Insights</span></a></li>
+<li class="sidebar-nav-item"><a href="article_similarity.html"><img src="../_static/icons/article_similarity.svg" alt=""><span>Article Similarity</span></a></li>
+<li class="sidebar-nav-item"><a href="corpus_attribute_extractor.html"><img src="../_static/icons/corpus_attribute_extractor.svg" alt=""><span>Corpus Attribute Extractor</span></a></li>
+<li class="sidebar-nav-item"><a href="corpus_cleaner.html"><img src="../_static/icons/corpus_cleaner.svg" alt=""><span>Corpus Cleaner</span></a></li>
+<li class="sidebar-nav-item"><a href="db_data_exporter.html"><img src="../_static/icons/db_data_exporter.svg" alt=""><span>DB Data Exporter</span></a></li>
+<li class="sidebar-nav-item"><a href="dynamic_theme_filter.html"><img src="../_static/icons/dynamic_theme_filter.svg" alt=""><span>Dynamic Theme Filter</span></a></li>
+<li class="sidebar-nav-item active"><a href="dynamic_themes.html"><img src="../_static/icons/dynamic_themes.svg" alt=""><span>Dynamic Themes</span></a></li>
+<li class="sidebar-nav-item"><a href="entity_filter.html"><img src="../_static/icons/entity_filter.svg" alt=""><span>Entity Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="entity_sentiment_labeler.html"><img src="../_static/icons/entity_sentiment_labeler.svg" alt=""><span>Entity Sentiment Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="lemmatizer.html"><img src="../_static/icons/lemmatizer.svg" alt=""><span>Lemmatizer</span></a></li>
+<li class="sidebar-nav-item"><a href="ner_cleaner.html"><img src="../_static/icons/ner_cleaner.svg" alt=""><span>NER Cleaner</span></a></li>
+<li class="sidebar-nav-item"><a href="ner_labeler.html"><img src="../_static/icons/ner_labeler.svg" alt=""><span>NER Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="news_scraper.html"><img src="../_static/icons/news_scraper.svg" alt=""><span>News Scraper</span></a></li>
+<li class="sidebar-nav-item"><a href="relationship_explorer.html"><img src="../_static/icons/relationship_explorer.svg" alt=""><span>Relationship Explorer</span></a></li>
+<li class="sidebar-nav-item"><a href="relationship_visualizer.html"><img src="../_static/icons/network_graph.svg" alt=""><span>Relationship Visualizer</span></a></li>
+<li class="sidebar-nav-item"><a href="sentiment_filter.html"><img src="../_static/icons/sentiment_filter.svg" alt=""><span>Sentiment Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="sentiment_labeler.html"><img src="../_static/icons/sentiment_labeler.svg" alt=""><span>Sentiment Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="topic_filter.html"><img src="../_static/icons/topic_filter.svg" alt=""><span>Topic Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="topic_insights.html"><img src="../_static/icons/topic_insights.svg" alt=""><span>Topic Insights</span></a></li>
+<li class="sidebar-nav-item"><a href="topicm_labeler.html"><img src="../_static/icons/topicm_labeler.svg" alt=""><span>Topic Map Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_matrix.html"><img src="../_static/icons/universal_matrix.svg" alt=""><span>Universal Co-occurrence Matrix</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_distribution_diagram.html"><img src="../_static/icons/distribution_diagram.svg" alt=""><span>Universal Distribution Diagram</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_overtime_graph.html"><img src="../_static/icons/topic_trends.svg" alt=""><span>Universal Over Time Visual</span></a></li>
+            </ul>
+        </nav>
+    </aside>
+
+    <main id="main-content">
+        <section class="hero-card">
+            <div class="hero-icon">
+                <img src="../_static/icons/dynamic_themes.svg" alt="Dynamic Themes Icon">
+            </div>
+            <div class="hero-body">
+                <div class="hero-header-row">
+                    <h1 class="hero-title">Dynamic Themes</h1>
+                </div>
+                <p class="hero-description">Detect emerging and ongoing themes in target articles via TF-IDF clustering and contrastive novelty scoring.</p>
+            </div>
+        </section>
+
+        <section class="signals-container">
+            <div class="signal-group">
+                <span class="signal-label">Inputs:</span>
+                <span class="signal-pill input" title="*(Default)* Recent articles to cluster, classify, and score for novelty.">Target Corpus</span> <span class="signal-pill input" title="Optional historical reference articles used for novelty scoring and contrastive labeling.">Baseline Corpus</span>
+            </div>
+            <div class="signal-group">
+                <span class="signal-label">Outputs:</span>
+                <span class="signal-pill output" title="*(Default)* Target Corpus augmented with `theme_id`, `theme_label`, `theme_status`, `mention_type`, `mention_weight`, `centroid_similarity`, and `novelty_score`.">Classified Target</span> <span class="signal-pill output" title="Aggregated table of valid themes with `top_ners`, `top_terms`, `current_awareness`, `peak_awareness`, `velocity`, `article_count`, `partial_count`, `unique_sources`, and `novelty_score`.">Themes Summary</span> <span class="signal-pill output" title="Daily long-format awareness table (`date`, `theme_id`, `theme_label`, `awareness_score`, `main_mentions`, `partial_mentions`, `unique_sources`, `state_at_t`) ready for Orange `Line Plot`.">Theme Timeline</span> <span class="signal-pill output" title="Articles belonging to the selected theme(s) or rows in the widget.">Selected Corpus</span>
+            </div>
+        </section>
+
+        <section class="depends-container">
+            <div class="depends-group">
+                <span class="depends-label">Depends On:</span>
+                <a href="news_scraper.html" class="signal-pill depends-mandatory" title="Mandatory upstream dependency">News Scraper</a> <a href="db_data_exporter.html" class="signal-pill depends-mandatory" title="Mandatory upstream dependency">DB Data Exporter</a> <a href="article_similarity.html" class="signal-pill depends-recommended" title="Recommended upstream dependency">Article Similarity</a> <a href="lemmatizer.html" class="signal-pill depends-recommended" title="Recommended upstream dependency">Lemmatizer</a> <a href="corpus_cleaner.html" class="signal-pill depends-recommended" title="Recommended upstream dependency">Corpus Cleaner</a>
+            </div>
+        </section>
+
+        <article class="article-content">
+            <h2>Description</h2>
+<p>The <strong>Dynamic Themes</strong> widget isolates coherent themes in a recent target batch and scores each theme's novelty against a historical baseline without clustering the full archive.</p>
+<h3>Pipeline</h3>
+<ul>
+<li><strong>Leakage Guard</strong>: Excludes target keys (using normalized <code>url</code> or another selected key column) from <code>Baseline Corpus</code> before vectorization.</li>
+<li><strong>TF-IDF Representation</strong>: Fits 1–2 word n-gram TF-IDF on <code>clean_baseline + target_corpus</code> using the selected <code>Compare Fields</code> (with <code>NER Weight</code> boosting named entities).</li>
+<li><strong>Target Clustering &amp; Support Gate</strong>: Clusters target articles (<code>AgglomerativeClustering</code> up to 5,000 rows; Online Centroids above) and filters clusters below <code>Min articles</code> or <code>Min unique sources</code> into <code>outlier</code>.</li>
+<li><strong>Novelty &amp; Lifecycle Status</strong>: Scores each surviving theme against the baseline (<code>emerging</code>, <code>ongoing</code>, <code>decaying</code>, <code>resurfacing</code>, <code>passed</code>, or <code>unverified</code> if no baseline is connected), falling back to <code>scraped_at</code> when <code>date_published</code> is missing.</li>
+<li><strong>Append Baseline (Timeline Reconstruction)</strong>: When enabled, matches related historical articles from <code>Baseline Corpus</code> using Czech light-stem confidence scoring (independent of <code>Novelty Threshold</code>), includes them in awareness timelines for the selected statuses, and renders them chronologically (<code>BASELINE</code>) inside each expanded theme in the tree.</li>
+</ul>
+
+        </article>
+    </main>
+
+    <div id="lightbox-modal">
+        <span id="lightbox-close">&times;</span>
+        <img id="lightbox-img" src="" alt="Enlarged view">
+    </div>
+
+    <script src="../_static/help.js"></script>
+</body>
+</html>

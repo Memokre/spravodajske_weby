@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Universal Over Time Visual</title>
+    <link rel="stylesheet" href="../_static/help_style.css">
+</head>
+<body>
+    <aside id="sidebar">
+        <div class="sidebar-header">
+            <a href="../index.html" class="brand-title">
+                <img src="../_static/icons/category.svg" alt="Czech Journals Icon">
+                <span>Czech Journals</span>
+            </a>
+        </div>
+        <nav class="sidebar-menu">
+            <ul class="sidebar-nav-list">
+                <li class="sidebar-nav-item"><a href="article_insights.html"><img src="../_static/icons/article_insights.svg" alt=""><span>Article Insights</span></a></li>
+<li class="sidebar-nav-item"><a href="article_similarity.html"><img src="../_static/icons/article_similarity.svg" alt=""><span>Article Similarity</span></a></li>
+<li class="sidebar-nav-item"><a href="corpus_attribute_extractor.html"><img src="../_static/icons/corpus_attribute_extractor.svg" alt=""><span>Corpus Attribute Extractor</span></a></li>
+<li class="sidebar-nav-item"><a href="corpus_cleaner.html"><img src="../_static/icons/corpus_cleaner.svg" alt=""><span>Corpus Cleaner</span></a></li>
+<li class="sidebar-nav-item"><a href="db_data_exporter.html"><img src="../_static/icons/db_data_exporter.svg" alt=""><span>DB Data Exporter</span></a></li>
+<li class="sidebar-nav-item"><a href="dynamic_theme_filter.html"><img src="../_static/icons/dynamic_theme_filter.svg" alt=""><span>Dynamic Theme Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="dynamic_themes.html"><img src="../_static/icons/dynamic_themes.svg" alt=""><span>Dynamic Themes</span></a></li>
+<li class="sidebar-nav-item"><a href="entity_filter.html"><img src="../_static/icons/entity_filter.svg" alt=""><span>Entity Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="entity_sentiment_labeler.html"><img src="../_static/icons/entity_sentiment_labeler.svg" alt=""><span>Entity Sentiment Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="lemmatizer.html"><img src="../_static/icons/lemmatizer.svg" alt=""><span>Lemmatizer</span></a></li>
+<li class="sidebar-nav-item"><a href="ner_cleaner.html"><img src="../_static/icons/ner_cleaner.svg" alt=""><span>NER Cleaner</span></a></li>
+<li class="sidebar-nav-item"><a href="ner_labeler.html"><img src="../_static/icons/ner_labeler.svg" alt=""><span>NER Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="news_scraper.html"><img src="../_static/icons/news_scraper.svg" alt=""><span>News Scraper</span></a></li>
+<li class="sidebar-nav-item"><a href="relationship_explorer.html"><img src="../_static/icons/relationship_explorer.svg" alt=""><span>Relationship Explorer</span></a></li>
+<li class="sidebar-nav-item"><a href="relationship_visualizer.html"><img src="../_static/icons/network_graph.svg" alt=""><span>Relationship Visualizer</span></a></li>
+<li class="sidebar-nav-item"><a href="sentiment_filter.html"><img src="../_static/icons/sentiment_filter.svg" alt=""><span>Sentiment Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="sentiment_labeler.html"><img src="../_static/icons/sentiment_labeler.svg" alt=""><span>Sentiment Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="topic_filter.html"><img src="../_static/icons/topic_filter.svg" alt=""><span>Topic Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="topic_insights.html"><img src="../_static/icons/topic_insights.svg" alt=""><span>Topic Insights</span></a></li>
+<li class="sidebar-nav-item"><a href="topicm_labeler.html"><img src="../_static/icons/topicm_labeler.svg" alt=""><span>Topic Map Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_matrix.html"><img src="../_static/icons/universal_matrix.svg" alt=""><span>Universal Co-occurrence Matrix</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_distribution_diagram.html"><img src="../_static/icons/distribution_diagram.svg" alt=""><span>Universal Distribution Diagram</span></a></li>
+<li class="sidebar-nav-item active"><a href="universal_overtime_graph.html"><img src="../_static/icons/topic_trends.svg" alt=""><span>Universal Over Time Visual</span></a></li>
+            </ul>
+        </nav>
+    </aside>
+
+    <main id="main-content">
+        <section class="hero-card">
+            <div class="hero-icon">
+                <img src="../_static/icons/topic_trends.svg" alt="Universal Over Time Visual Icon">
+            </div>
+            <div class="hero-body">
+                <div class="hero-header-row">
+                    <h1 class="hero-title">Universal Over Time Visual</h1>
+                </div>
+                <p class="hero-description">Visualize trends over time across topics, sentiment, entities, and sources.</p>
+            </div>
+        </section>
+
+        <section class="signals-container">
+            <div class="signal-group">
+                <span class="signal-label">Inputs:</span>
+                <span class="signal-pill input" title="An Orange Corpus containing recognized publication date metadata.">Corpus</span> <span class="signal-pill input" title="An Orange Table containing a recognized date column (such as `Theme Timeline` from Dynamic Themes).">Table</span>
+            </div>
+            <div class="signal-group">
+                <span class="signal-label">Outputs:</span>
+                <span class="signal-pill output" title="*(Default)* Filtered Corpus containing articles from the selected date/week buckets (or the full Corpus when nothing is selected).">Selected Corpus</span> <span class="signal-pill output" title="Aggregated time-series table across buckets and tracked series.">Timeline Table</span>
+            </div>
+        </section>
+
+        <section class="depends-container">
+            <div class="depends-group">
+                <span class="depends-label">Depends On:</span>
+                <a href="news_scraper.html" class="signal-pill depends-mandatory" title="Mandatory upstream dependency">News Scraper</a> <a href="db_data_exporter.html" class="signal-pill depends-mandatory" title="Mandatory upstream dependency">DB Data Exporter</a> <a href="topicm_labeler.html" class="signal-pill depends-recommended" title="Recommended upstream dependency">Topic Map Labeler</a> <a href="sentiment_labeler.html" class="signal-pill depends-recommended" title="Recommended upstream dependency">Sentiment Labeler</a>
+            </div>
+        </section>
+
+        <article class="article-content">
+            <h2>Description</h2>
+<p>The <strong>Universal Over Time Visual</strong> tracks longitudinal discourse patterns and temporal dynamics across news archives.</p>
+<h3>Selection &amp; Persistence</h3>
+<ul>
+<li><strong>Date Multi-Select</strong>: Click date buckets (or use <code>ALL</code> / <code>NONE</code>) to filter the output Corpus and Timeline Table.</li>
+<li><strong>Relative Offset Persistence</strong>: Selected buckets are saved as relative offsets from the latest date in the dataset, automatically shifting forward as new data arrives.</li>
+</ul>
+<h3>Chart Capabilities</h3>
+<ul>
+<li><strong>Tracked Targets</strong>: Select Topics, Sentiment Polarity, Emotional Tones, Top Entities, or News Sources.</li>
+<li><strong>Visualization Styles</strong>:
+<ul>
+<li>Line Charts: Multi-series trajectory plots.</li>
+<li>Stacked Area Charts: Cumulative volume distributions over time.</li>
+<li>100% Normalized Area: Proportional shifts in coverage over time.</li>
+</ul>
+</li>
+<li><strong>Time Buckets</strong>: Aggregate trends by Day, Week, Month, or Year.</li>
+<li><strong>Smoothing &amp; Normalization</strong>: Filter out sparse periods and apply temporal smoothing.</li>
+</ul>
+
+        </article>
+    </main>
+
+    <div id="lightbox-modal">
+        <span id="lightbox-close">&times;</span>
+        <img id="lightbox-img" src="" alt="Enlarged view">
+    </div>
+
+    <script src="../_static/help.js"></script>
+</body>
+</html>

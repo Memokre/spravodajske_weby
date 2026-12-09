@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Topic Insights</title>
+    <link rel="stylesheet" href="../_static/help_style.css">
+</head>
+<body>
+    <aside id="sidebar">
+        <div class="sidebar-header">
+            <a href="../index.html" class="brand-title">
+                <img src="../_static/icons/category.svg" alt="Czech Journals Icon">
+                <span>Czech Journals</span>
+            </a>
+        </div>
+        <nav class="sidebar-menu">
+            <ul class="sidebar-nav-list">
+                <li class="sidebar-nav-item"><a href="article_insights.html"><img src="../_static/icons/article_insights.svg" alt=""><span>Article Insights</span></a></li>
+<li class="sidebar-nav-item"><a href="article_similarity.html"><img src="../_static/icons/article_similarity.svg" alt=""><span>Article Similarity</span></a></li>
+<li class="sidebar-nav-item"><a href="corpus_attribute_extractor.html"><img src="../_static/icons/corpus_attribute_extractor.svg" alt=""><span>Corpus Attribute Extractor</span></a></li>
+<li class="sidebar-nav-item"><a href="corpus_cleaner.html"><img src="../_static/icons/corpus_cleaner.svg" alt=""><span>Corpus Cleaner</span></a></li>
+<li class="sidebar-nav-item"><a href="db_data_exporter.html"><img src="../_static/icons/db_data_exporter.svg" alt=""><span>DB Data Exporter</span></a></li>
+<li class="sidebar-nav-item"><a href="dynamic_theme_filter.html"><img src="../_static/icons/dynamic_theme_filter.svg" alt=""><span>Dynamic Theme Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="dynamic_themes.html"><img src="../_static/icons/dynamic_themes.svg" alt=""><span>Dynamic Themes</span></a></li>
+<li class="sidebar-nav-item"><a href="entity_filter.html"><img src="../_static/icons/entity_filter.svg" alt=""><span>Entity Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="entity_sentiment_labeler.html"><img src="../_static/icons/entity_sentiment_labeler.svg" alt=""><span>Entity Sentiment Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="lemmatizer.html"><img src="../_static/icons/lemmatizer.svg" alt=""><span>Lemmatizer</span></a></li>
+<li class="sidebar-nav-item"><a href="ner_cleaner.html"><img src="../_static/icons/ner_cleaner.svg" alt=""><span>NER Cleaner</span></a></li>
+<li class="sidebar-nav-item"><a href="ner_labeler.html"><img src="../_static/icons/ner_labeler.svg" alt=""><span>NER Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="news_scraper.html"><img src="../_static/icons/news_scraper.svg" alt=""><span>News Scraper</span></a></li>
+<li class="sidebar-nav-item"><a href="relationship_explorer.html"><img src="../_static/icons/relationship_explorer.svg" alt=""><span>Relationship Explorer</span></a></li>
+<li class="sidebar-nav-item"><a href="relationship_visualizer.html"><img src="../_static/icons/network_graph.svg" alt=""><span>Relationship Visualizer</span></a></li>
+<li class="sidebar-nav-item"><a href="sentiment_filter.html"><img src="../_static/icons/sentiment_filter.svg" alt=""><span>Sentiment Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="sentiment_labeler.html"><img src="../_static/icons/sentiment_labeler.svg" alt=""><span>Sentiment Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="topic_filter.html"><img src="../_static/icons/topic_filter.svg" alt=""><span>Topic Filter</span></a></li>
+<li class="sidebar-nav-item active"><a href="topic_insights.html"><img src="../_static/icons/topic_insights.svg" alt=""><span>Topic Insights</span></a></li>
+<li class="sidebar-nav-item"><a href="topicm_labeler.html"><img src="../_static/icons/topicm_labeler.svg" alt=""><span>Topic Map Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_matrix.html"><img src="../_static/icons/universal_matrix.svg" alt=""><span>Universal Co-occurrence Matrix</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_distribution_diagram.html"><img src="../_static/icons/distribution_diagram.svg" alt=""><span>Universal Distribution Diagram</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_overtime_graph.html"><img src="../_static/icons/topic_trends.svg" alt=""><span>Universal Over Time Visual</span></a></li>
+            </ul>
+        </nav>
+    </aside>
+
+    <main id="main-content">
+        <section class="hero-card">
+            <div class="hero-icon">
+                <img src="../_static/icons/topic_insights.svg" alt="Topic Insights Icon">
+            </div>
+            <div class="hero-body">
+                <div class="hero-header-row">
+                    <h1 class="hero-title">Topic Insights</h1>
+                </div>
+                <p class="hero-description">Topic Anatomy based on connected models.</p>
+            </div>
+        </section>
+
+        <section class="signals-container">
+            <div class="signal-group">
+                <span class="signal-label">Inputs:</span>
+                <span class="signal-pill input" title="An Orange Corpus containing `TOPICS` metadata from a Topic Map Labeler.">Corpus</span> <span class="signal-pill input" title="Topic model configuration signal (`TopicModelConfig`) from Topic Map Labeler.">Model Config</span>
+            </div>
+            <div class="signal-group">
+                <span class="signal-label">Outputs:</span>
+                <span class="signal-pill output" title="*(Default)* Long-form table of active topics, top words, ranks, and weights.">Topic Keywords</span> <span class="signal-pill output" title="Words-by-Topics matrix table with keyword weights.">Term-Topic Matrix</span> <span class="signal-pill output" title="Summary table of active topics with word counts, total weights, and top keywords.">Topic Summary</span>
+            </div>
+        </section>
+
+        <section class="depends-container">
+            <div class="depends-group">
+                <span class="depends-label">Depends On:</span>
+                <a href="topicm_labeler.html" class="signal-pill depends-mandatory" title="Mandatory upstream dependency">Topic Map Labeler</a>
+            </div>
+        </section>
+
+        <article class="article-content">
+            <h2>Description</h2>
+<p>The <strong>Topic Insights</strong> widget inspects topic-word anatomy at both the <strong>Corpus Level</strong> and the <strong>Article Level</strong>.</p>
+<h3>Modes &amp; Multi-Article Stacking</h3>
+<ul>
+<li><strong>CORPUS Level</strong>: Aggregates topic-word weights across the entire connected corpus.</li>
+<li><strong>ARTICLE Level</strong>: Select a single article to inspect its text and topic breakdown in the side drawer, or <code>Ctrl</code>/<code>Shift</code>-select multiple articles to stack their topic weights and emit the combined tables on all three outputs.</li>
+<li><strong>Options</strong>: Adjust <code>Words from model</code>, toggle <code>Use weighted counts (probabilities)</code>, or filter to <code>Show only unique words</code>.</li>
+</ul>
+
+        </article>
+    </main>
+
+    <div id="lightbox-modal">
+        <span id="lightbox-close">&times;</span>
+        <img id="lightbox-img" src="" alt="Enlarged view">
+    </div>
+
+    <script src="../_static/help.js"></script>
+</body>
+</html>

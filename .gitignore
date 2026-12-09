@@ -38,6 +38,10 @@ site_knowledge.json
 
 # Local Scraper Assets & Dumps
 *.html
+!Addons/Czech_journals/doc/html/*.html
+!Addons/Czech_journals/doc/html/widgets/*.html
+!doc/_build/html/*.html
+!doc/_build/html/widgets/*.html
 *.png
 *.jpg
 PLAYGROUND/

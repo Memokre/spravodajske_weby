@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Relationship Explorer</title>
+    <link rel="stylesheet" href="../_static/help_style.css">
+</head>
+<body>
+    <aside id="sidebar">
+        <div class="sidebar-header">
+            <a href="../index.html" class="brand-title">
+                <img src="../_static/icons/category.svg" alt="Czech Journals Icon">
+                <span>Czech Journals</span>
+            </a>
+        </div>
+        <nav class="sidebar-menu">
+            <ul class="sidebar-nav-list">
+                <li class="sidebar-nav-item"><a href="article_insights.html"><img src="../_static/icons/article_insights.svg" alt=""><span>Article Insights</span></a></li>
+<li class="sidebar-nav-item"><a href="article_similarity.html"><img src="../_static/icons/article_similarity.svg" alt=""><span>Article Similarity</span></a></li>
+<li class="sidebar-nav-item"><a href="corpus_attribute_extractor.html"><img src="../_static/icons/corpus_attribute_extractor.svg" alt=""><span>Corpus Attribute Extractor</span></a></li>
+<li class="sidebar-nav-item"><a href="corpus_cleaner.html"><img src="../_static/icons/corpus_cleaner.svg" alt=""><span>Corpus Cleaner</span></a></li>
+<li class="sidebar-nav-item"><a href="db_data_exporter.html"><img src="../_static/icons/db_data_exporter.svg" alt=""><span>DB Data Exporter</span></a></li>
+<li class="sidebar-nav-item"><a href="dynamic_theme_filter.html"><img src="../_static/icons/dynamic_theme_filter.svg" alt=""><span>Dynamic Theme Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="dynamic_themes.html"><img src="../_static/icons/dynamic_themes.svg" alt=""><span>Dynamic Themes</span></a></li>
+<li class="sidebar-nav-item"><a href="entity_filter.html"><img src="../_static/icons/entity_filter.svg" alt=""><span>Entity Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="entity_sentiment_labeler.html"><img src="../_static/icons/entity_sentiment_labeler.svg" alt=""><span>Entity Sentiment Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="lemmatizer.html"><img src="../_static/icons/lemmatizer.svg" alt=""><span>Lemmatizer</span></a></li>
+<li class="sidebar-nav-item"><a href="ner_cleaner.html"><img src="../_static/icons/ner_cleaner.svg" alt=""><span>NER Cleaner</span></a></li>
+<li class="sidebar-nav-item"><a href="ner_labeler.html"><img src="../_static/icons/ner_labeler.svg" alt=""><span>NER Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="news_scraper.html"><img src="../_static/icons/news_scraper.svg" alt=""><span>News Scraper</span></a></li>
+<li class="sidebar-nav-item active"><a href="relationship_explorer.html"><img src="../_static/icons/relationship_explorer.svg" alt=""><span>Relationship Explorer</span></a></li>
+<li class="sidebar-nav-item"><a href="relationship_visualizer.html"><img src="../_static/icons/network_graph.svg" alt=""><span>Relationship Visualizer</span></a></li>
+<li class="sidebar-nav-item"><a href="sentiment_filter.html"><img src="../_static/icons/sentiment_filter.svg" alt=""><span>Sentiment Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="sentiment_labeler.html"><img src="../_static/icons/sentiment_labeler.svg" alt=""><span>Sentiment Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="topic_filter.html"><img src="../_static/icons/topic_filter.svg" alt=""><span>Topic Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="topic_insights.html"><img src="../_static/icons/topic_insights.svg" alt=""><span>Topic Insights</span></a></li>
+<li class="sidebar-nav-item"><a href="topicm_labeler.html"><img src="../_static/icons/topicm_labeler.svg" alt=""><span>Topic Map Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_matrix.html"><img src="../_static/icons/universal_matrix.svg" alt=""><span>Universal Co-occurrence Matrix</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_distribution_diagram.html"><img src="../_static/icons/distribution_diagram.svg" alt=""><span>Universal Distribution Diagram</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_overtime_graph.html"><img src="../_static/icons/topic_trends.svg" alt=""><span>Universal Over Time Visual</span></a></li>
+            </ul>
+        </nav>
+    </aside>
+
+    <main id="main-content">
+        <section class="hero-card">
+            <div class="hero-icon">
+                <img src="../_static/icons/relationship_explorer.svg" alt="Relationship Explorer Icon">
+            </div>
+            <div class="hero-body">
+                <div class="hero-header-row">
+                    <h1 class="hero-title">Relationship Explorer</h1>
+                </div>
+                <p class="hero-description">Explore entity and topic relationships, proximity hops, and shortest paths without canvas overhead.</p>
+            </div>
+        </section>
+
+        <section class="signals-container">
+            <div class="signal-group">
+                <span class="signal-label">Inputs:</span>
+                <span class="signal-pill input" title="An Orange Corpus containing NER and topic model annotations.">Corpus</span>
+            </div>
+            <div class="signal-group">
+                <span class="signal-label">Outputs:</span>
+                <span class="signal-pill output" title="Graph edge table formatted for display in the Relationship Visualizer widget.">Visualizer Table</span> <span class="signal-pill output" title="Reformatted summary table of the active query results.">Results Table</span> <span class="signal-pill output" title="*(Default)* A filtered Corpus containing articles associated with the queried subgraph or selected rows in the results table (`ExtendedSelection`).">Selected Corpus</span>
+            </div>
+        </section>
+
+        <section class="depends-container">
+            <div class="depends-group">
+                <span class="depends-label">Depends On:</span>
+                <a href="ner_labeler.html" class="signal-pill depends-mandatory" title="Mandatory upstream dependency">NER Labeler</a> <a href="topicm_labeler.html" class="signal-pill depends-recommended" title="Recommended upstream dependency">Topic Map Labeler</a> <a href="ner_cleaner.html" class="signal-pill depends-recommended" title="Recommended upstream dependency">NER Cleaner</a>
+            </div>
+        </section>
+
+        <article class="article-content">
+            <h2>Description</h2>
+<p>The <strong>Relationship Explorer</strong> constructs dynamic co-occurrence graphs across topics, persons, organizations, locations, and articles.</p>
+<h3>Query Modes</h3>
+<ul>
+<li><strong>Proximity / N-Hop</strong>: Discover all concepts connected within N hops from a starting entity.</li>
+<li><strong>Shortest Path</strong>: Compute the most direct connection between two selected entities or topics.</li>
+<li><strong>Ego Network</strong>: Extract the relational neighborhood surrounding a specific focal entity.</li>
+</ul>
+<h3>Controls</h3>
+<ul>
+<li><strong>Node Type Selection</strong>: Toggle inclusion of Topics, Persons, Organizations, Locations, Misc, Sources, or Articles.</li>
+<li><strong>Thresholds</strong>: Configure minimum co-occurrence frequency, weight thresholds, and top-K edge cutoffs.</li>
+<li><strong>Traversal Constraints</strong>: Enforce unique node traversal to prevent cyclic repetition.</li>
+</ul>
+
+        </article>
+    </main>
+
+    <div id="lightbox-modal">
+        <span id="lightbox-close">&times;</span>
+        <img id="lightbox-img" src="" alt="Enlarged view">
+    </div>
+
+    <script src="../_static/help.js"></script>
+</body>
+</html>
