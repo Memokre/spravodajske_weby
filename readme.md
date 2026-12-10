@@ -1,34 +1,39 @@
-# Orange3 Czech News Toolset
+# Orange3 Czech Journals
 
-A powerful ecosystem of three specialized web scraping and NLP processing add-ons for **Orange Data Mining**. 
+A local-first **Orange Data Mining** add-on (**Orange3-Czech-Journals** v0.2.0) providing **23 widgets** for end-to-end acquisition, cleaning, NLP labelling, filtering, exploration, and longitudinal visualisation of Czech news corpora. Designed to integrate with **Orange3-Text**.
 
-This add-on suite allows you to fetch news from various Czech sources (including **Seznam Zprávy**, **iDNES**, **Novinky**, etc.), automatically process the text using advanced lemmatization with Stanza, and precisely filter the corpus for robust text analytics. It is designed to work seamlessly with the **Orange3-Text** add-on.
+## 🧩 The 23 Widgets by Pipeline Stage
 
-## 🧩 The Add-on Ecosystem
-
-1. **Czech News Scraper**: 
-   - **Stealth Scraping:** Uses `Playwright` + `playwright-stealth` to bypass anti-bot detection and handle dynamic JavaScript content.
-   - **Local Database:** Automatically saves scraped articles to a local SQLite database (`db1.2.sqlite`) to prevent duplicate requests and build a historical dataset.
-   - **Advanced Filtering:** Filter exported data by custom date ranges or source.
-
-2. **Czech Lemmatizer**:
-   - **Morphological Analysis:** Uses Stanford's state-of-the-art NLP models (Stanza) to lemmatize Czech text and extract Part-of-Speech tags.
-   - **Multithreading:** Safely runs detached background worker processes to utilize multiple CPU cores for massive performance gains.
-   - **Database Cache:** Persistently caches lemmatized tokens back into the SQLite database. Reprocessing the same text is instantaneous on subsequent runs.
-
-3. **Czech Corpus Cleaner**:
-   - **Linguistic Filtering:** Slices the lemmatized data by selectively keeping specific parts of speech (e.g., Nouns, Verbs, Adjectives).
-   - **Word Constraints:** Omit excessively short or long words, and normalize text case.
-   - **Text Mining Ready:** Outputs a specialized `Corpus` object ready for Word Clouds and Bag of Words models.
-
-4. **Advanced Topic Modeling Visualizations**:
-   - **Topic Map Labeler:** Seamlessly load and map Gensim (LDA) or Tomotopy (CTM/PAM) models. Name your topics, group them mathematically, and broadcast the map downstream.
-   - **Topic Insights:** Dive deep into the anatomy of your topics. Instantly view top keywords globally or break them down at the individual article level using pastel color-coded badges.
-   - **Universal Co-occurrence Matrix:** Cross-tabulate interactions across topics, entities, sentiment, sources, and dates.
-   - **Universal Distribution Diagram:** Visualizes topic, sentiment, emotion, and entity distributions as stylish stacked bars.
-   - **Topic Network Graph:** Explore the relational web of topics as a node-link diagram to uncover structural communities.
-   - **Universal Over Time Visual:** Visualize trends over time across topics, sentiment, entities, and sources.
-   - **Topic Filter:** Isolate and extract specific articles based on their dominant topics for focused downstream analysis.
+1. **Acquisition**
+   - **News Scraper:** Stealth Playwright scraping for Czech news portals plus local SQLite archive storage.
+   - **DB Data Exporter:** Exports articles from the local SQLite archive by date range, source, and cache state.
+   - **Article Similarity:** Detects and deduplicates near-duplicate articles across sources.
+2. **Cleaning**
+   - **Lemmatizer:** Runs Stanza Czech lemmatization and POS tagging with SQLite word/article caching.
+   - **NER Cleaner:** Normalizes, merges, and filters named-entity variants.
+   - **Corpus Cleaner:** Filters lemmatized tokens by POS tags, word length, and known Czech bigrams.
+3. **Labelling**
+   - **NER Labeler:** Extracts `PERSON`, `ORGANIZATION`, `LOCATION`, and `MISC` entities locally.
+   - **Sentiment Labeler:** Predicts document polarity and emotional tone locally.
+   - **Entity Sentiment Labeler:** Scores sentiment targeted at specific entities in context.
+   - **Topic Map Labeler:** Assigns topic labels and probability distributions from trained Gensim/Tomotopy models.
+4. **Filtering**
+   - **Entity Filter:** Subsets the corpus by selected named entities and entity types.
+   - **Topic Filter:** Subsets the corpus by topic ratios (`OR` / `AND` modes) and emits active rule tables.
+   - **Sentiment Filter:** Subsets the corpus by polarity, emotion, or probability thresholds.
+   - **Dynamic Theme Filter:** Filters classified articles by theme status, novelty, and selected themes.
+5. **Exploration**
+   - **Article Insights:** Inspects individual articles with highlighted entities, topics, and metadata.
+   - **Topic Insights:** Examines global topic keywords and per-article topic distributions.
+   - **Relationship Explorer:** Queries co-occurrence and shortest-path connections across entities and topics.
+   - **Dynamic Themes:** Clusters recent target articles against a historical baseline to track `emerging`, `ongoing`, `decaying`, `resurfacing`, and `passed` themes with confidence-based baseline timeline reconstruction.
+6. **Visualisation**
+   - **Relationship Visualizer:** Interactive graph visualisation of entity/topic relationships.
+   - **Universal Distribution Diagram:** Stacked bar distributions across topics, sentiment, emotions, and NERs.
+   - **Universal Co-occurrence Matrix:** Interactive 2D co-occurrence heatmap across corpus dimensions.
+   - **Universal Over Time Visual:** Longitudinal line, stacked, and normalized trend charts over daily/weekly buckets.
+7. **Export**
+   - **Corpus Attribute Extractor:** Flattens corpus annotations (topics, sentiment, NERs) into clean Orange tables (`Expanded`, `Catalog`, `Wide`).
 
 ## 🤖 Standalone Automation
 
@@ -41,13 +46,11 @@ You can populate your database with new articles automatically using the scripts
 ### Manual Run
 Ensure your environment is activated and run from the project root:
 ```powershell
-# Run the unified scraper (pulls from both hardcoded scrapers and smart learned sites)
 python Scheduled_scripts/run_automation.py --new-only --limit 20
 ```
 
 ### Scheduled Task
 To run the scraper automatically every night, see the detailed step-by-step setup guide in **`Scheduled_scripts/how_to_setup.md`**.
-
 
 ## 📋 Prerequisites
 
@@ -80,33 +83,27 @@ sudo apt install python3.12 python3.12-venv python3.12-dev
 *After installing, restart your terminal before proceeding.*
 
 ### 2. Prepare the Files
-1.  Unzip the provided project archive to a folder on your computer.
-2.  Open your terminal and navigate into that folder:
-    ```bash
-    cd path/to/unzipped/folder
-    ```
+1. Clone or unzip the repository.
+2. Open your terminal and navigate into the project folder:
+   ```bash
+   cd path/to/Orange_datamining
+   ```
 
 ### 3. Set Up Environment & Install
-It is highly recommended to use a virtual environment to enforce Python 3.12 usage.
+It is highly recommended to use a virtual environment to enforce Python 3.12 usage. Dependencies are defined in `setup.py` (`pip install -e .[all]` includes scraping and NLP extras).
 
 **Windows (PowerShell):**
 ```powershell
-# 1. Create and activate environment
 py -3.12 -m venv venv
 .\venv\Scripts\activate
-
-# 2. Install dependencies
-pip install -e .
+pip install -e .[all]
 ```
 
 **macOS / Linux (Bash):**
 ```bash
-# 1. Create and activate environment
 python3.12 -m venv venv
 source venv/bin/activate
-
-# 2. Install dependencies
-pip install -e .
+pip install -e .[all]
 ```
 
 ### 4. Install Browser Binaries (Critical Step)

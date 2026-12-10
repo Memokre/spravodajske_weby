@@ -59,11 +59,11 @@
         <section class="signals-container">
             <div class="signal-group">
                 <span class="signal-label">Inputs:</span>
-                <span class="signal-pill input" title="**Corpus**">Corpus</span>
+                <span class="signal-pill input" title="An Orange Corpus annotated with `TOPICS` metadata (from **Topic Map Labeler**).">Corpus</span>
             </div>
             <div class="signal-group">
                 <span class="signal-label">Outputs:</span>
-                <span class="signal-pill output" title="Articles matching the active topic filtering criteria.">Matches Filter (Corpus)</span> <span class="signal-pill output" title="Data table listing active topic filter rules, thresholds, and average ratios.">Selected Rules (Table)</span> <span class="signal-pill output" title="Articles not matching the active topic filtering criteria.">Opposite Filter (Corpus)</span>
+                <span class="signal-pill output" title="*(Default)* Articles matching the active topic filtering criteria.">Matches Filter (Corpus)</span> <span class="signal-pill output" title="Data table listing active topic filter rules, thresholds, and average ratios.">Selected Rules (Table)</span> <span class="signal-pill output" title="Articles not matching the active topic filtering criteria.">Opposite Filter (Corpus)</span>
             </div>
         </section>
 
@@ -76,9 +76,17 @@
 
         <article class="article-content">
             <h2>Description</h2>
-<p>The <strong>Topic Filter</strong> widget allows you to process your corpus data.</p>
+<p>The <strong>Topic Filter</strong> widget subsets a corpus using topic probability/weight distributions produced by <strong>Topic Map Labeler</strong>. When new topics appear in the incoming corpus, filter rules initialize automatically and can be adjusted per topic.</p>
 <h3>Settings</h3>
-<p>Adjust the parameters in the control area to change the behavior of the widget.</p>
+<ul>
+<li><strong>Filtering Mode</strong>: Choose between <code>Match ANY active topic (OR)</code> and <code>Match ALL active topics (AND)</code>.</li>
+<li><strong>Exclude topicless articles</strong>: Drops articles without any assigned topic from the matched output.</li>
+<li><strong>Topics (average ratio)</strong>: Toggle individual topics on/off and set minimum ratio thresholds; sort by <code>Name (A to Z)</code>, <code>Name (Z to A)</code>, or <code>Average (Highest to Lowest)</code>.</li>
+<li><strong>Show active rules</strong>: Restricts the list to topics currently enabled in the filter.</li>
+<li><strong>Clear Rules / Apply Filter</strong>: Reset all rules or apply pending rule changes to update the downstream outputs.</li>
+</ul>
+<h3>Example</h3>
+<p>Connect <strong>Topic Map Labeler</strong> → <strong>Topic Filter</strong>, enable one or more target topics with a minimum ratio threshold, and click <strong>Apply Filter</strong> to route matching articles into <strong>Dynamic Themes</strong> or <strong>Universal Distribution Diagram</strong>.</p>
 
         </article>
     </main>

@@ -59,11 +59,11 @@
         <section class="signals-container">
             <div class="signal-group">
                 <span class="signal-label">Inputs:</span>
-                <span class="signal-pill input" title="**Corpus**">Corpus</span>
+                <span class="signal-pill input" title="An Orange Corpus containing cleaned/lemmatized Czech text (`filtered_content`, `lemmatized`, or body text).">Corpus</span>
             </div>
             <div class="signal-group">
                 <span class="signal-label">Outputs:</span>
-                <span class="signal-pill output" title="**Corpus**">Corpus</span> <span class="signal-pill output" title="**Data**">Data</span>
+                <span class="signal-pill output" title="*(Default)* The input Corpus enriched with `TOPICS` JSON and dominant topic columns.">Corpus</span> <span class="signal-pill output" title="Summary table of discovered topics and label mappings.">Topic Labels Data</span> <span class="signal-pill output" title="Active `TopicModelConfig` metadata passed downstream to **Topic Insights**.">Model Config</span>
             </div>
         </section>
 
@@ -76,9 +76,19 @@
 
         <article class="article-content">
             <h2>Description</h2>
-<p>The <strong>Topic Map Labeler</strong> widget allows you to process your corpus data.</p>
+<p>The <strong>Topic Map Labeler</strong> widget applies local Gensim (LDA) or Tomotopy (CTM/PAM) topic models to an incoming corpus, maps raw model topic IDs to human-readable labels, and caches results for fast repeated runs.</p>
 <h3>Settings</h3>
-<p>Adjust the parameters in the control area to change the behavior of the widget.</p>
+<ul>
+<li><strong>Model</strong>: Select from installed topic models (or click <strong>Download Model</strong> if not yet downloaded locally).</li>
+<li><strong>Confidence Threshold (%)</strong>: Minimum topic probability required to assign a topic to an article.</li>
+<li><strong>Topic Granularity</strong>: Switch between <code>SPECIFIC</code> (fine-grained subtopics) and <code>GENERAL</code> (broader topic groups).</li>
+<li><strong>Include secondary topics</strong>: Retains non-dominant topics above the confidence threshold alongside the primary topic.</li>
+<li><strong>Ignore 'Datový šum' mapping</strong>: Excludes noise/stop-topic mappings from assigned article labels.</li>
+<li><strong>MULTITHREAD / THREADS</strong>: Enables parallel inference across multiple worker threads (<code>1–16</code>).</li>
+<li><strong>APPLY MODEL</strong>: Runs topic inference and emits the enriched Corpus, Topic Labels Data, and Model Config.</li>
+</ul>
+<h3>Example</h3>
+<p>Connect <strong>Corpus Cleaner</strong> → <strong>Topic Map Labeler</strong>, choose a model and <code>Confidence Threshold (%)</code>, click <strong>APPLY MODEL</strong>, and pass the <code>Corpus</code> + <code>Model Config</code> outputs to <strong>Topic Insights</strong> or <strong>Topic Filter</strong>.</p>
 
         </article>
     </main>
