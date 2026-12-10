@@ -127,6 +127,7 @@ def ensure_schema(conn):
     c.execute("DROP TABLE IF EXISTS entity_sentiment_cache")
     c.execute("DROP INDEX IF EXISTS idx_esc_url_model")
     c.execute("CREATE INDEX IF NOT EXISTS idx_model_cache_lookup ON model_cache(task_type, model_hash, url)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_stanza_cache_last_accessed ON stanza_cache(last_accessed)")
     
     expected_columns = {
         "domain": "TEXT",

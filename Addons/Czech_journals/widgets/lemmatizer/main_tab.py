@@ -276,6 +276,11 @@ class LemmatizerLogic:
                     if new_results:
                         database.save_lemmas_batch(new_results)
                         cached_lemmas.update(new_results)
+
+                    try:
+                        database.prune_lemmas_cache(headroom=0.1)
+                    except Exception:
+                        pass
                         
                     try: pool.terminate()
                     except: pass

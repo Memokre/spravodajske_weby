@@ -58,9 +58,8 @@ def save_lemmas_batch(mapping_data):
         print(f"Cache write error: {e}")
     finally:
         conn.close()
-        prune_lemmas_cache()
 
-def prune_lemmas_cache(limit=None):
+def prune_lemmas_cache(limit=None, headroom=0.0):
     if limit is None:
         cfg = get_cache_limits()
         if not cfg.get("stanza_enabled", True):
@@ -71,17 +70,24 @@ def prune_lemmas_cache(limit=None):
     conn = get_connection()
     c = conn.cursor()
     try:
+        c.execute("SELECT MAX(rowid) FROM stanza_cache")
+        max_rowid = c.fetchone()[0] or 0
+        if max_rowid <= limit:
+            return 0
         c.execute("SELECT COUNT(*) FROM stanza_cache")
         count = c.fetchone()[0]
         if count <= limit:
             return 0
+        headroom = min(max(float(headroom), 0.0), 0.5)
+        target = max(1, int(limit * (1.0 - headroom)))
+        overflow = count - target
         c.execute(
-            "DELETE FROM stanza_cache WHERE raw_text NOT IN ("
+            "DELETE FROM stanza_cache WHERE raw_text IN ("
             "SELECT raw_text FROM stanza_cache "
-            "ORDER BY last_accessed DESC, LENGTH(raw_text) ASC "
+            "ORDER BY last_accessed ASC, LENGTH(raw_text) DESC "
             "LIMIT ?"
             ")",
-            (limit,),
+            (overflow,),
         )
         deleted = conn.execute("SELECT changes()").fetchone()[0]
         conn.commit()

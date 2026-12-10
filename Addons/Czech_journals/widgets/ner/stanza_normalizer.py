@@ -128,6 +128,10 @@ def normalize_mentions_batch(unique_mentions, num_threads):
 
     print(f"LOG:Saving {len(new_results)} new entities to SQLite cache...", flush=True)
     database.save_lemmas_batch(new_results)
+    try:
+        database.prune_lemmas_cache(headroom=0.1)
+    except Exception:
+        pass
 
     final_map = {}
     for m in unique_mentions:
