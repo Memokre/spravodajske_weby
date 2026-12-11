@@ -15,4 +15,5 @@ from .extractor import extract_topic_words
 from .inferencer import infer_topic_distributions
 from .registry import discover_topic_models, is_model_downloaded
 from .downloader import download_hf_subfolder
+from .stanza_utils import clear_stanza_locks, ensure_stanza_models
 

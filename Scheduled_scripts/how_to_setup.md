@@ -1,39 +1,35 @@
 # Background Scraping & Automation Setup
 
-This folder contains scripts to run the **Czech News Scraper** and the **Smart Scraper** independently of the Orange3 GUI. This allows you to populate your database while you're not using the application.
+This folder contains standalone scripts to run the **Czech News Scraper** independently of the Orange3 GUI and populate the local SQLite archive.
 
 ## 1. Quick Start
 
-- **For News Scraper (Production):** 
-  - Windows: Double-click `news_scraper_bg.bat`
-  - Linux/Mac: Run `./news_scraper_bg.sh` in terminal
-- **For Smart Scraper (Self-Learning):**
-  - Windows: Double-click `smart_scraper_bg.bat`
-  - Linux/Mac: Run `./smart_scraper_bg.sh` in terminal
+- **Windows:** Double-click `run_automation.bat` (or run `..\env\Scripts\python.exe run_automation.py`)
+- **Linux/Mac:** Run `./run_automation.sh` (or `../env/bin/python run_automation.py`)
 
-By default, these scripts scrape **10 articles** per source/domain and only save new ones that aren't already in your database.
+By default, `run_automation.py` scrapes **20 new articles** per source across all registered Czech news portals using **4 concurrent tabs**.
 
-## 2. Advanced Usage
+## 2. CLI Arguments
 
-You can modify the `.bat` or `.sh` files to change the parameters:
+Pass options to `run_automation.py` (or edit `run_automation.bat` / `run_automation.sh`):
 
-- `--limit [number]`: Change how many articles to scrape per source.
-- `--sources [names]`: (News Scraper only) List specific sources like `iDnes` or `Novinky.cz`.
-- `--domains [urls]`: (Smart Scraper only) List specific domains to scrape.
-- `--no-db-match`: (Smart Scraper only) Force scrape everything even if it's already in the database.
+- `--sources [names ...]`: Scrape specific portals (e.g. `--sources iDnes.cz seznamzpravy.cz`). Scrapes all portals if omitted.
+- `--limit [number]`: Maximum articles per source (default: `20`).
+- `--workers [number]`: Maximum concurrent browser tabs (default: `4`).
+- `--db-match`: Include already-scraped URLs from the local database instead of scraping only new articles.
 
 ## 3. Scheduling with Windows Task Scheduler
 
 To run the scraper automatically every night:
 1. Open **Task Scheduler**.
 2. Click **Create Basic Task...**
-3. Set **Trigger** to `Daily` (e.g., at 03:00).
-4. For **Action**, choose `Start a program`.
-5. Point it to the full path of `news_scraper_bg.bat` or `smart_scraper_bg.bat`.
-6. Ensure the "Start in" field is set to the `Scheduled_scripts` directory.
+3. Set **Trigger** to `Daily` (e.g., at `03:00`).
+4. For **Action**, choose **Start a program** and select `run_automation.bat`.
+5. Set **Start in** to the `Scheduled_scripts` directory.
 
 ## 4. Troubleshooting
-If the script fails to start, ensure that:
-1. Your virtual environment is located in the root folder and named `env`.
-2. You have installed all requirements from `requirements.txt`.
-3. You are running the scripts from the `Scheduled_scripts` folder.
+
+If the script fails to start, verify that:
+1. Your Python 3.12 virtual environment is located in the repository root as `env`.
+2. You installed the package and dependencies with `pip install -e .[all]`.
+3. You installed Playwright's Chromium browser (`playwright install chromium`).

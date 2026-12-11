@@ -66,9 +66,14 @@ def main():
     if track_roles:
         import stanza
         from discourse_tracker import analyze_sentence_discourse as _asd
+        addon_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        if addon_root not in sys.path:
+            sys.path.insert(0, addon_root)
+        from Addons.Czech_journals.utils.models.stanza_utils import ensure_stanza_models
         analyze_sentence_discourse = _asd
         print(json.dumps({"type": "progress", "value": 5, "msg": "Initializing Stanza syntactic parser..."}), flush=True)
-        nlp = stanza.Pipeline(lang="cs", processors="tokenize,mwt,pos,lemma,depparse", download_method=None)
+        res_dir = ensure_stanza_models("cs")
+        nlp = stanza.Pipeline(lang="cs", dir=res_dir, processors="tokenize,mwt,pos,lemma,depparse", download_method=None)
 
     entity_patterns = {}
     for ename in entity_names:

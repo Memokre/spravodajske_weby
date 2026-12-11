@@ -231,11 +231,18 @@ class ScraperTab(QWidget):
             return
             
         limit_mode = getattr(self.main, "scraper_articles_limit_mode", 1)
+        is_multi = getattr(self.main, "is_multi", True)
+        num_threads = getattr(self.main, "num_threads", 4)
         self.main.startup_action = "scrape"
         self.main.startup_settings = {
             "sources": selected,
             "limit": self.spin_limit.value(),
-            "limit_mode": limit_mode
+            "limit_mode": limit_mode,
+            "match_urls_from_db": getattr(self.main, "match_urls_from_db", True),
+            "fill_from_db": getattr(self.main, "fill_from_db", False),
+            "is_multi": is_multi,
+            "num_threads": num_threads,
+            "max_workers": num_threads if is_multi else 1,
         }
         self.main.log_activity("Saved Scraper startup action.")
         self.main.switch_to_startup_tab()

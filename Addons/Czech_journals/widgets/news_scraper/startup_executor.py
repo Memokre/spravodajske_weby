@@ -17,10 +17,22 @@ def execute_startup_action(widget):
         sources = widget.startup_settings.get("sources", [])
         limit = widget.startup_settings.get("limit", 10)
         limit_mode = widget.startup_settings.get("limit_mode", getattr(widget, "scraper_articles_limit_mode", 1))
+        match_urls_from_db = widget.startup_settings.get("match_urls_from_db")
+        fill_from_db = widget.startup_settings.get("fill_from_db")
+        max_workers = widget.startup_settings.get("max_workers")
+        if max_workers is None and "is_multi" in widget.startup_settings:
+            max_workers = widget.startup_settings.get("num_threads", 4) if widget.startup_settings.get("is_multi") else 1
         if sources:
             widget.scraper_tab.is_scraping = True
             widget.scraper_tab.update_button_style(scraping=True)
-            widget.start_scraping(sources, limit, limit_mode=limit_mode)
+            widget.start_scraping(
+                sources,
+                limit,
+                limit_mode=limit_mode,
+                match_urls_from_db=match_urls_from_db,
+                fill_from_db=fill_from_db,
+                max_workers=max_workers,
+            )
     elif widget.startup_action == "export":
         timeframe_mode = widget.startup_settings.get("timeframe_mode")
         start = None

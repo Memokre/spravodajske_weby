@@ -64,7 +64,7 @@
             </div>
             <div class="signal-group">
                 <span class="signal-label">Outputs:</span>
-                <span class="signal-pill output" title="A standard Orange Table containing article metadata (title, date, url) and content.">Data</span> <span class="signal-pill output" title="An Orange Corpus object suitable for text analysis tasks.">Corpus</span>
+                <span class="signal-pill output" title="Default output (`Corpus`) suitable for downstream Czech Journals NLP and analysis widgets.">Corpus</span> <span class="signal-pill output" title="Standard Orange `Table` containing article metadata (`title`, `date_published`, `url`, `source`, `author`) and content.">Data</span>
             </div>
         </section>
 
@@ -77,37 +77,26 @@
 
         <article class="article-content">
             <h2>Description</h2>
-<p>The <strong>News Scraper</strong> is a data retrieval widget that connects to supported Czech news websites (e.g., iDNES, Novinky, Deník) to download article text.</p>
-<p>The widget operates in three main areas:</p>
+<p>The <strong>News Scraper</strong> acquires articles from 18 supported Czech news portals using a shared Playwright browser with parallel front-page harvesting and per-source contexts.</p>
 <h3>1. Scraper Tab</h3>
-<p>This is the main control area for acquiring new data:</p>
+<p>Controls for acquiring new articles:</p>
 <ul>
-<li><strong>Select Sources</strong>: Choose which websites to scrape. Hardcoded sources are marked with a lock icon.</li>
-<li><strong>Match Article URLs from DB</strong>: If activated, already scraped articles found again will be returned from the database instead of being downloaded again.</li>
-<li><strong>Article Limit (per source)</strong>: Limit the number of articles to download per source in this run.</li>
-<li><strong>START SCRAPING / STOP SCRAPING</strong>: Controls the scraping process.</li>
-</ul>
-<p>Status Signaling Guide:</p>
-<ul>
-<li>Blue: Running...</li>
-<li>Green: Success!</li>
-<li>Red: Critical Failure!</li>
-<li>Yellow: Partial Success.</li>
-<li>Gray: Idle / Pending.</li>
+<li><strong>Select Sources</strong>: Choose which portals to scrape (or toggle <strong>SELECT ALL</strong>). Status dots show live progress (<code>Blue</code>: Running, <code>Green</code>: Limit reached, <code>Yellow</code>: Partial, <code>Red</code>: Failed, <code>Gray</code>: Idle).</li>
+<li><strong>Match URLs from DB</strong>: Returns previously scraped articles from the local database instead of re-downloading them.</li>
+<li><strong>Fill missing from DB</strong>: If fewer new articles are found than the limit, fills remaining slots with the newest matching articles from the database.</li>
+<li><strong>Article Limit</strong>: Numeric limit plus mode selector (<strong>Total limit</strong> or <strong>Per category limit</strong>).</li>
+<li><strong>PARALLEL TABS / MAX TABS</strong>: Enables concurrent Playwright tabs (default: enabled, <code>4</code> tabs, range <code>1–16</code>).</li>
+<li><strong>START SCRAPING / STOP SCRAPING</strong>: Starts or aborts the run; partial results are emitted live as articles are saved.</li>
+<li><strong>Save Startup Action (<code>💾</code>)</strong>: Saves current sources, limit, limit mode, DB options, and tab concurrency to run automatically when the workflow opens.</li>
 </ul>
 <h3>2. Database Tab</h3>
-<p>Manages locally stored data:</p>
-<ul>
-<li><strong>Records Count</strong>: Shows how many articles are currently saved in your local SQLite database.</li>
-<li><strong>Maintenance</strong>: Options to clear the database or export specific views.</li>
-</ul>
-<h3>3. Logs Sidebar</h3>
-<p>Displays real-time logs, progress updates, and error messages during scraping. Toggle with the &quot;Show Logs&quot; button.</p>
-<h3>Notes</h3>
-<ul>
-<li>The widget saves data incrementally. You can stop scraping and resume later; data already fetched is saved to the internal database.</li>
-<li>The output signals (<strong>Data</strong> and <strong>Corpus</strong>) are updated automatically when scraping finishes or when you interact with database controls.</li>
-</ul>
+<p>Inspects and exports locally stored articles directly from SQLite, with a <strong>Freeze Outputs (<code>❄️</code>)</strong> toggle to lock emitted data across workflow reloads.</p>
+<h3>3. On Start Tab</h3>
+<p>Displays and manages the saved startup action (<code>scrape</code> or <code>export</code>) that runs automatically when the <code>.ows</code> workflow opens.</p>
+<h3>4. Stats Tab</h3>
+<p>Shows total stored articles, lemmatized cache coverage, total words, model cache entries, and per-domain breakdown.</p>
+<h3>5. Activity Log Panel</h3>
+<p>Displays real-time scraping logs, timeouts, and error messages on the right side of the widget.</p>
 
         </article>
     </main>

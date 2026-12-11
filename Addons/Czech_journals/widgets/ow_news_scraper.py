@@ -208,18 +208,23 @@ class OWNewsScraper(CzechJournalsBaseWidget):
             self._worker_thread.quit()
             self._worker_thread.wait(2000)
 
-    def start_scraping(self, sources_tuples, limit, limit_mode=None):
+    def start_scraping(self, sources_tuples, limit, limit_mode=None, match_urls_from_db=None, fill_from_db=None, max_workers=None):
         if limit_mode is None:
             limit_mode = getattr(self, 'scraper_articles_limit_mode', 1)
+        if match_urls_from_db is None:
+            match_urls_from_db = self.match_urls_from_db
+        if fill_from_db is None:
+            fill_from_db = getattr(self, 'fill_from_db', False)
+        if max_workers is None:
+            max_workers = self.num_threads if self.is_multi else 1
         self._cleanup_thread()
         self.progressBarInit()
         self._worker_thread = QThread()
-        max_workers = self.num_threads if self.is_multi else 1
         self._worker = MergedWorker(
             sources_tuples,
             limit,
-            self.match_urls_from_db,
-            getattr(self, 'fill_from_db', False),
+            match_urls_from_db,
+            fill_from_db,
             limit_mode=limit_mode,
             max_workers=max_workers,
         )
@@ -231,8 +236,14 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         self._worker.sig_status.connect(self.on_status_updated)
         self._worker.sig_finished.connect(self.on_scraping_finished)
         self._worker.sig_partial_data.connect(self.process_output)
+        self._worker.sig_error.connect(self.on_scraping_error)
         
         self._worker_thread.start()
+
+    def on_scraping_error(self, err_msg):
+        self.progressBarFinished()
+        self.log_activity(f"<b><font color='red'>SCRAPING ERROR: {err_msg}</font></b>")
+        self.Error.processing_error(err_msg)
 
     def on_scraping_finished(self, finished_payload):
         if isinstance(finished_payload, tuple) and len(finished_payload) == 2:

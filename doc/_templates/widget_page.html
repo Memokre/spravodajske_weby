@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ WIDGET_NAME }}</title>
+    <link rel="stylesheet" href="{{ RELATIVE_STATIC }}/help_style.css">
+</head>
+<body>
+    <aside id="sidebar">
+        <div class="sidebar-header">
+            <a href="{{ RELATIVE_INDEX }}" class="brand-title">
+                <img src="{{ RELATIVE_STATIC }}/icons/category.svg" alt="Czech Journals Icon">
+                <span>Czech Journals</span>
+            </a>
+            <a href="../Czech_Journals_Documentation.pdf" class="sidebar-pdf-btn" target="_blank" title="Open PDF Documentation">PDF</a>
+        </div>
+        <nav class="sidebar-menu">
+            <ul class="sidebar-nav-list">
+                {{ SIDEBAR_ITEMS }}
+            </ul>
+        </nav>
+    </aside>
+
+    <main id="main-content">
+        <section class="hero-card">
+            <div class="hero-icon">
+                <img src="{{ WIDGET_ICON }}" alt="{{ WIDGET_NAME }} Icon">
+            </div>
+            <div class="hero-body">
+                <div class="hero-header-row">
+                    <h1 class="hero-title">{{ WIDGET_NAME }}</h1>
+                </div>
+                <p class="hero-description">{{ WIDGET_DESCRIPTION }}</p>
+            </div>
+        </section>
+
+        <section class="signals-container">
+            <div class="signal-group">
+                <span class="signal-label">Inputs:</span>
+                {{ INPUTS_HTML }}
+            </div>
+            <div class="signal-group">
+                <span class="signal-label">Outputs:</span>
+                {{ OUTPUTS_HTML }}
+            </div>
+        </section>
+
+        <section class="depends-container">
+            <div class="depends-group">
+                <span class="depends-label">Depends On:</span>
+                {{ DEPENDS_HTML }}
+            </div>
+        </section>
+
+        <article class="article-content">
+            {{ ARTICLE_HTML }}
+        </article>
+    </main>
+
+    <div id="lightbox-modal">
+        <span id="lightbox-close">&times;</span>
+        <img id="lightbox-img" src="" alt="Enlarged view">
+    </div>
+
+    <script src="{{ RELATIVE_STATIC }}/help.js"></script>
+</body>
+</html>

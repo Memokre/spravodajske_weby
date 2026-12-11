@@ -11,6 +11,7 @@ class MergedWorker(QThread):
     sig_status = pyqtSignal(str, str)
     sig_partial_data = pyqtSignal(object)
     sig_finished = pyqtSignal(object)
+    sig_error = pyqtSignal(str)
 
     def __init__(self, sources_tuples, limit, match_urls_from_db, fill_from_db=False, limit_mode=1, max_workers=4):
         super().__init__()
@@ -130,6 +131,10 @@ class MergedWorker(QThread):
                 if stats:
                     all_statuses.update(stats)
 
+            self.sig_finished.emit((all_results, all_statuses))
+        except Exception as e:
+            self.sig_log.emit(f"<b><font color='red'>Scraper Worker Error: {e}</font></b>")
+            self.sig_error.emit(str(e))
             self.sig_finished.emit((all_results, all_statuses))
         finally:
             self._is_stopped = True

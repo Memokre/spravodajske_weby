@@ -42,6 +42,7 @@ site_knowledge.json
 !Addons/Czech_journals/doc/html/widgets/*.html
 !doc/_build/html/*.html
 !doc/_build/html/widgets/*.html
+!doc/_templates/*.html
 Addons/Czech_journals/doc/html/.doctrees/
 Addons/Czech_journals/doc/html/_sources/
 Addons/Czech_journals/doc/html/.buildinfo

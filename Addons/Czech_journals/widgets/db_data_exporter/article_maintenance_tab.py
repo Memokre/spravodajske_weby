@@ -231,7 +231,13 @@ class ArticleMaintenanceTab(QWidget):
         start, end = self.get_dates()
         self.dom_worker = DbStatsWorker(start, end)
         self.dom_worker.finished.connect(self._on_dom_counts_loaded)
+        self.dom_worker.error.connect(self._on_dom_counts_error)
         self.dom_worker.start()
+
+    def _on_dom_counts_error(self, err_msg):
+        self.combo_domain.set_options([], [])
+        self.btn_delete.setEnabled(False)
+        self.main_widget.log_activity(f"Domain stats error: {err_msg}")
 
     def _on_dom_counts_loaded(self, stats):
         if not stats:

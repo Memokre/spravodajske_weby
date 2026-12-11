@@ -19,8 +19,8 @@ def _clear_stanza_locks(res_dir):
 
 def get_stanza_pipeline():
     import stanza
-    res_dir = os.path.expanduser('~/stanza_resources')
-    _clear_stanza_locks(res_dir)
+    from Addons.Czech_journals.utils.models.stanza_utils import ensure_stanza_models
+    res_dir = ensure_stanza_models('cs')
     try:
         return stanza.Pipeline('cs', dir=res_dir, processors='tokenize,pos,lemma', tokenize_no_ssplit=True, verbose=False, use_gpu=False, download_method=None)
     except TypeError:

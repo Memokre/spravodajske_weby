@@ -31,8 +31,11 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
     want_main_area = False
     resizing_enabled = True
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsWidgetBase.Warning):
         no_ner = Msg("Input lacks NER metadata. Add an NER Labeler widget before this step.")
+
+    class Error(CzechJournalsWidgetBase.Error):
+        processing_error = Msg("NER cleaning failed: {}")
 
     mapping_rules = settings.Setting({}, schema_only=True)
     active_type_filters = settings.Setting(["PER", "ORG", "LOC", "MISC"], schema_only=True)
@@ -158,8 +161,10 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
         self.Warning.no_ner.clear()
 
         if self.corpus is not None:
+            self.Error.processing_error.clear()
             self._extract_worker = NERCleanExtractWorker(self.corpus)
             self._extract_worker.finished.connect(self._on_extract_finished)
+            self._extract_worker.error.connect(self._on_worker_error)
             self._extract_worker.start()
         else:
             self.ner_selector.set_entities([])
@@ -167,6 +172,14 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
                 self.mapping_editor.set_suggester(None)
             self.Outputs.corpus.send(None)
             self.Outputs.mapping.send(None)
+
+    def _on_worker_error(self, err_msg):
+        self.progressBarFinished()
+        self.Outputs.corpus.send(None)
+        self.Outputs.mapping.send(None)
+        if hasattr(self, "mapping_editor"):
+            self.mapping_editor.set_applied()
+        self.Error.processing_error(err_msg)
 
     def _on_extract_finished(self, res):
         entities_list, _, _, has_ner = res
@@ -215,6 +228,7 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
         )
         self._apply_worker.progress.connect(self.progressBarSet)
         self._apply_worker.finished.connect(self._on_apply_finished)
+        self._apply_worker.error.connect(self._on_worker_error)
         self._apply_worker.start()
 
     def progressBarSet(self, value, *args, **kwargs):

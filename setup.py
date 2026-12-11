@@ -18,6 +18,8 @@ INSTALL_REQUIRES = [
     "feedparser",
     "lxml",
     "html5lib",
+    "scikit-learn",
+    "scipy",
 ]
 
 SCRAPE_REQUIRES = [
@@ -38,6 +40,7 @@ NLP_REQUIRES = [
 EXTRAS_REQUIRE = {
     "scrape": SCRAPE_REQUIRES,
     "nlp": NLP_REQUIRES,
+    "docs": ["markdown-it-py"],
     "all": SCRAPE_REQUIRES + NLP_REQUIRES,
 }
 
@@ -75,6 +78,7 @@ if __name__ == "__main__":
         },
         install_requires=INSTALL_REQUIRES,
         extras_require=EXTRAS_REQUIRE,
+        python_requires=">=3.12,<3.13",
         entry_points=ENTRY_POINTS,
         zip_safe=False,
     )

@@ -8,10 +8,14 @@ from Orange.widgets import gui
 
 class StatsWorker(QThread):
     sig_done = pyqtSignal(dict)
+    sig_error = pyqtSignal(str)
 
     def run(self):
-        stats = database.get_database_stats()
-        self.sig_done.emit(stats)
+        try:
+            stats = database.get_database_stats()
+            self.sig_done.emit(stats)
+        except Exception as e:
+            self.sig_error.emit(str(e))
 
 class NumericTableWidgetItem(QTableWidgetItem):
     def __init__(self, text, sort_key):
@@ -84,7 +88,13 @@ class StatsTab(QWidget):
         self.btn_refresh.setText("CALCULATING STATS...")
         self.worker = StatsWorker()
         self.worker.sig_done.connect(self.on_stats_ready)
+        self.worker.sig_error.connect(self.on_stats_error)
         self.worker.start()
+
+    def on_stats_error(self, err_msg):
+        self.btn_refresh.setEnabled(True)
+        self.btn_refresh.setText("REFRESH STATS")
+        self.main.log_activity(f"<b><font color='red'>Stats Error: {err_msg}</font></b>")
 
     def on_stats_ready(self, stats):
         self.loaded = True

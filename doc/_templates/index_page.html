@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Czech Journals - Widget Help Documentation</title>
+    <link rel="stylesheet" href="_static/help_style.css">
+</head>
+<body>
+    <aside id="sidebar">
+        <div class="sidebar-header">
+            <a href="index.html" class="brand-title">
+                <img src="_static/icons/category.svg" alt="Czech Journals Icon">
+                <span>Czech Journals</span>
+            </a>
+            <a href="Czech_Journals_Documentation.pdf" class="sidebar-pdf-btn" target="_blank" title="Open PDF Documentation">PDF</a>
+        </div>
+        <nav class="sidebar-menu">
+            <ul class="sidebar-nav-list">
+                {{ SIDEBAR_ITEMS }}
+            </ul>
+        </nav>
+    </aside>
+
+    <main id="main-content">
+        <section class="hero-card">
+            <div class="hero-icon">
+                <img src="_static/icons/category.svg" alt="Czech Journals Add-on">
+            </div>
+            <div class="hero-body">
+                <div class="hero-header-row">
+                    <h1 class="hero-title">Czech Journals Add-on</h1>
+                </div>
+                <p class="hero-description">Comprehensive toolset for acquiring, cleaning, lemmatizing, and analyzing Czech media archives in Orange Data Mining.</p>
+            </div>
+        </section>
+
+        <!-- Machine-readable index required by Orange Canvas HtmlIndexProvider -->
+        <section id="widgets" class="visually-hidden">
+            <h2>Widgets</h2>
+            <ul>
+                {{ ORANGE_INDEX_LIST }}
+            </ul>
+        </section>
+
+        <section>
+            <h2 style="font-size: 1.3rem; margin-bottom: 14px; color: var(--text-primary);">Available Widgets</h2>
+            <div class="catalog-grid">
+                {{ CATALOG_CARDS }}
+            </div>
+        </section>
+    </main>
+
+    <div id="lightbox-modal">
+        <span id="lightbox-close">&times;</span>
+        <img id="lightbox-img" src="" alt="Enlarged view">
+    </div>
+
+    <script src="_static/help.js"></script>
+</body>
+</html>
