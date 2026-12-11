@@ -12,13 +12,14 @@ class MergedWorker(QThread):
     sig_partial_data = pyqtSignal(object)
     sig_finished = pyqtSignal(object)
 
-    def __init__(self, sources_tuples, limit, match_urls_from_db, fill_from_db=False, limit_mode=1):
+    def __init__(self, sources_tuples, limit, match_urls_from_db, fill_from_db=False, limit_mode=1, max_workers=4):
         super().__init__()
         self.sources_tuples = sources_tuples
         self.limit = limit
         self.match_urls_from_db = match_urls_from_db
         self.fill_from_db = fill_from_db
         self.limit_mode = limit_mode
+        self.max_workers = max(1, int(max_workers))
         self._is_stopped = False
         self._timed_out = False
         self.last_activity_time = time.time()
@@ -71,6 +72,7 @@ class MergedWorker(QThread):
                     max_articles=self.limit,
                     only_new_articles=not self.match_urls_from_db,
                     event_bus=news_bus,
+                    max_workers=self.max_workers,
                     limit_mode=self.limit_mode
                 )
                 if res:

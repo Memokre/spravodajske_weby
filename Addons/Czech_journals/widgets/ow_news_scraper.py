@@ -46,6 +46,8 @@ class OWNewsScraper(CzechJournalsBaseWidget):
     scraper_article_limit = Setting(10, schema_only=True)
     scraper_articles_limit_mode = Setting(1, schema_only=True)
     scraper_selected_sources = Setting([], schema_only=True)
+    is_multi = Setting(True, schema_only=True)
+    num_threads = Setting(4, schema_only=True)
 
     # DB Tab Settings
     db_timeframe_mode = Setting(0, schema_only=True)
@@ -212,7 +214,15 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         self._cleanup_thread()
         self.progressBarInit()
         self._worker_thread = QThread()
-        self._worker = MergedWorker(sources_tuples, limit, self.match_urls_from_db, getattr(self, 'fill_from_db', False), limit_mode=limit_mode)
+        max_workers = self.num_threads if self.is_multi else 1
+        self._worker = MergedWorker(
+            sources_tuples,
+            limit,
+            self.match_urls_from_db,
+            getattr(self, 'fill_from_db', False),
+            limit_mode=limit_mode,
+            max_workers=max_workers,
+        )
         self._worker.moveToThread(self._worker_thread)
         self._worker_thread.started.connect(self._worker.run)
         

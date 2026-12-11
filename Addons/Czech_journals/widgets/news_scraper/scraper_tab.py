@@ -79,6 +79,19 @@ class ScraperTab(QWidget):
             limit_box, self.main, "scraper_articles_limit_mode",
             items=["Total limit", "Per category limit"]
         )
+
+        gui.separator(box_settings, height=8)
+        parallel_box = gui.hBox(box_settings)
+        gui.checkBox(
+            parallel_box, self.main, "is_multi", "PARALLEL TABS",
+            callback=self.toggle_parallel_tabs
+        )
+        self.spin_tabs = gui.spin(
+            parallel_box, self.main, "num_threads", 1, 16, step=1,
+            label="MAX TABS:"
+        )
+        self.spin_tabs.setEnabled(self.main.is_multi)
+
         self.main_layout.addWidget(box_settings)
 
         # Row 3: Control
@@ -100,6 +113,10 @@ class ScraperTab(QWidget):
         box_control.layout().addLayout(control_layout)
         self.update_button_style(scraping=False)
         self.main_layout.addWidget(box_control)
+
+    def toggle_parallel_tabs(self):
+        if hasattr(self, "spin_tabs"):
+            self.spin_tabs.setEnabled(self.main.is_multi)
 
     def refresh_sources(self):
         self.source_list.clear()
