@@ -93,7 +93,7 @@ def build_attribute_extractor_ui(widget):
     widget.sidebar_layout.setStretchFactor(box_target, 1)
     widget.sidebar_layout.setStretchFactor(box_columns, 1)
 
-    widget.apply_btn = QPushButton("Extract Attributes")
+    widget.apply_btn = widget.build_action_button("Extract Attributes")
     widget.apply_btn.clicked.connect(widget.commit)
     widget.sidebar_layout.addWidget(widget.apply_btn)
 

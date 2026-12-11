@@ -71,6 +71,6 @@ def build_dynamic_theme_filter_ui(widget):
     widget.lbl_summary.setStyleSheet("color: #64748b; font-size: 11px; padding: 2px 2px;")
     box_themes.layout().addWidget(widget.lbl_summary)
 
-    widget.btn_apply = QPushButton("Apply Filter")
+    widget.btn_apply = widget.build_action_button("Apply Filter")
     widget.btn_apply.clicked.connect(widget.apply_filter)
     widget.controlArea.layout().addWidget(widget.btn_apply)

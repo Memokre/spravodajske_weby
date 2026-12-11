@@ -13,6 +13,8 @@ from Orange.widgets.settings import Setting
 from Orange.widgets import gui
 from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
+from Addons.Czech_journals.widgets.common.style import style_button_secondary
 from .relationship_visualizer.svg_generator import (
     parse_relationships_table,
     filter_subgraph,
@@ -25,7 +27,7 @@ from .relationship_visualizer.type_dropdown import HighlightTypeDropdown
 from .relationship_visualizer.export_dialog import ExportDialog
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 
-class OWRelationshipVisualizer(OWWidget):
+class OWRelationshipVisualizer(CzechJournalsWidgetBase):
     name = "Relationship Visualizer"
     help = "widgets/relationship_visualizer"
     description = "Interactive vector graph visualizer with layout controls, tree sparsifier, and SVG/PNG export."
@@ -147,41 +149,14 @@ class OWRelationshipVisualizer(OWWidget):
         box_highlight.layout().addWidget(self.dropdown_highlight)
 
         box_generate = gui.widgetBox(self.sidebar, "Layout && Rendering")
-        self.btn_generate = QPushButton("Generate Graph")
-        self.btn_generate.setStyleSheet("""
-            QPushButton {
-                padding: 10px;
-                background-color: #f97316;
-                border: 1px solid #ea580c;
-                border-radius: 6px;
-                font-weight: bold;
-                font-size: 13px;
-                color: white;
-            }
-            QPushButton:hover { background-color: #ea580c; }
-            QPushButton:disabled {
-                background-color: #e2e8f0;
-                border: 1px solid #cbd5e1;
-                color: #94a3b8;
-            }
-        """)
+        self.btn_generate = self.build_action_button("Generate Graph")
         self.btn_generate.clicked.connect(self._on_generate_clicked)
         self.btn_generate.setEnabled(False)
         box_generate.layout().addWidget(self.btn_generate)
 
         box_actions = gui.widgetBox(self.sidebar, "Controls && Export")
         btn_reset = QPushButton("Reset Zoom / Center")
-        btn_reset.setStyleSheet("""
-            QPushButton {
-                padding: 6px;
-                background-color: #f1f5f9;
-                border: 1px solid #cbd5e1;
-                border-radius: 4px;
-                font-weight: 600;
-                color: #334155;
-            }
-            QPushButton:hover { background-color: #e2e8f0; }
-        """)
+        style_button_secondary(btn_reset)
         btn_reset.clicked.connect(self._reset_canvas_view)
         box_actions.layout().addWidget(btn_reset)
 

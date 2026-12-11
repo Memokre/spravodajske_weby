@@ -8,6 +8,7 @@ from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
 from Addons.Czech_journals.utils.signals import Corpus, to_corpus_and_table
 
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Addons.Czech_journals.widgets.entity_filter.selected_panel import SelectedEntitiesPanel
 from Addons.Czech_journals.widgets.common.ner_selector import (
     NERSelectorWidget,
@@ -36,7 +37,7 @@ def build_selected_entities_table(selected_names, entity_type_map, entities_data
         metas[i, 1] = str(entity_type_map.get(name, "MISC"))
     return Table.from_numpy(domain, x_data, metas=metas)
 
-class OWEntityFilter(OWWidget):
+class OWEntityFilter(CzechJournalsWidgetBase):
     name = "Entity Filter"
     help = "widgets/entity_filter"
     description = "Filter corpus dynamically by discovered Named Entities (PER, ORG, LOC, MISC)."
@@ -116,7 +117,7 @@ class OWEntityFilter(OWWidget):
         filter_mode_row.addWidget(self.cb_filter_entity_lists, 1)
         left_layout.addLayout(filter_mode_row)
 
-        self.btn_apply = QPushButton("Apply Filter")
+        self.btn_apply = self.build_action_button("Apply Filter")
         self.btn_apply.clicked.connect(self._do_commit)
         left_layout.addWidget(self.btn_apply)
 
@@ -131,37 +132,10 @@ class OWEntityFilter(OWWidget):
         outer.addWidget(self.selected_panel, 2)
 
     def _set_apply_pending(self):
-        self.btn_apply.setEnabled(True)
-        self.btn_apply.setText("APPLY FILTER")
-        self.btn_apply.setStyleSheet("""
-            QPushButton {
-                background-color: #ea580c;
-                color: white;
-                font-weight: bold;
-                font-size: 11px;
-                padding: 6px 14px;
-                border-radius: 4px;
-                border: none;
-            }
-            QPushButton:hover {
-                background-color: #c2410c;
-            }
-        """)
+        self.set_action_pending(self.btn_apply, "APPLY FILTER", font_size=11)
 
     def _set_applied(self):
-        self.btn_apply.setEnabled(False)
-        self.btn_apply.setText("Applied")
-        self.btn_apply.setStyleSheet("""
-            QPushButton {
-                background-color: #e2e8f0;
-                color: #94a3b8;
-                font-weight: bold;
-                font-size: 11px;
-                padding: 6px 14px;
-                border-radius: 4px;
-                border: 1px solid #cbd5e1;
-            }
-        """)
+        self.set_action_applied(self.btn_apply, "Applied", font_size=11)
 
     def _on_selector_selection_changed(self, names):
         self.selected_entity_names = names
@@ -312,10 +286,6 @@ class OWEntityFilter(OWWidget):
         self.Outputs.opposite_table.send(o_table)
         self.Outputs.selected_rules.send(rules_table)
         self._set_applied()
-
-    def onDeleteWidget(self):
-        self._stop_workers()
-        super().onDeleteWidget()
 
 if __name__ == "__main__":
     from AnyQt.QtWidgets import QApplication

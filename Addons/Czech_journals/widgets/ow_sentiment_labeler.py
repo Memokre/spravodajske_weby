@@ -268,13 +268,3 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
             except Exception:
                 pass
         super().closeEvent(event)
-
-    def onDeleteWidget(self):
-        if self.worker and self.worker.isRunning():
-            self.worker.stop()
-            self.worker.wait()
-            self.progressBarFinished()
-        if self.downloader and self.downloader.isRunning():
-            self.downloader.terminate()
-            self.downloader.wait()
-        super().onDeleteWidget()

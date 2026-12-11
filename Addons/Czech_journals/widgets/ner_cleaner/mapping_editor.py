@@ -1,13 +1,12 @@
 import os
 from AnyQt.QtCore import Qt, QSize, pyqtSignal
 from AnyQt.QtWidgets import QWidget, QListWidgetItem, QMessageBox, QFileDialog, QInputDialog
+from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_disabled
 from Addons.Czech_journals.widgets.ner_cleaner.custom_widgets import RemovableItemWidget
 from Addons.Czech_journals.widgets.ner_cleaner.workers import NERAutoSuggestWorker
 from Addons.Czech_journals.widgets.ner_cleaner.mapping_ui import (
     MANUAL_ON_QSS,
     MANUAL_OFF_QSS,
-    APPLY_PENDING_QSS,
-    APPLY_DONE_QSS,
     build_mapping_editor_ui,
 )
 from Addons.Czech_journals.widgets.ner_cleaner.mapping_io import (
@@ -36,12 +35,12 @@ class MappingEditorWidget(QWidget):
     def set_apply_pending(self):
         self.btn_apply.setEnabled(True)
         self.btn_apply.setText("APPLY")
-        self.btn_apply.setStyleSheet(APPLY_PENDING_QSS)
+        style_button_primary(self.btn_apply, font_size=12)
 
     def set_applied(self):
         self.btn_apply.setEnabled(False)
         self.btn_apply.setText("Applied")
-        self.btn_apply.setStyleSheet(APPLY_DONE_QSS)
+        style_button_disabled(self.btn_apply, font_size=12)
 
     def set_mapping_rules(self, rules):
         self.mapping_rules = rules or {}

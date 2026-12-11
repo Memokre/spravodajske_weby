@@ -16,6 +16,8 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
         try:
             if hasattr(worker, "stop"):
                 worker.stop()
+            elif hasattr(worker, "cancel"):
+                worker.cancel()
         except Exception:
             pass
         proc = getattr(worker, "process", None)
@@ -50,6 +52,43 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
             if isinstance(val, QThread):
                 self.stop_worker(attr)
         super().onDeleteWidget()
+
+    def build_action_button(self, text: str, color_hex: str = None) -> QPushButton:
+        btn = QPushButton(text)
+        bg = color_hex or P.ACCENT
+        hover = P.ACCENT_HOVER if not color_hex else bg
+        style = f"""
+            QPushButton {{
+                background-color: {bg};
+                color: white;
+                font-weight: bold;
+                padding: 10px;
+                border: none;
+                border-radius: 4px;
+            }}
+            QPushButton:enabled:hover {{
+                background-color: {hover};
+            }}
+            QPushButton:disabled {{
+                background-color: {P.DISABLED_BG};
+                color: {P.DISABLED_FG};
+                border: 1px solid {P.BORDER};
+            }}
+        """
+        btn.setStyleSheet(style)
+        return btn
+
+    def set_action_pending(self, btn: QPushButton, text: str = "Apply Filter", font_size: int = 12):
+        if btn is not None:
+            btn.setEnabled(True)
+            btn.setText(text)
+            style_button_primary(btn, font_size=font_size)
+
+    def set_action_applied(self, btn: QPushButton, text: str = "Applied", font_size: int = 12):
+        if btn is not None:
+            btn.setEnabled(False)
+            btn.setText(text)
+            style_button_disabled(btn, font_size=font_size)
 
 
 class CzechJournalsBaseWidget(CzechJournalsWidgetBase, openclass=True):
@@ -114,43 +153,6 @@ class CzechJournalsBaseWidget(CzechJournalsWidgetBase, openclass=True):
         self._log_signal.emit(formatted_message)
 
     def _append_log_text(self, text: str):
-        """Internal slot to update the QTextEdit."""
         self.activity_log_box.append(text)
-        # Scroll to bottom
         scrollbar = self.activity_log_box.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())
-
-    def build_action_button(self, text: str, color_hex: str = None) -> QPushButton:
-        btn = QPushButton(text)
-        bg = color_hex or P.ACCENT
-        hover = P.ACCENT_HOVER if not color_hex else bg
-        style = f"""
-            QPushButton {{
-                background-color: {bg};
-                color: white;
-                font-weight: bold;
-                padding: 10px;
-                border: none;
-                border-radius: 4px;
-            }}
-            QPushButton:enabled:hover {{
-                background-color: {hover};
-            }}
-            QPushButton:disabled {{
-                background-color: {P.DISABLED_BG};
-                color: {P.DISABLED_FG};
-                border: 1px solid {P.BORDER};
-            }}
-        """
-        btn.setStyleSheet(style)
-        return btn
-
-    def set_action_pending(self, btn: QPushButton, text: str = "Apply Filter", font_size: int = 12):
-        if btn is not None:
-            btn.setText(text)
-            style_button_primary(btn, font_size=font_size)
-
-    def set_action_applied(self, btn: QPushButton, text: str = "Applied", font_size: int = 12):
-        if btn is not None:
-            btn.setText(text)
-            style_button_disabled(btn, font_size=font_size)

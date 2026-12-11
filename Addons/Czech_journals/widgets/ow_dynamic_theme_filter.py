@@ -8,6 +8,7 @@ from Orange.widgets.widget import OWWidget, Input, Output, Msg
 
 from Addons.Czech_journals.utils.signals import Corpus, to_corpus_and_table
 
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 from .dynamic_theme_filter.core import (
     STATUS_ORDER,
@@ -67,7 +68,7 @@ def build_selected_themes_table(themes_info, selected_themes, active_statuses):
     return Table.from_numpy(domain, x_data, metas=m_data)
 
 
-class OWDynamicThemeFilter(OWWidget):
+class OWDynamicThemeFilter(CzechJournalsWidgetBase):
     name = "Dynamic Theme Filter"
     help = "widgets/dynamic_theme_filter"
     description = "Filter articles by dynamic theme status (emerging, ongoing, unverified, outlier) and specific themes."
@@ -108,21 +109,11 @@ class OWDynamicThemeFilter(OWWidget):
 
     def _set_pending_state(self):
         self._pending = True
-        self.btn_apply.setEnabled(True)
-        self.btn_apply.setText("Apply Filter")
-        self.btn_apply.setStyleSheet(
-            "background-color: #ea580c; color: white; padding: 6px; "
-            "border-radius: 4px; font-weight: bold;"
-        )
+        self.set_action_pending(self.btn_apply, "Apply Filter", font_size=12)
 
     def _set_applied_state(self):
         self._pending = False
-        self.btn_apply.setEnabled(False)
-        self.btn_apply.setText("Applied")
-        self.btn_apply.setStyleSheet(
-            "background-color: #e2e8f0; color: #94a3b8; padding: 6px; "
-            "border-radius: 4px; font-weight: bold; border: 1px solid #cbd5e1;"
-        )
+        self.set_action_applied(self.btn_apply, "Applied", font_size=12)
 
     def _clear_outputs(self):
         self.Outputs.matches_corpus.send(None)

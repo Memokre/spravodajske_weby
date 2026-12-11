@@ -4,6 +4,7 @@ from Orange.widgets.settings import Setting
 
 from Addons.Czech_journals.utils.signals import Corpus
 
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from .article_insights.ui_builder import build_ui
 from .article_insights.controller import (
     handle_set_corpus,
@@ -14,7 +15,7 @@ from .article_insights.controller import (
 )
 
 
-class OWArticleInsights(OWWidget):
+class OWArticleInsights(CzechJournalsWidgetBase):
     name = "Article Insights"
     description = "Browse and inspect articles from a corpus."
     icon = "icons/article_insights.svg"

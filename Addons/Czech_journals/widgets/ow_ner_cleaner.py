@@ -6,6 +6,7 @@ from Orange.data import Table
 
 from Addons.Czech_journals.utils.signals import Corpus
 
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Addons.Czech_journals.widgets.ner_cleaner.mapping_editor import MappingEditorWidget
 from Addons.Czech_journals.widgets.ner_cleaner.data_processor import apply_cleaning_rules
 from Addons.Czech_journals.widgets.ner_cleaner.suggester import EntitySuggester
@@ -19,7 +20,7 @@ from Addons.Czech_journals.widgets.ner_cleaner.workers import (
     NERCleanApplyWorker
 )
 
-class OWCzechNERCleaner(OWWidget):
+class OWCzechNERCleaner(CzechJournalsWidgetBase):
     name = "NER Cleaner"
     help = "widgets/ner_cleaner"
     description = "Manually group and merge entity variations and save rules."
@@ -231,10 +232,6 @@ class OWCzechNERCleaner(OWWidget):
         self.Outputs.corpus.send(new_corpus)
         self.Outputs.mapping.send(map_table)
         self.mapping_editor.set_applied()
-
-    def onDeleteWidget(self):
-        self._stop_workers()
-        super().onDeleteWidget()
 
 if __name__ == "__main__":
     from AnyQt.QtWidgets import QApplication

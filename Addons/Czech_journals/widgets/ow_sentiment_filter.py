@@ -10,6 +10,7 @@ from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
 from Addons.Czech_journals.utils.signals import Corpus, to_corpus_and_table
 
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from .sentiment_filter.core import (
     POLARITY_KEYS,
     EMOTION_KEYS,
@@ -71,7 +72,7 @@ def build_selected_sentiment_table(polarity_rules, emotion_rules, stats=None):
         metas[i, 2] = str(rule_label)
     return Table.from_numpy(domain, x_data, metas=metas)
 
-class OWSentimentFilter(OWWidget):
+class OWSentimentFilter(CzechJournalsWidgetBase):
     name = "Sentiment Filter"
     help = "widgets/sentiment_filter"
     description = "Filter corpus dynamically by article sentiment polarity and emotional tone values."
@@ -204,7 +205,7 @@ class OWSentimentFilter(OWWidget):
         self.lbl_summary.setStyleSheet("color: #475569; font-size: 11px; padding: 4px; font-weight: bold;")
         self.controlArea.layout().addWidget(self.lbl_summary)
 
-        self.apply_btn = QPushButton("Apply Filter")
+        self.apply_btn = self.build_action_button("Apply Filter")
         self.apply_btn.clicked.connect(self.commit)
         self.controlArea.layout().addWidget(self.apply_btn)
 
@@ -212,20 +213,10 @@ class OWSentimentFilter(OWWidget):
         self.rebuild_ui()
 
     def _set_apply_pending(self):
-        self.apply_btn.setEnabled(True)
-        self.apply_btn.setText("Apply Filter")
-        self.apply_btn.setStyleSheet(
-            "background-color: #FF9800; color: white; padding: 6px; "
-            "border-radius: 4px; font-weight: bold;"
-        )
+        self.set_action_pending(self.apply_btn, "Apply Filter", font_size=12)
 
     def _set_applied(self):
-        self.apply_btn.setEnabled(False)
-        self.apply_btn.setText("Applied")
-        self.apply_btn.setStyleSheet(
-            "background-color: #e2e8f0; color: #94a3b8; padding: 6px; "
-            "border-radius: 4px; font-weight: bold; border: 1px solid #cbd5e1;"
-        )
+        self.set_action_applied(self.apply_btn, "Applied", font_size=12)
 
     def _ensure_rules_initialized(self):
         if not isinstance(self.polarity_rules, dict):
@@ -422,10 +413,6 @@ class OWSentimentFilter(OWWidget):
         rules_table = build_selected_sentiment_table(self.polarity_rules, self.emotion_rules, self.corpus_stats)
         self.Outputs.selected_rules.send(rules_table)
         self._set_applied()
-
-    def onDeleteWidget(self):
-        self._stop_workers()
-        super().onDeleteWidget()
 
 if __name__ == "__main__":
     from AnyQt.QtWidgets import QApplication

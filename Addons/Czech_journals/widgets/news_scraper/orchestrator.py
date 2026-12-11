@@ -114,12 +114,14 @@ async def _run_round_robin(
     max_workers: int = 4,
     limit_mode: int = 1
 ):
-    managers = {} 
+    manager = BrowserManager(headless=True)
+    contexts = {}
+    browser_lock = asyncio.Lock()
     results_by_source = {name: [] for name in source_names}
     statuses = {name: "gray" for name in source_names}
     all_results = []
     active_tasks = set()
-    
+
     def emit(event_type, *args, **kwargs):
         if event_bus:
             event_bus.publish(event_type, *args, **kwargs)
@@ -128,91 +130,127 @@ async def _run_round_robin(
         statuses[name] = color
         emit(ScraperEvents.STATUS_CHANGE, name, color)
 
-    try:
-        queues = {} 
-        total_items_to_process = 0 
-
-        emit(ScraperEvents.LOG, "=== PHASE 1: INITIALIZE BROWSERS, HARVEST & FILTER ===")
-        
-        for name in source_names:
-            if stop_check():
-                break
-            if name not in SCRAPERS:
-                continue
-            
-            update_status(name, "blue")
-            module = SCRAPERS[name]
-            config = getattr(module, "SCRAPER_CONFIG", {})
-
-            emit(ScraperEvents.LOG, f"[{name}] Starting isolated browser...")
-            manager = BrowserManager(headless=True)
-            await manager.start()
-            managers[name] = manager
-            
-            if limit_mode == 0:
-                current_total_count = len(all_results)
-                remaining_quota = max_articles - current_total_count
-            else:
-                current_source_count = len(results_by_source[name])
-                remaining_quota = max_articles - current_source_count
-            
-            if remaining_quota <= 0:
-                emit(ScraperEvents.LOG, f"[{name}] Limit already met ({max_articles}). Skipping.")
-                update_status(name, "green")
-                continue 
-
-            emit(ScraperEvents.LOG, f"[{name}] Harvesting links (Remaining Quota: {remaining_quota})...")
-            ctx = await manager.create_context_for_source(config)
-            page = await ctx.new_page()
-
+    async def ensure_browser_started():
+        if manager.browser is None or not manager.browser.is_connected():
             try:
-                raw_links = await module.get_front_page_links(page)
-                raw_list = list(raw_links)
-                emit(ScraperEvents.LOG, f"[{name}] Found {len(raw_list)} links on front page.")
-                
-                if not raw_list:
+                await manager.stop()
+            except Exception:
+                pass
+            contexts.clear()
+            await manager.start()
+
+    async def get_or_create_context(name, config):
+        async with browser_lock:
+            await ensure_browser_started()
+            if name not in contexts:
+                contexts[name] = await manager.create_context_for_source(config)
+            return contexts[name]
+
+    async def reset_context(name):
+        async with browser_lock:
+            ctx = contexts.pop(name, None)
+            if ctx is not None:
+                try:
+                    await ctx.close()
+                except Exception:
+                    pass
+
+    try:
+        queues = {}
+        total_items_to_process = 0
+
+        emit(ScraperEvents.LOG, "=== PHASE 1: INITIALIZE BROWSER, HARVEST & FILTER ===")
+        await manager.start()
+
+        harvest_sem = asyncio.Semaphore(max(1, min(max_workers, 6)))
+
+        async def harvest_source(name):
+            nonlocal total_items_to_process
+            if stop_check():
+                return
+            if name not in SCRAPERS:
+                return
+
+            async with harvest_sem:
+                if stop_check():
+                    return
+
+                update_status(name, "blue")
+                module = SCRAPERS[name]
+                config = getattr(module, "SCRAPER_CONFIG", {})
+
+                if limit_mode == 0:
+                    remaining_quota = max_articles - len(all_results)
+                else:
+                    remaining_quota = max_articles - len(results_by_source[name])
+
+                if remaining_quota <= 0:
+                    emit(ScraperEvents.LOG, f"[{name}] Limit already met ({max_articles}). Skipping.")
+                    update_status(name, "green")
+                    return
+
+                emit(ScraperEvents.LOG, f"[{name}] Harvesting links (Remaining Quota: {remaining_quota})...")
+                page = None
+                try:
+                    ctx = await get_or_create_context(name, config)
+                    page = await ctx.new_page()
+                    raw_links = await asyncio.wait_for(module.get_front_page_links(page), timeout=35.0)
+                    raw_list = list(raw_links)
+                    emit(ScraperEvents.LOG, f"[{name}] Found {len(raw_list)} links on front page.")
+
+                    if not raw_list:
+                        update_status(name, "red")
+                        return
+
+                    if only_new_articles:
+                        final_queue = await asyncio.to_thread(database.filter_new_urls, raw_list)
+                        emit(ScraperEvents.LOG, f"[{name}] Filtering against DB: {len(final_queue)} are NEW.")
+                    else:
+                        found_data, missing_urls = await asyncio.to_thread(database.classify_urls, raw_list)
+                        if limit_mode == 1:
+                            db_take = found_data[:remaining_quota]
+                            final_queue = missing_urls
+                            emit(ScraperEvents.LOG, f"[{name}] Found {len(db_take)} in DB. Queued {len(final_queue)} for scraping.")
+                            if db_take:
+                                results_by_source[name].extend(db_take)
+                                all_results.extend(db_take)
+                                emit(ScraperEvents.DATA_READY, list(all_results))
+                        else:
+                            cached_by_url = {d['url']: d for d in found_data if 'url' in d}
+                            final_queue = [cached_by_url[u] if u in cached_by_url else u for u in raw_list]
+                            emit(ScraperEvents.LOG, f"[{name}] Found {len(found_data)} in DB, {len(missing_urls)} to scrape. Queued {len(final_queue)} items.")
+
+                    if final_queue:
+                        queues[name] = final_queue
+                        total_items_to_process += len(final_queue)
+                    else:
+                        if limit_mode == 0:
+                            if len(all_results) >= max_articles or only_new_articles:
+                                update_status(name, "green")
+                            else:
+                                update_status(name, "yellow")
+                        else:
+                            if len(results_by_source[name]) >= max_articles or only_new_articles:
+                                update_status(name, "green")
+                            else:
+                                update_status(name, "yellow")
+
+                except asyncio.TimeoutError:
+                    emit(ScraperEvents.LOG, f"[{name}] Harvest Timeout (35s)")
                     update_status(name, "red")
-                    continue
+                    await reset_context(name)
+                except Exception as e:
+                    emit(ScraperEvents.LOG, f"[{name}] Harvest Failed: {e}")
+                    update_status(name, "red")
+                    await reset_context(name)
+                finally:
+                    if page:
+                        try:
+                            await page.close()
+                        except Exception:
+                            pass
 
-                if only_new_articles:
-                    final_queue = database.filter_new_urls(raw_list)
-                    emit(ScraperEvents.LOG, f"[{name}] Filtering against DB: {len(final_queue)} are NEW.")
-                else:
-                    found_data, missing_urls = database.classify_urls(raw_list)
-                    if limit_mode == 1:
-                        db_take = found_data[:remaining_quota]
-                        final_queue = missing_urls
-                        emit(ScraperEvents.LOG, f"[{name}] Found {len(db_take)} in DB. Queued {len(final_queue)} for scraping.")
-                        if db_take:
-                            results_by_source[name].extend(db_take)
-                            all_results.extend(db_take)
-                            emit(ScraperEvents.DATA_READY, list(all_results))
-                    else:
-                        cached_by_url = {d['url']: d for d in found_data if 'url' in d}
-                        final_queue = [cached_by_url[u] if u in cached_by_url else u for u in raw_list]
-                        emit(ScraperEvents.LOG, f"[{name}] Found {len(found_data)} in DB, {len(missing_urls)} to scrape. Queued {len(final_queue)} items.")
-
-                if final_queue:
-                    queues[name] = final_queue
-                    total_items_to_process += len(final_queue)
-                else:
-                    if limit_mode == 0:
-                        if len(all_results) >= max_articles or only_new_articles:
-                            update_status(name, "green")
-                        else:
-                            update_status(name, "yellow")
-                    else:
-                        if len(results_by_source[name]) >= max_articles or only_new_articles:
-                            update_status(name, "green")
-                        else:
-                            update_status(name, "yellow")
-                    
-            except Exception as e:
-                emit(ScraperEvents.LOG, f"[{name}] Harvest Failed: {e}")
-                update_status(name, "red")
-            finally:
-                await page.close()
-                await ctx.close()
+        await asyncio.gather(*(harvest_source(name) for name in source_names))
 
         attainable_count = 0
         if limit_mode == 0:
@@ -223,42 +261,48 @@ async def _run_round_robin(
                 in_db = len(results_by_source.get(name, []))
                 in_queue = len(queues.get(name, []))
                 attainable_count += min(max_articles, in_db + in_queue)
-        
+
         total_progress_target = attainable_count if attainable_count > 0 else 1
-        
+
         if total_items_to_process > 0:
             emit(ScraperEvents.LOG, f"=== PHASE 2: SCRAPING {total_items_to_process} ARTICLES (Max Workers: {max_workers}) ===")
-            
+
             cooldowns = {name: 0.0 for name in source_names}
             active_tasks = set()
 
-            async def worker_task(name, url, manager, config, module):
+            async def worker_task(name, url, config, module):
                 try:
-                    ctx = None
                     page = None
                     try:
-                        ctx = await manager.create_context_for_source(config) 
+                        ctx = await get_or_create_context(name, config)
                         page = await ctx.new_page()
-                        data = await module.scrape_article(page, url)
+                        data = await asyncio.wait_for(module.scrape_article(page, url), timeout=25.0)
                         data = clean_article_boilerplate(data, scraper_module=module)
                         is_valid, reason = is_valid_article(data, scraper_module=module)
                         if is_valid:
-                            database.save_article(data)
+                            await asyncio.to_thread(database.save_article, data)
                             results_by_source[name].append(data)
                             all_results.append(data)
                             emit(ScraperEvents.PROGRESS, min(100.0, (len(all_results) / total_progress_target) * 100))
                             emit(ScraperEvents.LOG, f"[{name}] Saved: {data.get('title', 'Unknown')[:30]}...")
+                            emit(ScraperEvents.DATA_READY, list(all_results))
                         else:
-                            emit(ScraperEvents.LOG, f"[{name}] Dropped (Invalid: {reason}): {url[:40]}...") 
+                            emit(ScraperEvents.LOG, f"[{name}] Dropped (Invalid: {reason}): {url[:40]}...")
                             emit(ScraperEvents.ARTICLE_FAILED, name, url)
+                    except asyncio.TimeoutError:
+                        emit(ScraperEvents.LOG, f"[{name}] Scrape Timeout (25s): {url[:40]}...")
+                        emit(ScraperEvents.ARTICLE_FAILED, name, url)
                     except Exception as e:
                         emit(ScraperEvents.LOG, f"[{name}] Scrape Error: {e}")
                         emit(ScraperEvents.ARTICLE_FAILED, name, url)
+                        if "closed" in str(e).lower():
+                            await reset_context(name)
                     finally:
                         if page:
-                            await page.close()
-                        if ctx:
-                            await ctx.close()
+                            try:
+                                await page.close()
+                            except Exception:
+                                pass
                 except Exception as critical_e:
                     emit(ScraperEvents.LOG, f"[{name}] Critical Worker Error: {critical_e}")
                 finally:
@@ -296,7 +340,7 @@ async def _run_round_robin(
                     if limit_mode == 0 and len(all_results) >= max_articles:
                         break
                     now = time.time()
-                    
+
                     ready_domains = []
                     for name in source_names:
                         is_active = any(getattr(t, 'domain_name', None) == name for t in active_tasks)
@@ -305,20 +349,20 @@ async def _run_round_robin(
                         if not is_active and has_items and can_take:
                             if now >= cooldowns[name]:
                                 ready_domains.append(name)
-                                
+
                     if not ready_domains:
-                        break 
-                        
+                        break
+
                     if limit_mode == 0:
                         ready_domains.sort(key=lambda d: len(results_by_source[d]))
                     elif only_new_articles:
-                        ready_domains.sort(key=lambda d: len(queues[d]), reverse=True)
+                        ready_domains.sort(key=lambda d: (len(results_by_source[d]), cooldowns[d]))
                     else:
                         ready_domains.sort(key=lambda d: max_articles - len(results_by_source[d]), reverse=True)
-                        
+
                     best_name = ready_domains[0]
                     item = queues[best_name].pop(0)
-                    
+
                     if isinstance(item, dict):
                         results_by_source[best_name].append(item)
                         all_results.append(item)
@@ -329,13 +373,13 @@ async def _run_round_robin(
                     else:
                         module = SCRAPERS[best_name]
                         config = getattr(module, "SCRAPER_CONFIG", {})
-                        task = asyncio.create_task(worker_task(best_name, item, managers[best_name], config, module))
+                        task = asyncio.create_task(worker_task(best_name, item, config, module))
                         task.domain_name = best_name
                         active_tasks.add(task)
 
                 if not active_tasks:
                     await asyncio.sleep(0.2)
-        
+
         for name in source_names:
             if statuses[name] in ["red", "green", "yellow"]:
                 continue
@@ -371,11 +415,16 @@ async def _run_round_robin(
         for task in active_tasks:
             if not task.done():
                 task.cancel()
-        for manager in managers.values():
+        for ctx in list(contexts.values()):
             try:
-                await manager.stop()
+                await ctx.close()
             except Exception:
                 pass
+        contexts.clear()
+        try:
+            await manager.stop()
+        except Exception:
+            pass
         return all_results, statuses
 
 def run_scraper(source_names, stop_check_callback, max_articles=10, only_new_articles=False, event_bus: EventBus = None, max_workers=4, limit_mode=1):

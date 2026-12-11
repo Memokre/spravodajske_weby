@@ -7,6 +7,7 @@ from Orange.data import Table
 
 from Addons.Czech_journals.utils.signals import Corpus
 
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Addons.Czech_journals.widgets.corpus_attribute_extractor.models import FeatureBadgeItemWidget
 from Addons.Czech_journals.widgets.corpus_attribute_extractor.schema_helper import (
     get_available_targets,
@@ -19,7 +20,7 @@ from Addons.Czech_journals.widgets.corpus_attribute_extractor.workers import (
 from Addons.Czech_journals.widgets.corpus_attribute_extractor.ui_builder import build_attribute_extractor_ui
 
 
-class OWCorpusAttributeExtractor(OWWidget):
+class OWCorpusAttributeExtractor(CzechJournalsWidgetBase):
     name = "Corpus Attribute Extractor"
     help = "widgets/corpus_attribute_extractor"
     description = "Universal attribute extractor, unroller, and grouper for corpus metadata, NER, and Topics."
@@ -105,20 +106,10 @@ class OWCorpusAttributeExtractor(OWWidget):
             self._on_target_checkbox_toggled(code, new_checked)
 
     def _set_apply_pending(self):
-        self.apply_btn.setEnabled(True)
-        self.apply_btn.setText("Extract Attributes")
-        self.apply_btn.setStyleSheet(
-            "background-color: #FF9800; color: white; padding: 6px; "
-            "border-radius: 4px; font-weight: bold;"
-        )
+        self.set_action_pending(self.apply_btn, "Extract Attributes", font_size=12)
 
     def _set_applied(self):
-        self.apply_btn.setEnabled(False)
-        self.apply_btn.setText("Applied")
-        self.apply_btn.setStyleSheet(
-            "background-color: palette(midlight); color: palette(mid); padding: 6px; "
-            "border-radius: 4px; font-weight: bold; border: 1px solid palette(mid);"
-        )
+        self.set_action_applied(self.apply_btn, "Applied", font_size=12)
 
     def _on_target_checkbox_toggled(self, category, is_checked):
         if is_checked and category not in self.selected_targets:
@@ -330,10 +321,6 @@ class OWCorpusAttributeExtractor(OWWidget):
         self.Outputs.table.send(filtered_table)
         self.preview_model.set_table(filtered_table)
         self._set_applied()
-
-    def onDeleteWidget(self):
-        self._stop_workers()
-        super().onDeleteWidget()
 
 
 if __name__ == "__main__":

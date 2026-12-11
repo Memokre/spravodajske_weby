@@ -185,7 +185,3 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         self.apply_btn.setEnabled(True)
         self.log_activity(f"ERROR: {err_msg}")
         self.Error.processing_error(f"Lemmatization error: {err_msg}")
-
-    def onDeleteWidget(self):
-        self.stop_worker("worker")
-        super().onDeleteWidget()

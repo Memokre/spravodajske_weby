@@ -12,6 +12,7 @@ from Orange.data import Table
 
 from Addons.Czech_journals.utils.signals import Corpus
 
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from .topic_network.relationship_engine import (
     RelationshipIndexWorker,
     QueryExecutionWorker,
@@ -24,7 +25,7 @@ from .topic_network.results_view import ResultsViewManager
 from .topic_network.ui_builder import build_topic_network_ui
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 
-class OWTopicNetwork(OWWidget):
+class OWTopicNetwork(CzechJournalsWidgetBase):
     name = "Relationship Explorer"
     help = "widgets/relationship_explorer"
     description = "Explore entity and topic relationships, proximity hops, and shortest paths without canvas overhead."
@@ -134,38 +135,11 @@ class OWTopicNetwork(OWWidget):
 
     def _mark_pending(self):
         self._is_pending = True
-        self.btn_calculate.setEnabled(True)
-        self.btn_calculate.setStyleSheet("""
-            QPushButton {
-                padding: 10px 14px;
-                border: none;
-                border-radius: 6px;
-                background-color: #ea580c;
-                color: #ffffff;
-                font-size: 12px;
-                font-weight: bold;
-                margin-top: 8px;
-            }
-            QPushButton:hover {
-                background-color: #c2410c;
-            }
-        """)
+        self.set_action_pending(self.btn_calculate, "CALCULATE RELATIONSHIPS", font_size=12)
 
     def _clear_pending(self):
         self._is_pending = False
-        self.btn_calculate.setEnabled(False)
-        self.btn_calculate.setStyleSheet("""
-            QPushButton {
-                padding: 10px 14px;
-                border: 1px solid #cbd5e1;
-                border-radius: 6px;
-                background-color: #e2e8f0;
-                color: #94a3b8;
-                font-size: 12px;
-                font-weight: normal;
-                margin-top: 8px;
-            }
-        """)
+        self.set_action_applied(self.btn_calculate, "CALCULATE RELATIONSHIPS", font_size=12)
 
     def _on_param_changed(self):
         self._update_visibility()
@@ -453,10 +427,6 @@ class OWTopicNetwork(OWWidget):
         self.Outputs.visualizer_table.send(rel_table)
         self.Outputs.results_table.send(reformatted_table)
         self.Outputs.selected_corpus.send(sub_corpus)
-
-    def onDeleteWidget(self):
-        self._cancel_workers()
-        super().onDeleteWidget()
 
     def send_report(self):
         mode_str = "Shortest Path" if self.query_mode == 1 else "Neighborhood"

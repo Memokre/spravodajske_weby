@@ -107,10 +107,6 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
                 self.worker.wait()
             self.worker = None
 
-    def onDeleteWidget(self):
-        self._stop_workers()
-        super().onDeleteWidget()
-
     def _on_pos_selection_changed(self, active_list):
         self.selected_pos_tags = list(active_list)
         mark_workflow_unsaved(self)

@@ -7,6 +7,7 @@ from Orange.data import Table
 
 from Addons.Czech_journals.utils.signals import Corpus
 
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Addons.Czech_journals.widgets.common.web_utils import VisContainer
 from Addons.Czech_journals.widgets.topic_insights.ui_builder import build_topic_insights_ui
 from Addons.Czech_journals.widgets.topic_insights.data_processor import apply_topic_map
@@ -28,7 +29,7 @@ from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 from Addons.Czech_journals.utils.signals import TopicModelConfig
 
 
-class OWTopicInsights(OWWidget):
+class OWTopicInsights(CzechJournalsWidgetBase):
     name = "Topic Insights"
     help = "widgets/topic_insights"
     description = "Topic Anatomy based on connected models."
@@ -83,10 +84,6 @@ class OWTopicInsights(OWWidget):
 
     def _stop_workers(self):
         stop_workers(self)
-
-    def onDeleteWidget(self):
-        self._stop_workers()
-        super().onDeleteWidget()
 
     def render_empty(self, msg="Awaiting valid Model and Corpus..."):
         self.browser.setHtml(f"<h1>Topic Anatomy ({self.view_mode})</h1><p>{msg}</p>")

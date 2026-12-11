@@ -356,20 +356,10 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         self.worker.start()
 
     def _set_apply_pending(self):
-        self.apply_btn.setEnabled(True)
-        self.apply_btn.setText("APPLY MODEL")
-        self.apply_btn.setStyleSheet(
-            "background-color: #FF9800; color: white; padding: 6px; "
-            "border-radius: 4px; font-weight: bold;"
-        )
+        self.set_action_pending(self.apply_btn, "APPLY MODEL", font_size=12)
 
     def _set_applied(self):
-        self.apply_btn.setEnabled(False)
-        self.apply_btn.setText("Applied")
-        self.apply_btn.setStyleSheet(
-            "background-color: #e2e8f0; color: #94a3b8; padding: 6px; "
-            "border-radius: 4px; font-weight: bold; border: 1px solid #cbd5e1;"
-        )
+        self.set_action_applied(self.apply_btn, "Applied", font_size=12)
 
     def on_worker_finished(self, result_tuple):
         if result_tuple and isinstance(result_tuple, tuple):

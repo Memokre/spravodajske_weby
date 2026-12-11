@@ -114,30 +114,15 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
 
     def _set_apply_pending(self):
         if hasattr(self, "apply_btn"):
-            self.apply_btn.setEnabled(True)
-            self.apply_btn.setText("ANALYZE ENTITY SENTIMENT")
-            self.apply_btn.setStyleSheet(
-                "QPushButton { background-color: #FF9800; color: white; padding: 10px; border-radius: 4px; font-weight: bold; border: none; } "
-                "QPushButton:hover { background-color: #4CAF50; }"
-            )
+            self.set_action_pending(self.apply_btn, "ANALYZE ENTITY SENTIMENT", font_size=12)
 
     def _set_applied(self):
         if hasattr(self, "apply_btn"):
-            self.apply_btn.setEnabled(False)
-            self.apply_btn.setText("Applied")
-            self.apply_btn.setStyleSheet(
-                "background-color: #e2e8f0; color: #94a3b8; padding: 10px; "
-                "border-radius: 4px; font-weight: bold; border: 1px solid #cbd5e1;"
-            )
+            self.set_action_applied(self.apply_btn, "Applied", font_size=12)
 
     def _set_analyzing(self):
         if hasattr(self, "apply_btn"):
-            self.apply_btn.setEnabled(False)
-            self.apply_btn.setText("ANALYZING...")
-            self.apply_btn.setStyleSheet(
-                "background-color: #e2e8f0; color: #94a3b8; padding: 10px; "
-                "border-radius: 4px; font-weight: bold; border: 1px solid #cbd5e1;"
-            )
+            self.set_action_applied(self.apply_btn, "ANALYZING...", font_size=12)
 
     def toggle_multithread(self):
         if hasattr(self, "spin_threads"):
@@ -357,11 +342,3 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
         self._set_apply_pending()
         self.log_activity(f"ERROR: {message}")
         self.Error.processing_error(f"Entity sentiment error: {message}")
-
-    def onDeleteWidget(self):
-        if self.worker is not None and self.worker.isRunning():
-            self.worker.stop()
-            self.worker.wait(2000)
-        if self.downloader is not None and self.downloader.isRunning():
-            self.downloader.wait(2000)
-        super().onDeleteWidget()
