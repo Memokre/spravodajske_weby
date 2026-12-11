@@ -7,7 +7,8 @@ from AnyQt.QtWidgets import (
     QComboBox, QSpinBox
 )
 from AnyQt.QtCore import Qt, QTimer
-from AnyQt.QtWebEngineWidgets import QWebEngineView, QWebEnginePage
+from AnyQt.QtWebEngineWidgets import QWebEngineView
+from Addons.Czech_journals.widgets.common.web_utils import BridgeWebPage
 from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Orange.widgets import gui
@@ -26,19 +27,6 @@ from .universal_overtime_graph.data_processor import (
 )
 from .universal_overtime_graph.workers import TimelineComputeWorker
 
-
-class _OverTimeWebPage(QWebEnginePage):
-    def __init__(self, parent=None, on_bridge_url=None):
-        super().__init__(parent)
-        self._on_bridge_url = on_bridge_url
-
-    def acceptNavigationRequest(self, url, nav_type, is_main_frame):
-        url_str = url.toString()
-        if url_str.startswith("bridge://"):
-            if self._on_bridge_url:
-                self._on_bridge_url(url_str)
-            return False
-        return super().acceptNavigationRequest(url, nav_type, is_main_frame)
 
 class OWUniversalOverTimeGraph(OWWidget):
     name = "Universal Over Time Visual"
@@ -247,7 +235,7 @@ class OWUniversalOverTimeGraph(OWWidget):
             html_content = f.read()
 
         self.webview = QWebEngineView()
-        self._page = _OverTimeWebPage(self.webview, on_bridge_url=self._handle_bridge_url)
+        self._page = BridgeWebPage(self.webview, on_bridge_url=self._handle_bridge_url)
         self.webview.setPage(self._page)
         self.webview.setHtml(html_content)
         self.webview.loadFinished.connect(self._on_load_finished)

@@ -2,6 +2,7 @@ import datetime
 from AnyQt.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QTextEdit, QPushButton, QLabel
 from AnyQt.QtCore import Qt, pyqtSignal
 from Orange.widgets.widget import OWWidget, Msg
+from Addons.Czech_journals.widgets.common.style import P, style_button_primary, style_button_disabled
 
 class CzechJournalsBaseWidget(OWWidget, openclass=True):
     want_main_area = False
@@ -71,17 +72,13 @@ class CzechJournalsBaseWidget(OWWidget, openclass=True):
         scrollbar = self.activity_log_box.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())
 
-    def build_action_button(self, text: str, color_hex: str = "#FF9800") -> QPushButton:
-        """
-        Creates a prominent, styled action button (like 'Start Scraping' or 'Apply Filter').
-        Usage: btn = self.build_action_button("START")
-               btn.clicked.connect(...)
-               self.controls_layout.addWidget(btn)
-        """
+    def build_action_button(self, text: str, color_hex: str = None) -> QPushButton:
         btn = QPushButton(text)
+        bg = color_hex or P.ACCENT
+        hover = P.ACCENT_HOVER if not color_hex else bg
         style = f"""
             QPushButton {{
-                background-color: {color_hex};
+                background-color: {bg};
                 color: white;
                 font-weight: bold;
                 padding: 10px;
@@ -89,16 +86,26 @@ class CzechJournalsBaseWidget(OWWidget, openclass=True):
                 border-radius: 4px;
             }}
             QPushButton:enabled:hover {{
-                background-color: #4CAF50;
+                background-color: {hover};
             }}
             QPushButton:disabled {{
-                background-color: palette(midlight);
-                color: palette(mid);
-                border: 1px solid palette(mid);
+                background-color: {P.DISABLED_BG};
+                color: {P.DISABLED_FG};
+                border: 1px solid {P.BORDER};
             }}
         """
         btn.setStyleSheet(style)
         return btn
+
+    def set_action_pending(self, btn: QPushButton, text: str = "Apply Filter", font_size: int = 12):
+        if btn is not None:
+            btn.setText(text)
+            style_button_primary(btn, font_size=font_size)
+
+    def set_action_applied(self, btn: QPushButton, text: str = "Applied", font_size: int = 12):
+        if btn is not None:
+            btn.setText(text)
+            style_button_disabled(btn, font_size=font_size)
 
     def progressBarSet(self, value, *args, **kwargs):
         if getattr(self, "processingState", 0) == 1:
@@ -136,7 +143,10 @@ class CzechJournalsBaseWidget(OWWidget, openclass=True):
             pass
         setattr(self, worker_attr, None)
 
+    def stop_all_workers(self, *attrs):
+        for attr in attrs:
+            self.stop_worker(attr)
+
     def onDeleteWidget(self):
-        self.stop_worker("worker")
-        self.stop_worker("downloader")
+        self.stop_all_workers("worker", "downloader")
         super().onDeleteWidget()

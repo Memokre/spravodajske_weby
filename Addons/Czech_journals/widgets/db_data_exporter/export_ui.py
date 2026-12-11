@@ -185,8 +185,8 @@ def _build_articles_panel(tab):
     tab.btn_load = gui.button(None, tab, "EXPORT ARTICLES", callback=tab.export_articles)
     tab.btn_load.setFixedHeight(44)
     tab.btn_load.setStyleSheet(
-        "QPushButton { font-weight: bold; background-color: #FF9800; color: white; border-radius: 4px; font-size: 13px; padding: 0 16px; } "
-        "QPushButton:hover { background-color: #4CAF50; }"
+        "QPushButton { font-weight: bold; background-color: #ea580c; color: white; border-radius: 4px; font-size: 13px; padding: 0 16px; } "
+        "QPushButton:hover { background-color: #c2410c; }"
     )
 
     tab.btn_save_startup = QPushButton("💾")

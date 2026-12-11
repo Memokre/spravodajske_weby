@@ -3,21 +3,8 @@ import json
 import urllib.parse
 from AnyQt.QtCore import pyqtSignal
 from AnyQt.QtWidgets import QWidget, QVBoxLayout
-from AnyQt.QtWebEngineWidgets import QWebEngineView, QWebEnginePage
-
-
-class _DistributionWebPage(QWebEnginePage):
-    def __init__(self, parent=None, on_bridge_url=None):
-        super().__init__(parent)
-        self._on_bridge_url = on_bridge_url
-
-    def acceptNavigationRequest(self, url, nav_type, is_main_frame):
-        url_str = url.toString()
-        if url_str.startswith("bridge://"):
-            if self._on_bridge_url:
-                self._on_bridge_url(url_str)
-            return False
-        return super().acceptNavigationRequest(url, nav_type, is_main_frame)
+from AnyQt.QtWebEngineWidgets import QWebEngineView
+from Addons.Czech_journals.widgets.common.web_utils import BridgeWebPage
 
 
 class UniversalDistributionDiagram(QWidget):
@@ -46,7 +33,7 @@ class UniversalDistributionDiagram(QWidget):
             html_content = f.read()
 
         self.webview = QWebEngineView()
-        self._page = _DistributionWebPage(self.webview, on_bridge_url=self._handle_bridge_url)
+        self._page = BridgeWebPage(self.webview, on_bridge_url=self._handle_bridge_url)
         self.webview.setPage(self._page)
         self.webview.setHtml(html_content)
         self.webview.loadFinished.connect(self._on_load_finished)

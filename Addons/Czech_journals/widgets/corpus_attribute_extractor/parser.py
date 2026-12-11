@@ -3,19 +3,7 @@ import datetime
 from collections import defaultdict
 import numpy as np
 from Orange.data import ContinuousVariable, TimeVariable
-
-def safe_float(val, default=0.0):
-    if val is None:
-        return default
-    if isinstance(val, (int, float)):
-        return float(val) if not np.isnan(val) else default
-    s = str(val).strip()
-    if not s or s in ("?", "nan", "None"):
-        return default
-    try:
-        return float(s)
-    except ValueError:
-        return default
+from Addons.Czech_journals.utils.corpus import safe_float, normalize_entity_type
 
 def format_date_val(raw):
     if raw is None:
@@ -41,18 +29,6 @@ def format_date_val(raw):
             return dt.strftime("%Y-%m-%d %H:%M")
 
     return s_raw
-
-def normalize_entity_type(raw_type):
-    t = str(raw_type).strip().upper()
-    if "PER" in t:
-        return "PER"
-    if "ORG" in t:
-        return "ORG"
-    if "LOC" in t:
-        return "LOC"
-    if "MISC" in t:
-        return "MISC"
-    return t
 
 def parse_corpus(corpus, is_stopped_cb=None):
     domain = corpus.domain

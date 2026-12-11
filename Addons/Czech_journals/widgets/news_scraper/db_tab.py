@@ -166,7 +166,7 @@ class DatabaseTab(QWidget):
         
         self.btn_load = gui.button(None, self, "EXPORT ARTICLES", callback=self.load_data)
         self.btn_load.setFixedHeight(40)
-        self.btn_load.setStyleSheet("QPushButton { font-weight: bold; background-color: #FF9800; color: white; border-radius: 4px; } QPushButton:hover { background-color: #4CAF50; }")
+        self.btn_load.setStyleSheet("QPushButton { font-weight: bold; background-color: #ea580c; color: white; border-radius: 4px; } QPushButton:hover { background-color: #c2410c; }")
         
         self.btn_save_startup = QPushButton("💾")
         self.btn_save_startup.setFixedSize(40, 40)
@@ -324,11 +324,11 @@ class DatabaseTab(QWidget):
             self.grid_layout.addWidget(QLabel("(No data found in DB for this period)"), 0, 0)
             self.btn_load.setEnabled(True)
             self.btn_load.setText("REFRESH DATABASE VIEW")
-            self.btn_load.setStyleSheet("QPushButton { font-weight: bold; background-color: #FF9800; color: white; border-radius: 4px; } QPushButton:hover { background-color: #4CAF50; }")
+            self.btn_load.setStyleSheet("QPushButton { font-weight: bold; background-color: #ea580c; color: white; border-radius: 4px; } QPushButton:hover { background-color: #c2410c; }")
         else:
             self.btn_load.setEnabled(True)
             self.btn_load.setText("EXPORT ARTICLES")
-            self.btn_load.setStyleSheet("QPushButton { font-weight: bold; background-color: #FF9800; color: white; border-radius: 4px; } QPushButton:hover { background-color: #4CAF50; }")
+            self.btn_load.setStyleSheet("QPushButton { font-weight: bold; background-color: #ea580c; color: white; border-radius: 4px; } QPushButton:hover { background-color: #c2410c; }")
             
             sorted_items = sorted(counts.items())
             for i, (dom, count) in enumerate(sorted_items):

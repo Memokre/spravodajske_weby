@@ -152,30 +152,46 @@ def vectorize_tfidf(baseline_texts, target_texts, baseline_ners=None, target_ner
 
 
 def _online_centroid_clustering(T, cluster_threshold):
-    n = T.shape[0]
+    n, d = T.shape
     labels = np.full(n, -1, dtype=int)
-    centroids = []
-    counts = []
+    cap = min(n, 256)
+    c_dense = np.zeros((cap, d), dtype=np.float32)
+    counts = np.zeros(cap, dtype=np.int32)
+    n_c = 0
     for i in range(n):
         vec = T[i]
-        if not centroids:
-            centroids.append(vec.copy())
-            counts.append(1)
+        vec_d = vec.toarray().ravel().astype(np.float32) if issparse(vec) else np.asarray(vec, dtype=np.float32).ravel()
+        if n_c == 0:
+            c_dense[0] = vec_d
+            counts[0] = 1
             labels[i] = 0
+            n_c = 1
             continue
-        c_mat = csr_matrix(np.vstack([c.toarray().ravel() for c in centroids])) if len(centroids) > 1 else centroids[0]
-        sims = (vec @ c_mat.T).toarray().ravel()
+        sims = c_dense[:n_c] @ vec_d
         best_idx = int(np.argmax(sims))
         if float(sims[best_idx]) >= cluster_threshold:
-            k_count = counts[best_idx]
-            new_c = normalize((centroids[best_idx] * k_count + vec) / (k_count + 1), norm="l2")
-            centroids[best_idx] = new_c
+            k_count = int(counts[best_idx])
+            updated = (c_dense[best_idx] * k_count + vec_d) / float(k_count + 1)
+            norm = float(np.linalg.norm(updated))
+            if norm > 0.0:
+                updated /= norm
+            c_dense[best_idx] = updated
             counts[best_idx] = k_count + 1
             labels[i] = best_idx
         else:
-            labels[i] = len(centroids)
-            centroids.append(vec.copy())
-            counts.append(1)
+            if n_c >= cap:
+                new_cap = cap * 2
+                new_dense = np.zeros((new_cap, d), dtype=np.float32)
+                new_dense[:n_c] = c_dense[:n_c]
+                c_dense = new_dense
+                new_counts = np.zeros(new_cap, dtype=np.int32)
+                new_counts[:n_c] = counts[:n_c]
+                counts = new_counts
+                cap = new_cap
+            c_dense[n_c] = vec_d
+            counts[n_c] = 1
+            labels[i] = n_c
+            n_c += 1
     return labels
 
 
@@ -186,7 +202,7 @@ def cluster_target_vectors(T, cluster_threshold=0.30):
     if n == 1:
         return np.array([0], dtype=int)
 
-    if n <= 5000:
+    if n <= 1500:
         sim_mat = (T @ T.T).toarray() if issparse(T) else np.dot(T, T.T)
         dist_mat = np.clip(1.0 - sim_mat, 0.0, 2.0)
         np.fill_diagonal(dist_mat, 0.0)

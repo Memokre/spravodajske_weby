@@ -1,3 +1,4 @@
+import hashlib
 from AnyQt.QtWidgets import QPushButton, QListWidget, QLabel
 
 
@@ -47,6 +48,81 @@ TAG_COLORS = {
     "LOC": (P.TAG_LOC_BG, P.TAG_LOC_FG),
     "MISC": (P.TAG_MISC_BG, P.TAG_MISC_FG),
 }
+
+TOPIC_COLORS = [
+    "#fecaca", "#fed7aa", "#fde68a", "#d9f99d",
+    "#bbf7d0", "#a7f3d0", "#99f6e4", "#a5f3fc",
+    "#bae6fd", "#bfdbfe", "#c7d2fe", "#ddd6fe",
+    "#e9d5ff", "#fbcfe8", "#fecdd3", "#fef08a",
+]
+
+
+def get_color_for_topic(name: str) -> str:
+    digest = hashlib.md5(str(name).encode("utf-8")).digest()
+    idx = int.from_bytes(digest[:4], "little") % len(TOPIC_COLORS)
+    return TOPIC_COLORS[idx]
+
+
+def get_global_css() -> str:
+    return """
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #eaf0f6;
+            color: #1e293b;
+            margin: 15px;
+        }
+        h1 { color: #1e293b; margin-top: 0; font-size: 24px; }
+        p { font-size: 14px; opacity: 0.8; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            background-color: #ffffff;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        th {
+            background-color: #d2d6db;
+            color: #1e293b;
+            font-weight: bold;
+            padding: 12px;
+            text-align: left;
+            border-bottom: 2px solid #cbd5e1;
+        }
+        td {
+            padding: 12px;
+            border-bottom: 1px solid #e2e8f0;
+            vertical-align: top;
+        }
+        tr:hover { background-color: #f8fafc; }
+        .topic-name {
+            font-weight: bold;
+            font-size: 15px;
+            display: inline-block;
+            padding: 6px 12px;
+            border-radius: 6px;
+            color: #1e293b;
+            border: 1px solid rgba(0,0,0,0.05);
+        }
+        .topic-prob {
+            font-size: 13px;
+            font-weight: bold;
+            margin-top: 6px;
+            margin-left: 2px;
+            opacity: 0.7;
+        }
+        .keyword-box {
+            display: inline-block;
+            color: #334155;
+            margin: 2px 6px 2px 0px;
+            font-size: 14px;
+        }
+        .keyword-weight {
+            color: #94a3b8;
+            font-size: 10px;
+            vertical-align: super;
+            margin-left: 1px;
+        }
+    """
 
 
 def style_list_widget(widget: QListWidget, selected_bg: str = None) -> None:
@@ -104,6 +180,20 @@ def style_button_primary(btn: QPushButton, font_size: int = 14) -> None:
         QPushButton:disabled {{
             background-color: {P.DISABLED_BG};
             color: {P.DISABLED_FG};
+        }}
+    """)
+
+
+def style_button_disabled(btn: QPushButton, font_size: int = 12) -> None:
+    btn.setStyleSheet(f"""
+        QPushButton {{
+            background-color: {P.DISABLED_BG};
+            color: {P.DISABLED_FG};
+            font-weight: bold;
+            font-size: {font_size}px;
+            padding: 8px 24px;
+            border-radius: 4px;
+            border: 1px solid {P.BORDER};
         }}
     """)
 

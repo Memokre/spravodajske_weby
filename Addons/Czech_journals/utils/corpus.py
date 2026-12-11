@@ -216,6 +216,66 @@ def get_instance_value(inst, var, default=None):
         return default
     return val
 
+
+def extract_column(corpus, var, default=None):
+    if corpus is None:
+        return []
+    n = len(corpus)
+    if not var or n == 0:
+        return [default] * n
+    try:
+        raw_col = corpus.get_column(var)
+    except Exception:
+        return [get_instance_value(corpus[i], var, default) for i in range(n)]
+    out = []
+    for val in raw_col:
+        if val is None:
+            out.append(default)
+            continue
+        if isinstance(val, (float, np.floating)) and math.isnan(val):
+            out.append(default)
+            continue
+        if isinstance(val, str):
+            s = val.strip()
+            if not s or s.lower() in ("nan", "?", "none"):
+                out.append(default)
+            else:
+                out.append(val)
+            continue
+        str_val = str(val).strip()
+        if not str_val or str_val.lower() in ("nan", "?", "none"):
+            out.append(default)
+        else:
+            out.append(val)
+    return out
+
+
+def safe_float(val, default=0.0):
+    if val is None:
+        return default
+    if isinstance(val, (int, float)):
+        return float(val) if not np.isnan(val) else default
+    s = str(val).strip()
+    if not s or s in ("?", "nan", "None"):
+        return default
+    try:
+        return float(s)
+    except ValueError:
+        return default
+
+
+def normalize_entity_type(raw_type):
+    t = str(raw_type).strip().upper()
+    if "PER" in t:
+        return "PER"
+    if "ORG" in t:
+        return "ORG"
+    if "LOC" in t:
+        return "LOC"
+    if "MISC" in t:
+        return "MISC"
+    return t
+
 def parse_date_value(val):
     if val is None:
         return None

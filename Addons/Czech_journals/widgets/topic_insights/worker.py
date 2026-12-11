@@ -98,16 +98,3 @@ class CorpusMatchWorker(QThread):
         except Exception as e:
             if not self.is_stopped:
                 self.error.emit(str(e))
-
-class VisContainer(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.layout = QVBoxLayout(self)
-        self.layout.setContentsMargins(0, 0, 30, 0)
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        if hasattr(self, 'drawer') and self.drawer.isVisible():
-            w = self.drawer.expanded_width if self.drawer.expanded else self.drawer.collapsed_width
-            self.drawer.setGeometry(self.width() - w, 0, w, self.height())
-            self.drawer.raise_()

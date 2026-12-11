@@ -10,7 +10,7 @@ try:
 except ImportError:
     Corpus = None
 
-from Addons.Czech_journals.widgets.topic_insights.worker import VisContainer
+from Addons.Czech_journals.widgets.common.web_utils import VisContainer
 from Addons.Czech_journals.widgets.topic_insights.ui_builder import build_topic_insights_ui
 from Addons.Czech_journals.widgets.topic_insights.data_processor import apply_topic_map
 from Addons.Czech_journals.widgets.topic_insights.html_generator import (

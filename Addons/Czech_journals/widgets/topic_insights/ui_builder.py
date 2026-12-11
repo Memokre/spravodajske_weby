@@ -3,7 +3,7 @@ from AnyQt.QtWidgets import (
     QRadioButton, QTextBrowser, QListWidget, QAbstractItemView
 )
 from Orange.widgets import gui
-from Addons.Czech_journals.utils.theme import get_global_css
+from Addons.Czech_journals.widgets.common.style import get_global_css
 from Addons.Czech_journals.widgets.universal_drawer import UniversalDrawer
 
 

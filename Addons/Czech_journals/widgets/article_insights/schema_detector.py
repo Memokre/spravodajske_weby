@@ -1,20 +1,7 @@
 import datetime
 import numpy as np
 from Orange.data import TimeVariable
-
-
-def safe_float(val, default=0.0):
-    if val is None:
-        return default
-    if isinstance(val, (int, float)):
-        return float(val) if not np.isnan(val) else default
-    s = str(val).strip()
-    if not s or s in ("?", "nan", "None"):
-        return default
-    try:
-        return float(s)
-    except ValueError:
-        return default
+from Addons.Czech_journals.utils.corpus import safe_float, normalize_entity_type
 
 
 def format_date_value(raw, var=None):
@@ -50,19 +37,6 @@ def format_date_value(raw, var=None):
     if s_raw in ("?", "nan", "None", ""):
         return ""
     return s_raw
-
-
-def normalize_entity_type(raw_type):
-    t = str(raw_type).strip().upper()
-    if "PER" in t:
-        return "PER"
-    if "ORG" in t:
-        return "ORG"
-    if "LOC" in t:
-        return "LOC"
-    if "MISC" in t:
-        return "MISC"
-    return t
 
 
 def find_variable(all_vars, candidate_names):

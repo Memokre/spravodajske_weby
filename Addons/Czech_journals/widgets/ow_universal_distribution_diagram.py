@@ -18,6 +18,7 @@ except ImportError:
 
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 
+from Addons.Czech_journals.widgets.common.web_utils import VisContainer
 from Addons.Czech_journals.widgets.universal_drawer import UniversalDrawer
 from .universal_distribution_diagram.distribution_diagram import UniversalDistributionDiagram
 from .universal_distribution_diagram.ui_builder import build_distribution_ui
@@ -31,19 +32,6 @@ from .universal_distribution_diagram.data_adapter import (
     extract_ner
 )
 from .universal_distribution_diagram.workers import DistributionComputeWorker
-
-class VisContainer(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.layout = QVBoxLayout(self)
-        self.layout.setContentsMargins(0, 0, 30, 0)
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        if hasattr(self, 'drawer') and self.drawer.isVisible():
-            w = self.drawer.expanded_width if self.drawer.expanded else self.drawer.collapsed_width
-            self.drawer.setGeometry(self.width() - w, 0, w, self.height())
-            self.drawer.raise_()
 
 class OWUniversalDistributionDiagram(OWWidget):
     name = "Universal Distribution Diagram"

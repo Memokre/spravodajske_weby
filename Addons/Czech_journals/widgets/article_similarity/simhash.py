@@ -1,6 +1,8 @@
 import hashlib
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
+
+import numpy as np
 
 
 _WORD_RE = re.compile(r"\w{3,}", re.UNICODE)
@@ -18,6 +20,9 @@ def combine_text_fields(parts, max_words=180):
     return combined
 
 
+_BIT_WEIGHTS = 1 << np.arange(128, dtype=object)
+
+
 def compute_simhash_128(text):
     if not text:
         return 0
@@ -25,20 +30,17 @@ def compute_simhash_128(text):
     if not tokens:
         return 0
 
-    votes = [0] * 128
-    for token in tokens:
+    counts = Counter(tokens)
+    votes = np.zeros(128, dtype=np.int64)
+    for token, cnt in counts.items():
         digest = hashlib.blake2b(token.encode("utf-8"), digest_size=16).digest()
-        h = int.from_bytes(digest, "big")
-        for bit_idx in range(128):
-            if (h >> bit_idx) & 1:
-                votes[bit_idx] += 1
-            else:
-                votes[bit_idx] -= 1
+        bits = np.unpackbits(np.frombuffer(digest[::-1], dtype=np.uint8), bitorder="little")
+        votes += np.where(bits, cnt, -cnt)
 
+    pos_bits = np.flatnonzero(votes > 0)
     fingerprint = 0
-    for bit_idx in range(128):
-        if votes[bit_idx] > 0:
-            fingerprint |= 1 << bit_idx
+    for bit_idx in pos_bits:
+        fingerprint |= 1 << int(bit_idx)
     return fingerprint
 
 

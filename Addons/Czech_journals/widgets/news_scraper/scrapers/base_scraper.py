@@ -128,6 +128,116 @@ class AbstractScraper(ABC):
             [container_selectors, min_len],
         )
 
+    @staticmethod
+    async def scrape_standard_article(
+        page: Page,
+        url: str,
+        source_name: str,
+        content_selectors: List[str],
+        perex_selector: str = ".perex, p.perex, .article-perex, p.lead, meta[name='description']",
+        date_selector: str = "time, .date, .time, meta[property='article:published_time']",
+        author_selector: str = "a[href*='/autor/'], .article__author, .author-name, .author, .entry-author",
+    ) -> Optional[Dict[str, Any]]:
+        try:
+            await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+
+            title_elem = await page.query_selector("h1")
+            title = await title_elem.inner_text() if title_elem else "No title found"
+
+            perex = ""
+            perex_elem = await page.query_selector(perex_selector)
+            if perex_elem:
+                if await perex_elem.evaluate("el => el.tagName") == "META":
+                    perex = await perex_elem.get_attribute("content") or ""
+                else:
+                    perex = await perex_elem.inner_text() or ""
+
+            body_text = await AbstractScraper.extract_clean_page_paragraphs(page, content_selectors)
+            full_content = (perex.strip() + "\n\n" + body_text).strip() if perex.strip() else body_text
+
+            date = ""
+            date_elem = await page.query_selector(date_selector)
+            if date_elem:
+                tag_name = await date_elem.evaluate("el => el.tagName")
+                if tag_name == "META":
+                    date = await date_elem.get_attribute("content") or ""
+                elif tag_name == "TIME":
+                    date = await date_elem.get_attribute("datetime") or ""
+                if not date:
+                    date = await date_elem.inner_text() or ""
+
+            author_names = []
+            meta_author = await page.query_selector("meta[name='author'], meta[property='article:author']")
+            if meta_author:
+                name = await meta_author.get_attribute("content")
+                if name and name.strip():
+                    author_names.append(name.strip())
+
+            if not author_names and author_selector:
+                author_elements = await page.query_selector_all(author_selector)
+                for el in author_elements:
+                    name = await el.inner_text()
+                    if name and name.strip() and name.strip() not in author_names:
+                        author_names.append(name.strip())
+
+            author = ", ".join(author_names) if author_names else "Redakce"
+            return {
+                "title": title,
+                "url": url,
+                "date": date,
+                "author": author,
+                "source": source_name,
+                "full_content": full_content,
+            }
+        except Exception as e:
+            print(f"[{source_name}] Article Error {url}: {e}")
+            return None
+
+    @staticmethod
+    async def handle_mafra_consent(page: Page, cookies: List[Dict[str, Any]]) -> bool:
+        if "nastaveni-souhlasu" not in page.url:
+            return True
+        try:
+            await page.context.add_cookies(cookies)
+        except Exception:
+            pass
+        try:
+            await page.evaluate("""() => {
+                const ws = document.getElementById('waiting-screen');
+                if (ws) {
+                    ws.remove();
+                }
+            }""")
+        except Exception:
+            pass
+        try:
+            btn = page.locator('.contentwall_ok, a.btn-cons, a:has-text("Souhlasím")').first
+            if await btn.is_visible():
+                await btn.click(force=True)
+        except Exception:
+            pass
+        try:
+            await page.evaluate("""() => {
+                if (typeof Didomi !== 'undefined' && Didomi.setUserAgreeToAll) {
+                    Didomi.setUserAgreeToAll();
+                }
+            }""")
+        except Exception:
+            pass
+        for _ in range(6):
+            await asyncio.sleep(0.5)
+            if "nastaveni-souhlasu" not in page.url:
+                return True
+        if "nastaveni-souhlasu" in page.url and ("?url=" in page.url or "&url=" in page.url):
+            import urllib.parse
+            target = page.url.split("url=")[1].split("&")[0]
+            decoded = urllib.parse.unquote(target)
+            try:
+                await page.goto(decoded, wait_until="domcontentloaded", timeout=60000)
+            except Exception:
+                pass
+        return "nastaveni-souhlasu" not in page.url
+
 class BrowserManager:
     """
     Manages the single Playwright Browser instance and generates 

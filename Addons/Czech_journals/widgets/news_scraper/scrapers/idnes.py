@@ -55,48 +55,7 @@ BOILERPLATE_MARKERS = [
 ]
 
 async def _handle_consent(page: Page):
-    if "nastaveni-souhlasu" not in page.url:
-        return True
-    try:
-        await page.context.add_cookies(MAFRA_CONSENT_COOKIES)
-    except Exception:
-        pass
-    try:
-        await page.evaluate("""() => {
-            const ws = document.getElementById('waiting-screen');
-            if (ws) {
-                ws.remove();
-            }
-        }""")
-    except Exception:
-        pass
-    try:
-        btn = page.locator('.contentwall_ok, a.btn-cons, a:has-text("Souhlasím")').first
-        if await btn.is_visible():
-            await btn.click(force=True)
-    except Exception:
-        pass
-    try:
-        await page.evaluate("""() => {
-            if (typeof Didomi !== 'undefined' && Didomi.setUserAgreeToAll) {
-                Didomi.setUserAgreeToAll();
-            }
-        }""")
-    except Exception:
-        pass
-    for _ in range(6):
-        await asyncio.sleep(0.5)
-        if "nastaveni-souhlasu" not in page.url:
-            return True
-    if "nastaveni-souhlasu" in page.url and ("?url=" in page.url or "&url=" in page.url):
-        import urllib.parse
-        target = page.url.split("url=")[1].split("&")[0]
-        decoded = urllib.parse.unquote(target)
-        try:
-            await page.goto(decoded, wait_until="domcontentloaded", timeout=60000)
-        except Exception:
-            pass
-    return "nastaveni-souhlasu" not in page.url
+    return await AbstractScraper.handle_mafra_consent(page, MAFRA_CONSENT_COOKIES)
 
 class IDnesScraper(AbstractScraper):
     async def get_front_page_links(self, page: Page) -> Set[str]:

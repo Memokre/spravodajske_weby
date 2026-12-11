@@ -129,10 +129,13 @@ def filter_new_urls(urls: List[str]) -> List[str]:
     conn = get_connection()
     c = conn.cursor()
     try:
-        placeholders = ','.join(['?'] * len(unique_candidates))
-        query = f"SELECT url FROM articles WHERE url IN ({placeholders})"
-        c.execute(query, unique_candidates)
-        existing_urls = {row[0] for row in c.fetchall()}
+        existing_urls = set()
+        for start in range(0, len(unique_candidates), 500):
+            chunk = unique_candidates[start:start + 500]
+            placeholders = ','.join(['?'] * len(chunk))
+            query = f"SELECT url FROM articles WHERE url IN ({placeholders})"
+            c.execute(query, chunk)
+            existing_urls.update(row[0] for row in c.fetchall())
         return [u for u in unique_candidates if u not in existing_urls]
     except Exception:
         return unique_candidates
@@ -146,10 +149,13 @@ def classify_urls(urls: List[str]) -> Tuple[List[Dict[str, Any]], List[str]]:
     conn = get_connection()
     c = conn.cursor()
     try:
-        placeholders = ','.join(['?'] * len(unique_candidates))
-        query = f"SELECT * FROM articles WHERE url IN ({placeholders})"
-        c.execute(query, unique_candidates)
-        found_articles = [dict(row) for row in c.fetchall()]
+        found_articles = []
+        for start in range(0, len(unique_candidates), 500):
+            chunk = unique_candidates[start:start + 500]
+            placeholders = ','.join(['?'] * len(chunk))
+            query = f"SELECT * FROM articles WHERE url IN ({placeholders})"
+            c.execute(query, chunk)
+            found_articles.extend(dict(row) for row in c.fetchall())
         found_urls = {a['url'] for a in found_articles}
         missing_urls = [u for u in unique_candidates if u not in found_urls]
         return found_articles, missing_urls

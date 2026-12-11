@@ -47,48 +47,8 @@ SCRAPER_CONFIG = {
 TITLE_BLACKLIST = ("neviditelný pes", "vyhrajte auto", "knihu roku podle čtenářů ln")
 
 async def _handle_consent(page):
-    if "nastaveni-souhlasu" not in page.url:
-        return True
-    try:
-        await page.context.add_cookies(MAFRA_CONSENT_COOKIES)
-    except Exception:
-        pass
-    try:
-        await page.evaluate("""() => {
-            const ws = document.getElementById('waiting-screen');
-            if (ws) {
-                ws.remove();
-            }
-        }""")
-    except Exception:
-        pass
-    try:
-        btn = page.locator('.contentwall_ok, a.btn-cons, a:has-text("Souhlasím")').first
-        if await btn.is_visible():
-            await btn.click(force=True)
-    except Exception:
-        pass
-    try:
-        await page.evaluate("""() => {
-            if (typeof Didomi !== 'undefined' && Didomi.setUserAgreeToAll) {
-                Didomi.setUserAgreeToAll();
-            }
-        }""")
-    except Exception:
-        pass
-    for _ in range(6):
-        await asyncio.sleep(0.5)
-        if "nastaveni-souhlasu" not in page.url:
-            return True
-    if "nastaveni-souhlasu" in page.url and ("?url=" in page.url or "&url=" in page.url):
-        import urllib.parse
-        target = page.url.split("url=")[1].split("&")[0]
-        decoded = urllib.parse.unquote(target)
-        try:
-            await page.goto(decoded, wait_until="domcontentloaded", timeout=60000)
-        except Exception:
-            pass
-    return "nastaveni-souhlasu" not in page.url
+    from .base_scraper import AbstractScraper
+    return await AbstractScraper.handle_mafra_consent(page, MAFRA_CONSENT_COOKIES)
 
 async def get_front_page_links(page) -> Set[str]:
     unique_urls = set()

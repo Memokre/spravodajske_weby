@@ -2,7 +2,7 @@ from AnyQt.QtCore import QThread, pyqtSignal
 
 from Addons.Czech_journals.utils.corpus import (
     detect_corpus_attributes,
-    get_instance_value,
+    extract_column,
     parse_date_value,
 )
 from .simhash import (
@@ -62,20 +62,25 @@ class SimHashWorker(QThread):
                 compare_vars = [v for v in (var_title, var_body) if v is not None]
 
             total = len(self.corpus)
+            titles_col = extract_column(self.corpus, var_title, "")
+            sources_col = extract_column(self.corpus, var_source, "")
+            authors_col = extract_column(self.corpus, var_author, "")
+            dates_col = extract_column(self.corpus, var_date, None)
+            compare_cols = [extract_column(self.corpus, v, "") for v in compare_vars]
+
             records = []
             step = max(1, total // 50)
 
             for idx in range(total):
                 if self._is_stopped:
                     return
-                inst = self.corpus[idx]
-                title = str(get_instance_value(inst, var_title, "") or "").strip()
-                if not title and compare_vars:
-                    title = str(get_instance_value(inst, compare_vars[0], "") or "").strip()[:120]
-                source = str(get_instance_value(inst, var_source, "") or "").strip()
-                author = str(get_instance_value(inst, var_author, "") or "").strip()
+                title = str(titles_col[idx] or "").strip()
+                if not title and compare_cols:
+                    title = str(compare_cols[0][idx] or "").strip()[:120]
+                source = str(sources_col[idx] or "").strip()
+                author = str(authors_col[idx] or "").strip()
 
-                raw_date = get_instance_value(inst, var_date, None)
+                raw_date = dates_col[idx]
                 dt = parse_date_value(raw_date)
                 if dt is not None:
                     ts = dt.timestamp()
@@ -84,7 +89,7 @@ class SimHashWorker(QThread):
                     ts = None
                     date_str = str(raw_date).strip() if raw_date is not None else ""
 
-                parts = [get_instance_value(inst, v, "") for v in compare_vars]
+                parts = [col[idx] for col in compare_cols]
                 lead = combine_text_fields(parts, self.lead_words)
                 h = compute_simhash_128(lead)
 

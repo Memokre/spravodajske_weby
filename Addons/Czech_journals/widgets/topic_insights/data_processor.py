@@ -61,7 +61,7 @@ def save_model_cache(addon_root, model_name, model_file, raw_topics, stored_n, l
         pass
 
 def apply_topic_map(raw_topics, model_config, limit=30):
-    from Addons.Czech_journals.utils.theme import get_color_for_topic
+    from Addons.Czech_journals.widgets.common.style import get_color_for_topic
 
     map_file = model_config.get("map_file", "") if model_config else ""
     map_mode = model_config.get("map_mode", 0) if model_config else 0

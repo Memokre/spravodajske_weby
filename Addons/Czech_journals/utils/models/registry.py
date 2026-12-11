@@ -2,6 +2,8 @@ import os
 import json
 from .loader import get_topic_maps_dir, get_topic_models_dir, find_topic_model_file
 
+_DISCOVERED_MODELS_CACHE = {"sig": None, "items": None}
+
 def is_model_downloaded(model_name):
     model_file = find_topic_model_file(model_name)
     if not model_file or not os.path.exists(model_file):
@@ -25,12 +27,22 @@ def discover_topic_models():
     if not os.path.exists(maps_dir):
         return []
 
+    json_files = [
+        fname for fname in sorted(os.listdir(maps_dir))
+        if fname.endswith(".json")
+        and "super" not in fname.lower()
+        and "cache" not in fname.lower()
+        and "merged" not in fname.lower()
+    ]
+    sig = (
+        maps_dir,
+        tuple((f, os.path.getmtime(os.path.join(maps_dir, f))) for f in json_files),
+    )
+    if _DISCOVERED_MODELS_CACHE["sig"] == sig and _DISCOVERED_MODELS_CACHE["items"] is not None:
+        return [dict(item, is_downloaded=is_model_downloaded(item["model_name"])) for item in _DISCOVERED_MODELS_CACHE["items"]]
+
     discovered = []
-    for fname in sorted(os.listdir(maps_dir)):
-        if not fname.endswith(".json"):
-            continue
-        if "super" in fname.lower() or "cache" in fname.lower() or "merged" in fname.lower():
-            continue
+    for fname in json_files:
         fpath = os.path.join(maps_dir, fname)
         base_name = os.path.splitext(fname)[0]
         meta_info = {}
@@ -63,4 +75,6 @@ def discover_topic_models():
             "is_downloaded": downloaded
         })
 
+    _DISCOVERED_MODELS_CACHE["sig"] = sig
+    _DISCOVERED_MODELS_CACHE["items"] = [dict(item) for item in discovered]
     return discovered

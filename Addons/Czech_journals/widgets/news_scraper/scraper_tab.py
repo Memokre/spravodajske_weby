@@ -155,8 +155,8 @@ class ScraperTab(QWidget):
 
     def update_button_style(self, scraping=False):
         if hasattr(self, '_db_error_state') and self._db_error_state: return
-        color = "#f44336" if scraping else "#FF9800"
-        hover_color = "#d32f2f" if scraping else "#4CAF50"
+        color = "#f44336" if scraping else "#ea580c"
+        hover_color = "#d32f2f" if scraping else "#c2410c"
         text = "STOP SCRAPING" if scraping else "START SCRAPING"
         self.btn_toggle.setText(text)
         style = f"""
