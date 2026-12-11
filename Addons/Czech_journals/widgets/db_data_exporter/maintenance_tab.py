@@ -300,12 +300,7 @@ class MaintenanceTab(QWidget):
                 elif cache_type == "ner":
                     database.clear_model_cache_task("NER")
                 elif cache_type == "sentiment":
-                    conn = database.get_connection()
-                    try:
-                        conn.execute("DELETE FROM model_cache WHERE task_type IN ('POLARITY', 'EMOTION')")
-                        conn.commit()
-                    finally:
-                        conn.close()
+                    database.clear_model_cache_task(("POLARITY", "EMOTION"))
                 elif cache_type == "entity_sentiment":
                     database.clear_entity_sentiment_cache()
                 elif cache_type == "topic":

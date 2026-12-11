@@ -3,9 +3,10 @@ from AnyQt.QtCore import pyqtSignal, QThread
 from AnyQt.QtWidgets import QMessageBox
 
 from Orange.widgets import gui
-from Orange.widgets.widget import Input, Output
+from Orange.widgets.widget import Input, Output, Msg
 from Orange.widgets.settings import Setting
-from orangecontrib.text.corpus import Corpus
+from Addons.Czech_journals.utils.signals import Corpus
+from Addons.Czech_journals.utils.corpus import detect_corpus_attributes
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.widgets.lemmatizer.main_tab import LemmatizerLogic
@@ -60,11 +61,14 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
     is_multi = Setting(False, schema_only=True)
     num_threads = Setting(2, schema_only=True)
 
+    class Warning(CzechJournalsBaseWidget.Warning):
+        no_text = Msg("Input lacks a recognized text column (e.g. 'full_content', 'filtered_content', 'body').")
+
     class Inputs:
         corpus = Input("Corpus", Corpus)
 
     class Outputs:
-        corpus = Output("Corpus", Corpus)
+        corpus = Output("Corpus", Corpus, default=True)
 
     def __init__(self):
         super().__init__()
@@ -119,7 +123,14 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
     @Inputs.corpus
     def set_corpus(self, corpus):
         self.corpus = corpus
+        self.Warning.no_text.clear()
         if self.corpus is not None:
+            if detect_corpus_attributes(self.corpus).get("body") is None:
+                self.Warning.no_text()
+                self.log_activity("Input lacks a recognized text column.")
+                self.Outputs.corpus.send(None)
+                self.apply_btn.setEnabled(False)
+                return
             self.log_activity(f"Received {len(self.corpus)} articles. Starting...")
             self.commit()
         else:
@@ -130,6 +141,10 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
 
     def commit(self):
         if not self.corpus:
+            return
+        if detect_corpus_attributes(self.corpus).get("body") is None:
+            self.Warning.no_text()
+            self.Outputs.corpus.send(None)
             return
 
         if self.worker and self.worker.isRunning():

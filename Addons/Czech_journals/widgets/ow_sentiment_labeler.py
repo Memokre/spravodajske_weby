@@ -6,10 +6,7 @@ from Orange.widgets.widget import Input, Output
 from Orange.widgets.settings import Setting
 from Orange.data import Table
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = None
+from Addons.Czech_journals.utils.signals import Corpus
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.widgets.sentiment.main_panel import setup_sentiment_ui

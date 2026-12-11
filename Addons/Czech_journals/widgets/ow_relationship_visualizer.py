@@ -3,7 +3,7 @@ import numpy as np
 import networkx as nx
 from AnyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QSpinBox, QSlider, QCheckBox, QFileDialog, QFrame, QDialog
+    QSpinBox, QSlider, QCheckBox, QFileDialog, QFrame, QDialog, QScrollArea
 )
 from AnyQt.QtCore import Qt
 from AnyQt.QtGui import QPixmap
@@ -77,7 +77,7 @@ class OWRelationshipVisualizer(OWWidget):
         self.sidebar.setMinimumWidth(260)
         self.sidebar.setMaximumWidth(320)
 
-        box_filters = gui.widgetBox(self.sidebar, "Topology & Complexity")
+        box_filters = gui.widgetBox(self.sidebar, "Topology && Complexity")
         gui.spin(
             box_filters, self, "max_nodes",
             minv=1, maxv=1000000, step=10, controlWidth=80,
@@ -132,7 +132,7 @@ class OWRelationshipVisualizer(OWWidget):
             callback=self._mark_dirty
         )
 
-        box_visual = gui.widgetBox(self.sidebar, "Styling & Toggles")
+        box_visual = gui.widgetBox(self.sidebar, "Styling && Toggles")
         gui.checkBox(box_visual, self, "show_labels", "Show Node Labels", callback=self._update_canvas_styling)
         gui.checkBox(box_visual, self, "show_arrows", "Show Directed Arrows", callback=self._update_canvas_styling)
         gui.checkBox(box_visual, self, "dark_mode", "Dark Background", callback=self._update_canvas_styling)
@@ -146,7 +146,7 @@ class OWRelationshipVisualizer(OWWidget):
         self.dropdown_highlight.selectionChanged.connect(self._on_highlight_types_changed)
         box_highlight.layout().addWidget(self.dropdown_highlight)
 
-        box_generate = gui.widgetBox(self.sidebar, "Layout & Rendering")
+        box_generate = gui.widgetBox(self.sidebar, "Layout && Rendering")
         self.btn_generate = QPushButton("Generate Graph")
         self.btn_generate.setStyleSheet("""
             QPushButton {
@@ -169,7 +169,7 @@ class OWRelationshipVisualizer(OWWidget):
         self.btn_generate.setEnabled(False)
         box_generate.layout().addWidget(self.btn_generate)
 
-        box_actions = gui.widgetBox(self.sidebar, "Controls & Export")
+        box_actions = gui.widgetBox(self.sidebar, "Controls && Export")
         btn_reset = QPushButton("Reset Zoom / Center")
         btn_reset.setStyleSheet("""
             QPushButton {
@@ -200,7 +200,19 @@ class OWRelationshipVisualizer(OWWidget):
         btn_export.clicked.connect(self._open_export_dialog)
         box_actions.layout().addWidget(btn_export)
 
-        self.sidebar_layout.addStretch()
+        box_nodes = gui.widgetBox(self.sidebar, "Visible Nodes")
+        self.nodes_list_layout = QVBoxLayout()
+        self.nodes_list_layout.setContentsMargins(0, 0, 0, 0)
+        self.nodes_list_layout.setSpacing(3)
+        self._node_buttons = {}
+        scroll_nodes = QScrollArea()
+        scroll_nodes.setWidgetResizable(True)
+        scroll_nodes.setFrameShape(QFrame.NoFrame)
+        scroll_nodes.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        nodes_container = QWidget()
+        nodes_container.setLayout(self.nodes_list_layout)
+        scroll_nodes.setWidget(nodes_container)
+        box_nodes.layout().addWidget(scroll_nodes)
 
         self.main_h_layout.addWidget(self.sidebar)
 
@@ -242,6 +254,7 @@ class OWRelationshipVisualizer(OWWidget):
             self.active_graph = nx.DiGraph()
             self.positions = {}
             self.canvas.set_graph_data(None, {})
+            self._rebuild_nodes_list()
             self.btn_generate.setEnabled(False)
             return
 
@@ -286,10 +299,9 @@ class OWRelationshipVisualizer(OWWidget):
         if not self.active_graph or self.active_graph.number_of_nodes() == 0:
             self.positions = {}
             self.canvas.set_graph_data(None, {})
+            self._rebuild_nodes_list()
             return
 
-        n_nodes = self.active_graph.number_of_nodes()
-        n_edges = self.active_graph.number_of_edges()
         self.positions = compute_positions(self.active_graph, width=1200, height=800)
 
         self.canvas.set_graph_data(
@@ -299,6 +311,67 @@ class OWRelationshipVisualizer(OWWidget):
             show_labels=self.show_labels,
             show_arrows=self.show_arrows
         )
+        self._rebuild_nodes_list()
+
+    def _rebuild_nodes_list(self):
+        while self.nodes_list_layout.count():
+            item = self.nodes_list_layout.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+        self._node_buttons = {}
+
+        if not self.active_graph or self.active_graph.number_of_nodes() == 0:
+            return
+
+        nodes_sorted = sorted(
+            self.active_graph.nodes(data=True),
+            key=lambda item: (-self.active_graph.degree(item[0]), str(item[0]).lower())
+        )
+        selected_set = set(self.canvas.selected_nodes)
+
+        for node, data in nodes_sorted:
+            node_type = str(data.get("type", "Entity"))
+            color = NODE_COLORS.get(node_type, "#64748b")
+            deg = self.active_graph.degree(node)
+            btn = QPushButton(f"● {node} ({deg})")
+            btn.setCheckable(True)
+            btn.setChecked(node in selected_set)
+            btn.setToolTip(f"{node} [{node_type}] — {deg} connections")
+            btn.setStyleSheet(f"""
+                QPushButton {{
+                    text-align: left;
+                    padding: 4px 8px;
+                    border: 1px solid #e2e8f0;
+                    border-radius: 4px;
+                    background-color: #ffffff;
+                    color: {color};
+                    font-size: 11px;
+                    font-weight: 600;
+                }}
+                QPushButton:hover {{
+                    background-color: #f8fafc;
+                    border-color: #cbd5e1;
+                }}
+                QPushButton:checked {{
+                    background-color: #fff7ed;
+                    border-color: #ea580c;
+                    color: #9a3412;
+                }}
+            """)
+            btn.clicked.connect(lambda checked=False, n=node: self._on_node_button_toggled(n, checked))
+            self.nodes_list_layout.addWidget(btn)
+            self._node_buttons[node] = btn
+        self.nodes_list_layout.addStretch()
+
+    def _on_node_button_toggled(self, node, checked):
+        current = list(self.canvas.selected_nodes)
+        if checked and node not in current:
+            current.append(node)
+        elif not checked and node in current:
+            current.remove(node)
+        self.canvas.set_selected_nodes(current)
+        self._on_selection_changed(current)
 
     def _update_canvas_styling(self):
         self.canvas.dark_mode = self.dark_mode
@@ -311,6 +384,12 @@ class OWRelationshipVisualizer(OWWidget):
         self.canvas.reset_view()
 
     def _on_selection_changed(self, selected_nodes):
+        sel_set = set(selected_nodes or [])
+        for node, btn in self._node_buttons.items():
+            btn.blockSignals(True)
+            btn.setChecked(node in sel_set)
+            btn.blockSignals(False)
+
         if not selected_nodes or not self.active_graph:
             self.Outputs.selected_nodes.send(None)
             self.Outputs.selected_edges.send(None)

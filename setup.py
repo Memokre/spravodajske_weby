@@ -64,6 +64,7 @@ if __name__ == "__main__":
             "Addons.Czech_journals": [
                 "DATA/*.json",
                 "doc/html/*.html",
+                "doc/html/*.pdf",
                 "doc/html/_static/*",
                 "doc/html/_static/icons/*",
                 "doc/html/widgets/*.html",

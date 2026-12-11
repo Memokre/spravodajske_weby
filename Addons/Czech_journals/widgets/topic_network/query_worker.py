@@ -3,7 +3,7 @@ from .queries import query_proximity, query_shortest_path, query_top_connections
 from .table_builder import build_orange_outputs
 
 class QueryExecutionWorker(QThread):
-    finished = pyqtSignal(list, object, object, object)
+    finished = pyqtSignal(object, object, object, object)
     error = pyqtSignal(str)
 
     def __init__(self, query_mode, graph, node_catalog, start_node, finish_node,

@@ -5,10 +5,7 @@ from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Orange.data import Table
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = None
+from Addons.Czech_journals.utils.signals import Corpus
 
 from Addons.Czech_journals.widgets.common.web_utils import VisContainer
 from Addons.Czech_journals.widgets.topic_insights.ui_builder import build_topic_insights_ui
@@ -116,6 +113,9 @@ class OWTopicInsights(OWWidget):
                 self.render_empty("Model connected. Awaiting Corpus input...")
             else:
                 self.render_empty("Corpus connected. Awaiting Model Config input...")
+            self.Outputs.topic_keywords.send(None)
+            self.Outputs.term_topic_matrix.send(None)
+            self.Outputs.topic_summary.send(None)
             self.progressBarFinished()
 
     @Inputs.data

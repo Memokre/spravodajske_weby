@@ -11,7 +11,7 @@ def extract_theme_records(corpus):
 
     all_vars = list(corpus.domain.variables) + list(corpus.domain.metas)
     var_label = find_corpus_variable(all_vars, ["theme_label"])
-    var_status = find_corpus_variable(all_vars, ["theme_status"])
+    var_status = find_corpus_variable(all_vars, ["theme_status", "state_at_t"])
     var_novelty = find_corpus_variable(all_vars, ["novelty_score"])
     var_source = find_corpus_variable(all_vars, ["source", "zdroj"])
 

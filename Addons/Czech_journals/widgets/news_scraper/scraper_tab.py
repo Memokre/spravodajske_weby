@@ -185,11 +185,8 @@ class ScraperTab(QWidget):
                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if reply == QMessageBox.Yes:
             from Addons.Czech_journals.utils import database
-            import os
             try:
-                if os.path.exists(database.DB_PATH):
-                    os.remove(database.DB_PATH)
-                database.init_db()
+                database.reset_db()
                 QMessageBox.information(self, "Success", "Database recreated successfully! Please click OK to continue.")
                 
                 self._db_error_state = False

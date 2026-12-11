@@ -9,17 +9,13 @@ from AnyQt.QtCore import Qt
 from AnyQt.QtWidgets import QMessageBox, QLabel, QPushButton, QProgressBar
 
 from Orange.widgets import gui
-from Orange.widgets.widget import OWWidget, Input, Output
+from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Orange.data import StringVariable, ContinuousVariable, DiscreteVariable, Domain, Table
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = None
-
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
-from Addons.Czech_journals.utils.signals import TopicModelConfig
+from Addons.Czech_journals.utils.signals import Corpus, TopicModelConfig
+from Addons.Czech_journals.utils.corpus import detect_corpus_attributes
 from Addons.Czech_journals.widgets.topicm_labeler.worker import LabelerWorker, TopicModelDownloadWorker
 from Addons.Czech_journals.widgets.topicm_labeler.topic_mapper import build_topic_labels_table
 from Addons.Czech_journals.utils.models import (
@@ -56,6 +52,9 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
 
     topic_map_mode = Setting(0, schema_only=True)
     ignore_noise = Setting(True, schema_only=True)
+
+    class Warning(CzechJournalsBaseWidget.Warning):
+        no_text = Msg("Input lacks a recognized text column (e.g. 'full_content', 'filtered_content', 'body').")
 
     class Inputs:
         data = Input("Corpus", Corpus) if Corpus else None
@@ -240,7 +239,14 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
             self.cached_raw_results = None
 
         self.corpus = data
+        self.Warning.no_text.clear()
         if self.corpus:
+            if detect_corpus_attributes(self.corpus).get("body") is None:
+                self.Warning.no_text()
+                self.log_activity("Input lacks a recognized text column.")
+                self.Outputs.corpus.send(None)
+                self.Outputs.topic_labels_data.send(None)
+                return
             self.log_activity(f"Received {len(self.corpus)} articles.")
             self.commit()
         else:
@@ -254,49 +260,70 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
 
     def commit(self):
         selected_model = self.get_selected_model_name()
-        if selected_model:
-            model_file = find_topic_model_file(selected_model)
-            
-            map_file = ""
-            if selected_model == "PAM" and self.topic_map_mode == 1:
-                super_map = os.path.join(DATA_MAPS_DIR, "pam_super_topics_mapped.json")
-                if os.path.exists(super_map):
-                    map_file = super_map
-            if not map_file:
-                combined_map = os.path.join(DATA_MAPS_DIR, f"{selected_model}.json")
-                if os.path.exists(combined_map):
-                    map_file = combined_map
-                else:
-                    prefix = selected_model + "_"
-                    for fname in os.listdir(DATA_MAPS_DIR):
-                        if fname.startswith(prefix) and fname.endswith(".json"):
-                            map_file = os.path.join(DATA_MAPS_DIR, fname)
-                            break
-            if not map_file and selected_model == "PAM_MODEL":
-                map_file = os.path.join(DATA_MAPS_DIR, "PAM_K25_100_Merged.json")
-
-            level_str = "super" if (selected_model == "PAM" and self.topic_map_mode == 1) else "sub"
-            thresh_float = self.threshold / 100.0 if self.threshold > 1 else float(self.threshold)
-            mtime = os.path.getmtime(model_file) if model_file and os.path.exists(model_file) else 0
-            hash_str = f"{os.path.basename(model_file)}_{mtime}_{level_str}_{thresh_float}"
-            topic_hash = hashlib.md5(hash_str.encode('utf-8')).hexdigest()
-
-            self.Outputs.model_config.send(TopicModelConfig({
-                "model_name": selected_model,
-                "model_file": model_file,
-                "map_file": map_file,
-                "map_mode": self.topic_map_mode,
-                "level": level_str,
-                "threshold": thresh_float,
-                "model_hash": topic_hash,
-                "num_threads": self.num_threads if self.is_multi else 1
-            }))
-
-        else:
+        if not selected_model:
             self.Outputs.model_config.send(None)
+            self.Outputs.corpus.send(None)
+            self.Outputs.topic_labels_data.send(None)
+            self.log_activity("ERROR: No model selected.")
+            return
+
+        if not is_model_downloaded(selected_model):
+            self.Outputs.model_config.send(None)
+            self.Outputs.corpus.send(None)
+            self.Outputs.topic_labels_data.send(None)
+            self.log_activity(f"Cannot run inference: {selected_model} is not downloaded locally.")
+            return
+
+        model_file = find_topic_model_file(selected_model)
+        if not model_file:
+            self.Outputs.model_config.send(None)
+            self.Outputs.corpus.send(None)
+            self.Outputs.topic_labels_data.send(None)
+            self.log_activity(f"ERROR: Model file not found for {selected_model}.")
+            return
+
+        map_file = ""
+        if selected_model == "PAM" and self.topic_map_mode == 1:
+            super_map = os.path.join(DATA_MAPS_DIR, "pam_super_topics_mapped.json")
+            if os.path.exists(super_map):
+                map_file = super_map
+        if not map_file:
+            combined_map = os.path.join(DATA_MAPS_DIR, f"{selected_model}.json")
+            if os.path.exists(combined_map):
+                map_file = combined_map
+            else:
+                prefix = selected_model + "_"
+                for fname in os.listdir(DATA_MAPS_DIR):
+                    if fname.startswith(prefix) and fname.endswith(".json"):
+                        map_file = os.path.join(DATA_MAPS_DIR, fname)
+                        break
+        if not map_file and selected_model == "PAM_MODEL":
+            map_file = os.path.join(DATA_MAPS_DIR, "PAM_K25_100_Merged.json")
+
+        level_str = "super" if (selected_model == "PAM" and self.topic_map_mode == 1) else "sub"
+        thresh_float = self.threshold / 100.0 if self.threshold > 1 else float(self.threshold)
+        mtime = os.path.getmtime(model_file) if os.path.exists(model_file) else 0
+        hash_str = f"{os.path.basename(model_file)}_{mtime}_{level_str}_{thresh_float}"
+        topic_hash = hashlib.md5(hash_str.encode('utf-8')).hexdigest()
+
+        self.Outputs.model_config.send(TopicModelConfig({
+            "model_name": selected_model,
+            "model_file": model_file,
+            "map_file": map_file,
+            "map_mode": self.topic_map_mode,
+            "level": level_str,
+            "threshold": thresh_float,
+            "model_hash": topic_hash,
+            "num_threads": self.num_threads if self.is_multi else 1
+        }))
 
         if self.corpus is None:
             self.log_activity("No data to process.")
+            self.Outputs.corpus.send(None)
+            self.Outputs.topic_labels_data.send(None)
+            return
+        if detect_corpus_attributes(self.corpus).get("body") is None:
+            self.Warning.no_text()
             self.Outputs.corpus.send(None)
             self.Outputs.topic_labels_data.send(None)
             return
@@ -305,15 +332,6 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
             self.log_activity("Stopping previous process...")
             self.worker.terminate()
             self.worker.wait()
-            
-        selected_model = self.get_selected_model_name()
-        if not selected_model:
-            self.log_activity("ERROR: No model selected.")
-            return
-
-        if not is_model_downloaded(selected_model):
-            self.log_activity(f"Cannot run inference: {selected_model} is not downloaded locally.")
-            return
 
         self.apply_btn.setEnabled(False)
         self.progressBarInit()
@@ -376,9 +394,4 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         self._set_apply_pending()
         self.log_activity(f"ERROR: {message}")
         self.Error.processing_error(f"Topic inference error: {message}")
-
-    def onDeleteWidget(self):
-        self.stop_worker("worker")
-        self.stop_worker("downloader")
-        super().onDeleteWidget()
 

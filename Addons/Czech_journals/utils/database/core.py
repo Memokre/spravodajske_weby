@@ -236,13 +236,24 @@ def clear_model_cache_task(task_type=None):
     init_db()
     conn = get_connection()
     try:
-        if task_type:
+        if isinstance(task_type, (list, tuple, set)):
+            items = list(task_type)
+            if items:
+                ph = ",".join("?" for _ in items)
+                conn.execute(f"DELETE FROM model_cache WHERE task_type IN ({ph})", items)
+        elif task_type:
             conn.execute("DELETE FROM model_cache WHERE task_type = ?", (task_type,))
         else:
             conn.execute("DELETE FROM model_cache")
         conn.commit()
     finally:
         conn.close()
+
+
+def reset_db():
+    if os.path.exists(DB_PATH):
+        os.remove(DB_PATH)
+    init_db()
 
 def count_cache_older_than(days):
     init_db()

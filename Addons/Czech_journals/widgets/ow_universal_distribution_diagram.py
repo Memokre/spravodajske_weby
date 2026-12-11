@@ -7,15 +7,13 @@ from AnyQt.QtWidgets import (
 )
 from AnyQt.QtCore import Qt, QTimer
 from Orange.widgets import gui
-from Orange.widgets.widget import OWWidget, Input, Output
+from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    from Orange.data import Table as Corpus
+from Addons.Czech_journals.utils.signals import Corpus
 
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 
 from Addons.Czech_journals.widgets.common.web_utils import VisContainer
@@ -33,7 +31,7 @@ from .universal_distribution_diagram.data_adapter import (
 )
 from .universal_distribution_diagram.workers import DistributionComputeWorker
 
-class OWUniversalDistributionDiagram(OWWidget):
+class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
     name = "Universal Distribution Diagram"
     help = "widgets/universal_distribution_diagram"
     description = "Visualizes topic, sentiment, emotion, and entity distributions as a stylish stacked bar."
@@ -52,9 +50,11 @@ class OWUniversalDistributionDiagram(OWWidget):
     ner_filter = Setting("ALL", schema_only=True)
     selected_by_target = Setting({}, schema_only=True)
 
+    class Error(OWWidget.Error):
+        processing_error = Msg("Distribution computation failed: {}")
+
     class Inputs:
-        data = Input("Corpus", Corpus) if Corpus else None
-        table = Input("Table", Table)
+        data = Input("Data (Corpus / Table)", Table, replaces=["Corpus", "Table"])
 
     class Outputs:
         selected_corpus = Output("Selected Corpus", Corpus, default=True) if Corpus else None
@@ -63,9 +63,6 @@ class OWUniversalDistributionDiagram(OWWidget):
     def __init__(self):
         super().__init__()
         self.corpus = None
-        self._corpus_input = None
-        self._table_input = None
-        self._last_input_kind = None
         self.v_info = {}
         self.available_targets = []
         self._last_segments = []
@@ -84,46 +81,11 @@ class OWUniversalDistributionDiagram(OWWidget):
         self.update_subcontrols_visibility()
 
     def _stop_workers(self):
-        if self.worker and self.worker.isRunning():
-            self.worker.stop()
-            if not self.worker.wait(500):
-                self.worker.terminate()
-                self.worker.wait()
-            self.worker = None
-
-    def onDeleteWidget(self):
-        self._stop_workers()
-        super().onDeleteWidget()
+        self.stop_worker("worker")
 
     @Inputs.data
     def set_data(self, data):
-        self._corpus_input = data
-        if data is not None:
-            self._last_input_kind = "corpus"
-        elif self._table_input is not None:
-            self._last_input_kind = "table"
-        self._apply_active_input()
-
-    @Inputs.table
-    def set_table(self, table):
-        self._table_input = table
-        if table is not None:
-            self._last_input_kind = "table"
-        elif self._corpus_input is not None:
-            self._last_input_kind = "corpus"
-        self._apply_active_input()
-
-    def _apply_active_input(self):
-        if self._last_input_kind == "table" and self._table_input is not None:
-            active = self._table_input
-        elif self._last_input_kind == "corpus" and self._corpus_input is not None:
-            active = self._corpus_input
-        elif self._table_input is not None:
-            active = self._table_input
-        else:
-            active = self._corpus_input
-
-        self.corpus = active
+        self.corpus = data
         self.article_list.clear()
         self.drawer.hide()
         self.v_info = detect_corpus_variables(self.corpus)
@@ -286,8 +248,14 @@ class OWUniversalDistributionDiagram(OWWidget):
             inst,
             title
         )
+        self.Error.processing_error.clear()
         self.worker.finished.connect(self._on_distribution_computed)
+        self.worker.error.connect(self._on_worker_error)
         self.worker.start()
+
+    def _on_worker_error(self, err_msg):
+        self._clear_outputs()
+        self.Error.processing_error(err_msg)
 
     def _clear_outputs(self):
         if Corpus and self.Outputs.selected_corpus:

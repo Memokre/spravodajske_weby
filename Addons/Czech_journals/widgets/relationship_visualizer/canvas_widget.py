@@ -47,6 +47,10 @@ class InteractiveGraphCanvas(QWidget):
         self.highlighted_types = set(types_list)
         self.update()
 
+    def set_selected_nodes(self, nodes_list):
+        self.selected_nodes = list(nodes_list)
+        self.update()
+
     def set_graph_data(self, graph, positions, dark_mode=False, show_labels=True, show_arrows=True):
         self.graph = graph
         self.positions = positions

@@ -7,10 +7,7 @@ from Orange.widgets import gui
 from Orange.widgets.settings import Setting
 from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = None
+from Addons.Czech_journals.utils.signals import Corpus, to_corpus_and_table
 
 from .topic_filter.core import extract_and_update_settings, build_topic_ui_rows
 from .topic_filter.workers import TopicExtractWorker, TopicFilterWorker
@@ -59,18 +56,23 @@ class OWTopicFilter(OWWidget):
     category = "Czech Journals"
 
     class Inputs:
-        corpus = Input("Corpus", Corpus) if Corpus else None
+        corpus = Input("Corpus", Corpus)
 
     class Outputs:
-        matching_corpus = Output("Matches Filter (Corpus)", Corpus, default=True) if Corpus else None
+        matching_corpus = Output("Matches Filter (Corpus)", Corpus, default=True)
+        matching_table = Output("Matches Filter (Table)", Table)
         selected_rules = Output("Selected Rules (Table)", Table)
-        opposite_corpus = Output("Opposite Filter (Corpus)", Corpus) if Corpus else None
+        opposite_corpus = Output("Opposite Filter (Corpus)", Corpus)
+        opposite_table = Output("Opposite Filter (Table)", Table)
 
     class Information(OWWidget.Information):
         new_topics = Msg("New topics discovered. Filter rules were set to default.")
 
     class Warning(OWWidget.Warning):
-        no_topics = Msg("Input Corpus lacks 'TOPICS' metadata. Please connect to a Topic Map Labeler.")
+        no_topics = Msg("Input lacks 'TOPICS' metadata. Add a Topic Map Labeler widget before this step.")
+
+    class Error(OWWidget.Error):
+        processing_error = Msg("Topic filtering failed: {}")
 
     # Settings
     topic_settings = Setting({}, schema_only=True)  # { topic_name: {"rule": "none"|"top"|"ratio", "top_x": int, "ratio": float, "avg": float} }
@@ -219,9 +221,15 @@ class OWTopicFilter(OWWidget):
             self._clear_outputs()
             return
 
+        self.Error.processing_error.clear()
         self._extract_worker = TopicExtractWorker(self.corpus, self.topic_settings, self.topic_memory)
         self._extract_worker.finished.connect(self._on_extract_finished)
+        self._extract_worker.error.connect(self._on_worker_error)
         self._extract_worker.start()
+
+    def _on_worker_error(self, err_msg):
+        self._clear_outputs()
+        self.Error.processing_error(err_msg)
 
     def _on_extract_finished(self, res):
         updated_settings, updated_memory, is_changed, has_topics = res
@@ -243,9 +251,10 @@ class OWTopicFilter(OWWidget):
         self.commit()
 
     def _clear_outputs(self):
-        if Corpus:
-            self.Outputs.matching_corpus.send(None)
-            self.Outputs.opposite_corpus.send(None)
+        self.Outputs.matching_corpus.send(None)
+        self.Outputs.matching_table.send(None)
+        self.Outputs.opposite_corpus.send(None)
+        self.Outputs.opposite_table.send(None)
         self.Outputs.selected_rules.send(None)
 
     def rebuild_topics_ui(self):
@@ -272,22 +281,21 @@ class OWTopicFilter(OWWidget):
         self.set_apply_pending()
 
     def _send_data(self, data_slice, is_filtered=True):
-        if not Corpus:
-            return
         try:
-            if not data_slice:
-                out_corpus = None
-            else:
-                out_corpus = Corpus.from_table(self.corpus.domain, self.corpus[data_slice])
+            out_corpus, out_table = to_corpus_and_table(self.corpus, data_slice)
             if is_filtered:
                 self.Outputs.matching_corpus.send(out_corpus)
+                self.Outputs.matching_table.send(out_table)
             else:
                 self.Outputs.opposite_corpus.send(out_corpus)
+                self.Outputs.opposite_table.send(out_table)
         except Exception:
             if is_filtered:
                 self.Outputs.matching_corpus.send(None)
+                self.Outputs.matching_table.send(None)
             else:
                 self.Outputs.opposite_corpus.send(None)
+                self.Outputs.opposite_table.send(None)
 
     def commit(self):
         self.set_applied()
@@ -319,6 +327,7 @@ class OWTopicFilter(OWWidget):
             self.exclude_topicless
         )
         self._filter_worker.finished.connect(self._on_filter_finished)
+        self._filter_worker.error.connect(self._on_worker_error)
         self._filter_worker.start()
 
     def _on_filter_finished(self, res):

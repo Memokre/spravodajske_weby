@@ -3,6 +3,7 @@ import re
 import ast
 import glob
 import shutil
+from pathlib import Path
 from markdown_it import MarkdownIt
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -226,7 +227,7 @@ def build_signals_html(signals_list, signal_type):
         html_parts.append(f'<span class="signal-pill {signal_type}"{title_attr}>{sig_name}</span>')
     return " ".join(html_parts)
 
-def build_depends_html(slug, name_to_slug=None):
+def build_depends_html(slug, name_to_slug=None, anchor_links=False):
     dep_info = WIDGET_DEPENDENCIES.get(slug, {"mandatory": [], "recommended": []})
     mandatory = dep_info.get("mandatory", [])
     recommended = dep_info.get("recommended", [])
@@ -236,16 +237,200 @@ def build_depends_html(slug, name_to_slug=None):
     for item in mandatory:
         target_slug = name_to_slug.get(item) if name_to_slug else None
         if target_slug:
-            parts.append(f'<a href="{target_slug}.html" class="signal-pill depends-mandatory" title="Mandatory upstream dependency">{item}</a>')
+            href = f"#widget-{target_slug}" if anchor_links else f"{target_slug}.html"
+            parts.append(f'<a href="{href}" class="signal-pill depends-mandatory" title="Mandatory upstream dependency">{item}</a>')
         else:
             parts.append(f'<span class="signal-pill depends-mandatory" title="Mandatory upstream dependency">{item}</span>')
     for item in recommended:
         target_slug = name_to_slug.get(item) if name_to_slug else None
         if target_slug:
-            parts.append(f'<a href="{target_slug}.html" class="signal-pill depends-recommended" title="Recommended upstream dependency">{item}</a>')
+            href = f"#widget-{target_slug}" if anchor_links else f"{target_slug}.html"
+            parts.append(f'<a href="{href}" class="signal-pill depends-recommended" title="Recommended upstream dependency">{item}</a>')
         else:
             parts.append(f'<span class="signal-pill depends-recommended" title="Recommended upstream dependency">{item}</span>')
     return " ".join(parts)
+
+
+def build_pdf(processed_widgets, name_to_slug):
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print("Playwright not installed; skipping PDF generation.")
+        return
+
+    toc_items = []
+    widget_sections = []
+
+    for w in processed_widgets:
+        slug = w["slug"]
+        toc_items.append(
+            f'<li class="pdf-toc-item">'
+            f'<a href="#widget-{slug}">'
+            f'<img src="_static/icons/{w["icon_name"]}" alt="">'
+            f'<span>{w["name"]}</span>'
+            f'</a>'
+            f'</li>'
+        )
+        inputs_html = build_signals_html(w["inputs"], "input")
+        outputs_html = build_signals_html(w["outputs"], "output")
+        depends_html = build_depends_html(slug, name_to_slug, anchor_links=True)
+        body_html = w["body_html"].replace("../_static/", "_static/")
+
+        widget_sections.append(
+            f'<section id="widget-{slug}" class="pdf-widget-section">'
+            f'<div class="hero-card">'
+            f'<div class="hero-icon"><img src="_static/icons/{w["icon_name"]}" alt="{w["name"]} Icon"></div>'
+            f'<div class="hero-body">'
+            f'<div class="hero-header-row"><h1 class="hero-title">{w["name"]}</h1></div>'
+            f'<p class="hero-description">{w["description"]}</p>'
+            f'</div>'
+            f'</div>'
+            f'<div class="signals-container">'
+            f'<div class="signal-group"><span class="signal-label">Inputs:</span> {inputs_html}</div>'
+            f'<div class="signal-group"><span class="signal-label">Outputs:</span> {outputs_html}</div>'
+            f'</div>'
+            f'<div class="depends-container">'
+            f'<div class="depends-group"><span class="depends-label">Depends On:</span> {depends_html}</div>'
+            f'</div>'
+            f'<article class="article-content">{body_html}</article>'
+            f'</section>'
+        )
+
+    pdf_html = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Czech Journals - Documentation</title>
+    <link rel="stylesheet" href="_static/help_style.css">
+    <style>
+        * {{
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }}
+        html, body {{
+            display: block !important;
+            height: auto !important;
+            overflow: visible !important;
+            background-color: #ffffff !important;
+            margin: 0;
+            padding: 0;
+        }}
+        .pdf-container {{
+            max-width: 100%;
+            margin: 0 auto;
+        }}
+        .pdf-toc {{
+            background-color: var(--bg-page);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 20px 24px;
+            margin-top: 20px;
+        }}
+        .pdf-toc h2 {{
+            font-size: 1.2rem;
+            color: var(--text-primary);
+            margin-bottom: 14px;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 6px;
+        }}
+        .pdf-toc-grid {{
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 6px 18px;
+            list-style: none;
+        }}
+        .pdf-toc-item a {{
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 8px;
+            border-radius: 6px;
+            text-decoration: none;
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            font-weight: 500;
+            border-bottom: 1px solid #f1f5f9;
+        }}
+        .pdf-toc-item img {{
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
+        }}
+        .pdf-widget-section {{
+            page-break-before: always;
+            break-before: page;
+        }}
+        .hero-card, .signals-container, .depends-container, .doc-figure {{
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }}
+        .article-content {{
+            box-shadow: none;
+        }}
+        .doc-image-wrapper img {{
+            max-height: 420px;
+            width: auto;
+            max-width: 100%;
+        }}
+    </style>
+</head>
+<body>
+    <div class="pdf-container">
+        <section class="hero-card">
+            <div class="hero-icon">
+                <img src="_static/icons/category.svg" alt="Czech Journals Add-on">
+            </div>
+            <div class="hero-body">
+                <div class="hero-header-row">
+                    <h1 class="hero-title">Czech Journals Add-on</h1>
+                </div>
+                <p class="hero-description">Comprehensive toolset for acquiring, cleaning, lemmatizing, and analyzing Czech media archives in Orange Data Mining ({len(processed_widgets)} widgets).</p>
+            </div>
+        </section>
+
+        <section class="pdf-toc">
+            <h2>Table of Contents</h2>
+            <ul class="pdf-toc-grid">
+                {"".join(toc_items)}
+            </ul>
+        </section>
+
+        {"".join(widget_sections)}
+    </div>
+</body>
+</html>"""
+
+    render_html_path = os.path.join(BUILD_DIR, "_pdf_render.html")
+    pdf_dest_path = os.path.join(BUILD_DIR, "Czech_Journals_Documentation.pdf")
+
+    with open(render_html_path, "w", encoding="utf-8") as f:
+        f.write(pdf_html)
+
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            page = browser.new_page()
+            page.goto(Path(render_html_path).as_uri(), wait_until="networkidle")
+            page.pdf(
+                path=pdf_dest_path,
+                format="A4",
+                print_background=True,
+                margin={"top": "14mm", "bottom": "16mm", "left": "14mm", "right": "14mm"},
+                display_header_footer=True,
+                header_template="<div></div>",
+                footer_template=(
+                    '<div style="width:100%;font-size:9px;color:#64748b;padding:0 14mm;'
+                    'display:flex;justify-content:space-between;font-family:sans-serif;">'
+                    '<span>Czech Journals Add-on Documentation</span>'
+                    '<span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span>'
+                    '</div>'
+                ),
+            )
+            browser.close()
+        print(f"PDF documentation generated: {pdf_dest_path}")
+    finally:
+        if os.path.exists(render_html_path):
+            os.remove(render_html_path)
 
 def build_docs():
     os.makedirs(STATIC_DEST_DIR, exist_ok=True)
@@ -416,6 +601,8 @@ def build_docs():
 
     with open(os.path.join(BUILD_DIR, "index.html"), "w", encoding="utf-8") as f:
         f.write(idx_html)
+
+    build_pdf(processed_widgets, name_to_slug)
 
     pkg_help_dir = os.path.join(BASE_DIR, "Addons", "Czech_journals", "doc", "html")
     shutil.copytree(BUILD_DIR, pkg_help_dir, dirs_exist_ok=True)

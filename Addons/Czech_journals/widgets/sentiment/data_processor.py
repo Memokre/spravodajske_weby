@@ -5,10 +5,7 @@ import numpy as np
 
 from Orange.data import StringVariable, DiscreteVariable, ContinuousVariable, Domain, Table
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = None
+from Addons.Czech_journals.utils.signals import Corpus
 
 from Addons.Czech_journals.utils import database
 
@@ -20,12 +17,7 @@ def compute_task_hashes(polarity_model_key, emotion_model_key):
 
 
 def clear_sentiment_cache():
-    database.init_db()
-    conn = database.get_connection()
-    c = conn.cursor()
-    c.execute("DELETE FROM model_cache WHERE task_type IN ('POLARITY', 'EMOTION')")
-    conn.commit()
-    conn.close()
+    database.clear_model_cache_task(("POLARITY", "EMOTION"))
 
 
 def find_meta_index(meta_names, candidates):

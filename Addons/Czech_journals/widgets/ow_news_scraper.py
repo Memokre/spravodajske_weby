@@ -12,12 +12,7 @@ from Orange.widgets.widget import OWWidget, Output
 from Orange.widgets.settings import Setting
 from Orange.data import Table
 
-TRY_CORPUS = False
-try:
-    from orangecontrib.text.corpus import Corpus
-    TRY_CORPUS = True
-except ImportError:
-    pass
+from Addons.Czech_journals.utils.signals import Corpus, HAS_CORPUS as TRY_CORPUS
 
 from Addons.Czech_journals.widgets.news_scraper.scraper_tab import ScraperTab
 from Addons.Czech_journals.widgets.news_scraper.db_tab import DatabaseTab
@@ -77,8 +72,8 @@ class OWNewsScraper(CzechJournalsBaseWidget):
     sig_status = pyqtSignal(str, str)
 
     class Outputs:
+        corpus = Output("Corpus", Corpus, default=True)
         data = Output("Data", Table)
-        corpus = Output("Corpus", Corpus, default=True) if TRY_CORPUS else None
 
     width = 750
     height = 400
@@ -130,6 +125,8 @@ class OWNewsScraper(CzechJournalsBaseWidget):
             if "SchemaMigrationError" in str(e.__class__) or "Failed to migrate" in str(e):
                 self.scraper_tab.show_db_error()
                 self.log_activity(f"<b><font color='red'>CRITICAL DB ERROR: {e}</font></b>")
+            else:
+                self.log_activity(f"<b><font color='red'>DB INIT ERROR: {e}</font></b>")
         
         self._worker_thread = None
         self._worker = None

@@ -5,10 +5,7 @@ from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Orange.data import Table
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = None
+from Addons.Czech_journals.utils.signals import Corpus
 
 from Addons.Czech_journals.widgets.corpus_attribute_extractor.models import FeatureBadgeItemWidget
 from Addons.Czech_journals.widgets.corpus_attribute_extractor.schema_helper import (
@@ -33,14 +30,17 @@ class OWCorpusAttributeExtractor(OWWidget):
     want_main_area = False
 
     class Inputs:
-        corpus = Input("Corpus", Corpus) if Corpus else None
+        corpus = Input("Corpus", Corpus)
 
     class Outputs:
-        table = Output("Data", Table)
+        table = Output("Data", Table, default=True)
 
     class Warning(OWWidget.Warning):
-        no_ner = Msg("Corpus lacks NER annotations. Run NER Labeler first.")
-        no_topics = Msg("Corpus lacks TOPICS annotations. Run Topic Map Labeler first.")
+        no_ner = Msg("Corpus lacks NER annotations. Add an NER Labeler widget before this step.")
+        no_topics = Msg("Corpus lacks TOPICS annotations. Add a Topic Map Labeler widget before this step.")
+
+    class Error(OWWidget.Error):
+        processing_error = Msg("Attribute extraction failed: {}")
 
     granularity_mode = Setting(0, schema_only=True)
     selected_targets = Setting([], schema_only=True)
@@ -268,9 +268,17 @@ class OWCorpusAttributeExtractor(OWWidget):
             self.Outputs.table.send(None)
             return
 
+        self.Error.processing_error.clear()
         self._parse_worker = AttributeParseWorker(self.corpus)
         self._parse_worker.finished.connect(self._on_parse_finished)
+        self._parse_worker.error.connect(self._on_worker_error)
         self._parse_worker.start()
+
+    def _on_worker_error(self, err_msg):
+        self.preview_model.set_table(None)
+        self.Outputs.table.send(None)
+        self._set_applied()
+        self.Error.processing_error(err_msg)
 
     def _on_parse_finished(self, parsed_data):
         self._parsed_data = parsed_data
@@ -315,6 +323,7 @@ class OWCorpusAttributeExtractor(OWWidget):
             self.selected_columns,
         )
         self._table_worker.finished.connect(self._on_table_finished)
+        self._table_worker.error.connect(self._on_worker_error)
         self._table_worker.start()
 
     def _on_table_finished(self, filtered_table):

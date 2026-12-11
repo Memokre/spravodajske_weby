@@ -8,16 +8,13 @@ from AnyQt.QtWidgets import (
 )
 from AnyQt.QtCore import Qt, QTimer
 from AnyQt.QtWebEngineWidgets import QWebEngineView
-from Addons.Czech_journals.widgets.common.web_utils import BridgeWebPage
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Orange.widgets import gui
 from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = None
+from Addons.Czech_journals.utils.signals import Corpus, to_corpus_and_table
 
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 from .universal_overtime_graph.data_processor import (
@@ -26,9 +23,10 @@ from .universal_overtime_graph.data_processor import (
     process_universal_timeline
 )
 from .universal_overtime_graph.workers import TimelineComputeWorker
+from .universal_overtime_graph.ui_builder import build_overtime_ui
 
 
-class OWUniversalOverTimeGraph(OWWidget):
+class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
     name = "Universal Over Time Visual"
     help = "widgets/universal_overtime_graph"
     description = "Visualize trends over time across topics, sentiment, entities, and sources."
@@ -59,19 +57,15 @@ class OWUniversalOverTimeGraph(OWWidget):
         no_data = Msg("No valid data available for selected target over time.")
 
     class Inputs:
-        corpus = Input("Corpus", Corpus if Corpus else Table)
-        table = Input("Table", Table)
+        data = Input("Data (Corpus / Table)", Table, replaces=["Corpus", "Table"])
 
     class Outputs:
-        selected_corpus = Output("Selected Corpus", Table, default=True)
+        selected_corpus = Output("Selected Corpus (Corpus)", Corpus, default=True)
         timeline_table = Output("Timeline Table", Table)
 
     def __init__(self):
         super().__init__()
         self.corpus = None
-        self._corpus_input = None
-        self._table_input = None
-        self._last_input_kind = None
         self.v_info = {}
         self.available_targets = []
         self._html_loaded = False
@@ -84,176 +78,10 @@ class OWUniversalOverTimeGraph(OWWidget):
         self._debounce_timer.timeout.connect(self._reprocess_data)
         self.worker = None
 
-        self.resize(1150, 620)
-        self.controlArea.layout().setContentsMargins(8, 8, 8, 8)
-
-        self.main_h_layout = QHBoxLayout()
-        self.controlArea.layout().addLayout(self.main_h_layout)
-
-        self.sidebar = QWidget()
-        self.sidebar_layout = QVBoxLayout()
-        self.sidebar_layout.setContentsMargins(0, 0, 8, 0)
-        self.sidebar.setLayout(self.sidebar_layout)
-        self.sidebar.setMinimumWidth(260)
-        self.sidebar.setMaximumWidth(340)
-
-        box_target = gui.widgetBox(self.sidebar, "Timeline Metric")
-        self.combo_target = QComboBox()
-        self.combo_target.setStyleSheet("""
-            QComboBox {
-                padding: 6px;
-                border: 1px solid #cbd5e1;
-                border-radius: 4px;
-                background: white;
-                font-weight: bold;
-                color: #1e293b;
-            }
-        """)
-        self.combo_target.currentIndexChanged.connect(self._on_target_changed)
-        box_target.layout().addWidget(self.combo_target)
-
-        self.y_metric_widget = QWidget()
-        y_metric_layout = QHBoxLayout(self.y_metric_widget)
-        y_metric_layout.setContentsMargins(0, 4, 0, 0)
-        y_metric_layout.addWidget(QLabel("Y-Axis:"))
-        self.combo_y_metric = QComboBox()
-        self.combo_y_metric.currentIndexChanged.connect(self._on_y_metric_changed)
-        y_metric_layout.addWidget(self.combo_y_metric, 1)
-        box_target.layout().addWidget(self.y_metric_widget)
-
-        box_visual = gui.widgetBox(self.sidebar, "Visual Type")
-        gui.radioButtons(
-            box_visual, self, "visual_type",
-            btnLabels=["Lines", "Stacked", "Columns"],
-            orientation=Qt.Horizontal,
-            callback=self._update_chart
-        )
-
-        box_time = gui.widgetBox(self.sidebar, "Time Window")
-        gui.radioButtons(
-            box_time, self, "time_mode",
-            btnLabels=["Daily", "Weekly"],
-            orientation=Qt.Horizontal,
-            callback=self._update_chart
-        )
-
-        self.box_filters = gui.widgetBox(self.sidebar, "Configuration")
-        gui.checkBox(
-            self.box_filters, self, "normalize_series",
-            "Normalize to 100%",
-            callback=self._debounce_reprocess
-        )
-        gui.checkBox(
-            self.box_filters, self, "remove_empty",
-            "Remove empty frames",
-            callback=self._debounce_reprocess
-        )
-
-        self.check_dominant = gui.checkBox(
-            self.box_filters, self, "use_dominant_topic",
-            "Use dominant topic label",
-            callback=self._debounce_reprocess
-        )
-
-        self.ner_extra_widget = QWidget()
-        ner_extra_layout = QVBoxLayout(self.ner_extra_widget)
-        ner_extra_layout.setContentsMargins(0, 4, 0, 0)
-        ner_extra_layout.setSpacing(4)
-
-        hbox_top_n = QHBoxLayout()
-        lbl_top_n = QLabel("Top Entities:")
-        lbl_top_n.setStyleSheet("font-size: 11px; color: #475569;")
-        self.spin_top_n = QSpinBox()
-        self.spin_top_n.setRange(3, 25)
-        self.spin_top_n.setValue(self.ner_top_n)
-        self.spin_top_n.valueChanged.connect(self._on_ner_settings_changed)
-        hbox_top_n.addWidget(lbl_top_n)
-        hbox_top_n.addWidget(self.spin_top_n)
-        ner_extra_layout.addLayout(hbox_top_n)
-
-        hbox_filter = QHBoxLayout()
-        lbl_filter = QLabel("Entity Filter:")
-        lbl_filter.setStyleSheet("font-size: 11px; color: #475569;")
-        self.combo_ner_filter = QComboBox()
-        self.combo_ner_filter.addItem("All Categories", "ALL")
-        self.combo_ner_filter.addItem("Persons (PER)", "Person")
-        self.combo_ner_filter.addItem("Organizations (ORG)", "Organization")
-        self.combo_ner_filter.addItem("Locations (LOC)", "Location")
-        self.combo_ner_filter.addItem("Misc (MISC)", "Misc")
-        filter_idx = self.combo_ner_filter.findData(self.ner_filter)
-        if filter_idx >= 0:
-            self.combo_ner_filter.setCurrentIndex(filter_idx)
-        self.combo_ner_filter.currentIndexChanged.connect(self._on_ner_settings_changed)
-        hbox_filter.addWidget(lbl_filter)
-        hbox_filter.addWidget(self.combo_ner_filter)
-        ner_extra_layout.addLayout(hbox_filter)
-
-        self.box_filters.layout().addWidget(self.ner_extra_widget)
-
-        gui.spin(
-            self.box_filters, self, "min_occurrence",
-            minv=1, maxv=1000, step=1,
-            label="Min occurrences:",
-            callback=self._debounce_reprocess
-        )
-
-        top_row = QHBoxLayout()
-        top_row.addWidget(QLabel("Show:"))
-        self.combo_top_mode = QComboBox()
-        self.combo_top_mode.addItem("All", "ALL")
-        self.combo_top_mode.addItem("Top N", "TOP_N")
-        self.combo_top_mode.addItem("Top %", "TOP_PCT")
-        idx_tm = self.combo_top_mode.findData(self.top_filter_mode)
-        if idx_tm >= 0:
-            self.combo_top_mode.setCurrentIndex(idx_tm)
-        self.combo_top_mode.currentIndexChanged.connect(self._on_top_filter_changed)
-        top_row.addWidget(self.combo_top_mode, 1)
-
-        self.spin_top_filter = QSpinBox()
-        self.spin_top_filter.setRange(1, 500)
-        self.spin_top_filter.setValue(int(self.top_filter_val))
-        self.spin_top_filter.valueChanged.connect(self._on_top_filter_changed)
-        top_row.addWidget(self.spin_top_filter)
-        self.box_filters.layout().addLayout(top_row)
-        self._update_top_filter_controls()
-
-        box_legend = gui.widgetBox(self.sidebar, "Tracked Series")
-        self.legend_layout = QVBoxLayout()
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        legend_container = QWidget()
-        legend_container.setLayout(self.legend_layout)
-        scroll.setWidget(legend_container)
-        box_legend.layout().addWidget(scroll)
-
-        self.main_h_layout.addWidget(self.sidebar)
-
-        template_path = os.path.join(os.path.dirname(__file__), "universal_overtime_graph", "template.html")
-        with open(template_path, "r", encoding="utf-8") as f:
-            html_content = f.read()
-
-        self.webview = QWebEngineView()
-        self._page = BridgeWebPage(self.webview, on_bridge_url=self._handle_bridge_url)
-        self.webview.setPage(self._page)
-        self.webview.setHtml(html_content)
-        self.webview.loadFinished.connect(self._on_load_finished)
-        self.main_h_layout.addWidget(self.webview)
-
-        self._update_controls_visibility()
+        build_overtime_ui(self)
 
     def _stop_workers(self):
-        if self.worker and self.worker.isRunning():
-            self.worker.stop()
-            if not self.worker.wait(500):
-                self.worker.terminate()
-                self.worker.wait()
-            self.worker = None
-
-    def onDeleteWidget(self):
-        self._stop_workers()
-        super().onDeleteWidget()
+        self.stop_worker("worker")
 
     def _populate_y_metric_options(self):
         if not hasattr(self, "combo_y_metric"):
@@ -302,17 +130,9 @@ class OWUniversalOverTimeGraph(OWWidget):
             self._html_loaded = True
             self._update_chart()
 
-    def _apply_active_input(self):
-        if self._last_input_kind == "table" and self._table_input is not None:
-            active = self._table_input
-        elif self._last_input_kind == "corpus" and self._corpus_input is not None:
-            active = self._corpus_input
-        elif self._table_input is not None:
-            active = self._table_input
-        else:
-            active = self._corpus_input
-
-        self.corpus = active
+    @Inputs.data
+    def set_data(self, data):
+        self.corpus = data
         self.v_info = detect_timeline_variables(self.corpus)
         self.available_targets = get_available_timeline_targets(self.v_info, self.corpus)
 
@@ -331,24 +151,6 @@ class OWUniversalOverTimeGraph(OWWidget):
         self._populate_y_metric_options()
         self._update_controls_visibility()
         self._reprocess_data()
-
-    @Inputs.corpus
-    def set_corpus(self, corpus):
-        self._corpus_input = corpus
-        if corpus is not None:
-            self._last_input_kind = "corpus"
-        elif self._table_input is not None:
-            self._last_input_kind = "table"
-        self._apply_active_input()
-
-    @Inputs.table
-    def set_table(self, table):
-        self._table_input = table
-        if table is not None:
-            self._last_input_kind = "table"
-        elif self._corpus_input is not None:
-            self._last_input_kind = "corpus"
-        self._apply_active_input()
 
     def _on_target_changed(self, idx):
         if idx < 0:
@@ -542,7 +344,7 @@ class OWUniversalOverTimeGraph(OWWidget):
         )
         self.Outputs.timeline_table.send(timeline_tbl)
 
-        if not Corpus or not self.Outputs.selected_corpus:
+        if not self.Outputs.selected_corpus:
             return
         if not self.corpus or not sel_set:
             self.Outputs.selected_corpus.send(None)
@@ -556,7 +358,8 @@ class OWUniversalOverTimeGraph(OWWidget):
                         selected_art_indices.add(a_idx)
 
         if selected_art_indices:
-            self.Outputs.selected_corpus.send(self.corpus[sorted(selected_art_indices)])
+            out_corpus, _ = to_corpus_and_table(self.corpus, sorted(selected_art_indices))
+            self.Outputs.selected_corpus.send(out_corpus)
         else:
             self.Outputs.selected_corpus.send(None)
 

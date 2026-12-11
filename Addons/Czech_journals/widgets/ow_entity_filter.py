@@ -6,10 +6,7 @@ from Orange.widgets.settings import Setting
 import numpy as np
 from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = None
+from Addons.Czech_journals.utils.signals import Corpus, to_corpus_and_table
 
 from Addons.Czech_journals.widgets.entity_filter.selected_panel import SelectedEntitiesPanel
 from Addons.Czech_journals.widgets.common.ner_selector import (
@@ -48,15 +45,20 @@ class OWEntityFilter(OWWidget):
     category = "Czech Journals"
 
     class Inputs:
-        corpus = Input("Corpus", Corpus) if Corpus else None
+        corpus = Input("Corpus", Corpus)
 
     class Outputs:
-        matching_corpus = Output("Matches Filter (Corpus)", Corpus, default=True) if Corpus else None
+        matching_corpus = Output("Matches Filter (Corpus)", Corpus, default=True)
+        matching_table = Output("Matches Filter (Table)", Table)
         selected_rules = Output("Selected Rules (Table)", Table)
-        opposite_corpus = Output("Opposite Filter (Corpus)", Corpus) if Corpus else None
+        opposite_corpus = Output("Opposite Filter (Corpus)", Corpus)
+        opposite_table = Output("Opposite Filter (Table)", Table)
 
     class Warning(OWWidget.Warning):
-        no_ner = Msg("Input Corpus lacks NER metadata ('NER_PER', 'NER_ORG', etc.). Run NER Labeler first.")
+        no_ner = Msg("Input lacks NER metadata ('NER_PER', 'NER_ORG', etc.). Add an NER Labeler widget before this step.")
+
+    class Error(OWWidget.Error):
+        processing_error = Msg("Entity filtering failed: {}")
 
     want_main_area = False
     resizing_enabled = True
@@ -231,10 +233,11 @@ class OWEntityFilter(OWWidget):
         if self.selected_entity_names:
             self._do_commit()
         else:
-            self._clear_outputs()
-            if Corpus:
-                self.Outputs.matching_corpus.send(self.corpus)
-                self.Outputs.opposite_corpus.send(None)
+            out_corpus, out_table = to_corpus_and_table(self.corpus)
+            self.Outputs.matching_corpus.send(out_corpus)
+            self.Outputs.matching_table.send(out_table)
+            self.Outputs.opposite_corpus.send(None)
+            self.Outputs.opposite_table.send(None)
             self.Outputs.selected_rules.send(None)
             self._set_applied()
 
@@ -262,9 +265,10 @@ class OWEntityFilter(OWWidget):
         self._set_apply_pending()
 
     def _clear_outputs(self):
-        if Corpus:
-            self.Outputs.matching_corpus.send(None)
-            self.Outputs.opposite_corpus.send(None)
+        self.Outputs.matching_corpus.send(None)
+        self.Outputs.matching_table.send(None)
+        self.Outputs.opposite_corpus.send(None)
+        self.Outputs.opposite_table.send(None)
         self.Outputs.selected_rules.send(None)
 
     def _do_commit(self):
@@ -281,6 +285,7 @@ class OWEntityFilter(OWWidget):
 
         self.btn_apply.setEnabled(False)
         self.btn_apply.setText("Applying...")
+        self.Error.processing_error.clear()
         self._filter_worker = EntityFilterWorker(
             self.corpus,
             self.article_entity_sets,
@@ -288,14 +293,23 @@ class OWEntityFilter(OWWidget):
             filter_entity_lists=self.filter_entity_lists
         )
         self._filter_worker.finished.connect(self._on_filter_finished)
+        self._filter_worker.error.connect(self._on_worker_error)
         self._filter_worker.start()
+
+    def _on_worker_error(self, err_msg):
+        self._clear_outputs()
+        self._set_applied()
+        self.Error.processing_error(err_msg)
 
     def _on_filter_finished(self, res):
         matching_corpus, opposite_corpus = res
         rules_table = build_selected_entities_table(self.selected_entity_names, self._entity_type_map, self.entities_data)
-        if Corpus:
-            self.Outputs.matching_corpus.send(matching_corpus)
-            self.Outputs.opposite_corpus.send(opposite_corpus)
+        m_corpus, m_table = to_corpus_and_table(matching_corpus)
+        o_corpus, o_table = to_corpus_and_table(opposite_corpus)
+        self.Outputs.matching_corpus.send(m_corpus)
+        self.Outputs.matching_table.send(m_table)
+        self.Outputs.opposite_corpus.send(o_corpus)
+        self.Outputs.opposite_table.send(o_table)
         self.Outputs.selected_rules.send(rules_table)
         self._set_applied()
 

@@ -6,10 +6,7 @@ from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 from Orange.widgets.settings import Setting
 from Orange.widgets.widget import OWWidget, Input, Output, Msg
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = Table
+from Addons.Czech_journals.utils.signals import Corpus, to_corpus_and_table
 
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 from .dynamic_theme_filter.core import (
@@ -87,15 +84,17 @@ class OWDynamicThemeFilter(OWWidget):
     min_novelty = Setting(0.0, schema_only=True)
 
     class Inputs:
-        corpus = Input("Corpus", Corpus) if Corpus else None
+        data = Input("Data (Corpus / Table)", Table, replaces=["Corpus", "Table"])
 
     class Outputs:
-        matches_corpus = Output("Matches Filter (Corpus)", Corpus, default=True) if Corpus else None
+        matches_corpus = Output("Matches Filter (Corpus)", Corpus, default=True)
+        matches_table = Output("Matches Filter (Table)", Table)
         selected_rules = Output("Selected Rules (Table)", Table)
-        opposite_corpus = Output("Opposite Filter (Corpus)", Corpus) if Corpus else None
+        opposite_corpus = Output("Opposite Filter (Corpus)", Corpus)
+        opposite_table = Output("Opposite Filter (Table)", Table)
 
     class Warning(OWWidget.Warning):
-        no_themes = Msg("Input Corpus lacks 'theme_label' or 'theme_status'. Connect Dynamic Themes first.")
+        no_themes = Msg("Input lacks 'theme_label' or 'theme_status'. Add a Dynamic Themes widget before this step.")
 
     def __init__(self):
         super().__init__()
@@ -112,7 +111,7 @@ class OWDynamicThemeFilter(OWWidget):
         self.btn_apply.setEnabled(True)
         self.btn_apply.setText("Apply Filter")
         self.btn_apply.setStyleSheet(
-            "background-color: #FF9800; color: white; padding: 6px; "
+            "background-color: #ea580c; color: white; padding: 6px; "
             "border-radius: 4px; font-weight: bold;"
         )
 
@@ -126,16 +125,16 @@ class OWDynamicThemeFilter(OWWidget):
         )
 
     def _clear_outputs(self):
-        if self.Outputs.matches_corpus:
-            self.Outputs.matches_corpus.send(None)
+        self.Outputs.matches_corpus.send(None)
+        self.Outputs.matches_table.send(None)
         self.Outputs.selected_rules.send(None)
-        if self.Outputs.opposite_corpus:
-            self.Outputs.opposite_corpus.send(None)
+        self.Outputs.opposite_corpus.send(None)
+        self.Outputs.opposite_table.send(None)
 
-    @Inputs.corpus
-    def set_corpus(self, corpus):
+    @Inputs.data
+    def set_data(self, data):
         self.Warning.clear()
-        self.corpus = corpus
+        self.corpus = data
         self._records = []
         self._themes_info = []
 
@@ -314,10 +313,12 @@ class OWDynamicThemeFilter(OWWidget):
             min_novelty=self.min_novelty,
         )
 
-        if self.Outputs.matches_corpus:
-            self.Outputs.matches_corpus.send(self.corpus[matched_idx] if matched_idx else None)
-        if self.Outputs.opposite_corpus:
-            self.Outputs.opposite_corpus.send(self.corpus[opposite_idx] if opposite_idx else None)
+        m_corpus, m_table = to_corpus_and_table(self.corpus, matched_idx)
+        o_corpus, o_table = to_corpus_and_table(self.corpus, opposite_idx)
+        self.Outputs.matches_corpus.send(m_corpus)
+        self.Outputs.matches_table.send(m_table)
+        self.Outputs.opposite_corpus.send(o_corpus)
+        self.Outputs.opposite_table.send(o_table)
         self.Outputs.selected_rules.send(
             build_selected_themes_table(self._themes_info, self.selected_themes, self.selected_statuses)
         )

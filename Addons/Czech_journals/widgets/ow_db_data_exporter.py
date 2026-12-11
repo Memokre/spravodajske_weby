@@ -6,12 +6,7 @@ from Orange.widgets.widget import Output
 from Orange.widgets.settings import Setting
 from Orange.data import Table
 
-TRY_CORPUS = False
-try:
-    from orangecontrib.text.corpus import Corpus
-    TRY_CORPUS = True
-except ImportError:
-    pass
+from Addons.Czech_journals.utils.signals import Corpus, HAS_CORPUS as TRY_CORPUS
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.utils import database
@@ -70,8 +65,8 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
     TRY_CORPUS = TRY_CORPUS
 
     class Outputs:
+        corpus = Output("Corpus", Corpus, default=True)
         data = Output("Data", Table)
-        corpus = Output("Corpus", Corpus, default=True) if TRY_CORPUS else None
 
     def __init__(self):
         super().__init__()

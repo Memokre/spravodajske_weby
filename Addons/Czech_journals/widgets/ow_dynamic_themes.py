@@ -5,11 +5,9 @@ from Orange.data import Table, StringVariable
 from Orange.widgets.settings import Setting
 from Orange.widgets.widget import OWWidget, Input, Output, Msg
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = Table
+from Addons.Czech_journals.utils.signals import Corpus
 
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Addons.Czech_journals.utils.corpus import detect_corpus_attributes
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 from .dynamic_themes.workers import DynamicThemesWorker
@@ -51,7 +49,7 @@ _NEWS_PRESETS = {
 }
 
 
-class OWDynamicThemes(OWWidget):
+class OWDynamicThemes(CzechJournalsWidgetBase):
     name = "Dynamic Themes"
     help = "widgets/dynamic_themes"
     description = "Detect emerging and ongoing themes in target articles via TF-IDF clustering and contrastive novelty scoring."
@@ -120,15 +118,7 @@ class OWDynamicThemes(OWWidget):
         self._update_threshold_labels()
 
     def _stop_worker(self):
-        if self.worker is not None:
-            if self.worker.isRunning():
-                self.worker.stop()
-                self.worker.wait(1000)
-            self.worker = None
-
-    def onDeleteWidget(self):
-        self._stop_worker()
-        super().onDeleteWidget()
+        self.stop_worker("worker")
 
     def _update_threshold_labels(self):
         self.lbl_cluster_thresh.setText(f"Cluster Similarity: {self.cluster_threshold:.2f}")
@@ -318,6 +308,7 @@ class OWDynamicThemes(OWWidget):
 
     def _on_worker_error(self, err_msg):
         self.progressBarFinished()
+        self._clear_outputs()
         self.Error.processing_error(err_msg)
 
     def _sync_controls_to_state(self):

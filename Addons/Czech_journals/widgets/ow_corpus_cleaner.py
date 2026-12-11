@@ -13,13 +13,8 @@ from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.utils import funcs
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 
-TRY_CORPUS = False
-try:
-    from orangecontrib.text.corpus import Corpus
-    from Orange.data import Table
-    TRY_CORPUS = True
-except ImportError:
-    pass
+from Orange.data import Table
+from Addons.Czech_journals.utils.signals import Corpus
 
 from Addons.Czech_journals.widgets.corpus_cleaner.cleaner_worker import CleanerWorker, PosTagDiscoveryWorker
 from Addons.Czech_journals.widgets.corpus_cleaner.pos_dropdown import PosTagDropdown
@@ -50,10 +45,10 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
     keep_tagged_content = Setting(False, schema_only=True)
 
     class Inputs:
-        data = Input("Corpus", Corpus) if TRY_CORPUS else None
+        data = Input("Corpus", Corpus)
 
     class Outputs:
-        corpus = Output("Corpus", Corpus) if TRY_CORPUS else None
+        corpus = Output("Corpus", Corpus, default=True)
 
     class Warning(OWWidget.Warning):
         no_lemmas = Msg("Input Corpus lacks POS tags ('tagged_content'). Please connect a Lemmatizer with POS TAGGING enabled before cleaning.")
@@ -138,14 +133,16 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
 
     def _on_pos_tags_discovered(self, tags):
         if tags:
+            self.Warning.no_lemmas.clear()
             self.available_pos_tags = tags
             self.dropdown_pos.set_available_tags(tags)
             self.selected_pos_tags = list(self.dropdown_pos.selected)
             self.log_activity(f"Loaded {len(tags)} POS tags from corpus: {', '.join(tags)}")
+            self.commit()
         else:
             self.Warning.no_lemmas()
-            self.log_activity("No POS tags detected in corpus. Using standard POS tags.")
-        self.commit()
+            self.log_activity("No POS tags detected in corpus. Add Lemmatizer with POS TAGGING enabled before cleaning.")
+            self.Outputs.corpus.send(None)
 
     def _on_pos_tags_error(self, message):
         self.log_activity(f"POS tag discovery error: {message}")

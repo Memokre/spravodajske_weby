@@ -1,3 +1,27 @@
+from Orange.data import Table
+
+try:
+    from orangecontrib.text.corpus import Corpus
+    HAS_CORPUS = True
+except ImportError:
+    Corpus = Table
+    HAS_CORPUS = False
+
+
+def to_corpus_and_table(source_data, indices=None):
+    if source_data is None:
+        return None, None
+    if indices is not None:
+        if len(indices) == 0:
+            return None, None
+        sub = source_data[indices]
+    else:
+        sub = source_data
+    out_corpus = sub if isinstance(sub, Corpus) else Corpus.from_table(sub.domain, sub)
+    out_table = sub if type(sub) is Table else Table.from_table(sub.domain, sub)
+    return out_corpus, out_table
+
+
 class TopicModelConfig(dict):
     pass
 

@@ -8,16 +8,13 @@ from AnyQt.QtWidgets import (
 )
 from AnyQt.QtCore import Qt, QTimer
 from AnyQt.QtWebEngineWidgets import QWebEngineView
-from Addons.Czech_journals.widgets.common.web_utils import BridgeWebPage
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Orange.widgets import gui
 from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    from Orange.data import Table as Corpus
+from Addons.Czech_journals.utils.signals import Corpus
 
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 from .universal_matrix.matrix_diagram import UniversalMatrixDiagram
@@ -27,9 +24,10 @@ from .universal_matrix.data_processor import (
     compute_matrix_crosstab
 )
 from .universal_matrix.workers import MatrixComputeWorker
+from .universal_matrix.ui_builder import build_matrix_ui
 
 
-class OWUniversalMatrix(OWWidget):
+class OWUniversalMatrix(CzechJournalsWidgetBase):
     name = "Universal Co-occurrence Matrix"
     help = "widgets/universal_matrix"
     description = "Cross-tabulate interactions across topics, entities, sentiment, sources, and dates."
@@ -52,9 +50,11 @@ class OWUniversalMatrix(OWWidget):
     class Warning(OWWidget.Warning):
         insufficient_data = Msg("No valid co-occurrences found for selected axes.")
 
+    class Error(OWWidget.Error):
+        processing_error = Msg("Matrix computation failed: {}")
+
     class Inputs:
-        data = Input("Corpus", Corpus)
-        table = Input("Table", Table)
+        data = Input("Data (Corpus / Table)", Table, replaces=["Corpus", "Table"])
 
     class Outputs:
         selected_corpus = Output("Selected Corpus", Corpus, default=True)
@@ -63,9 +63,6 @@ class OWUniversalMatrix(OWWidget):
     def __init__(self):
         super().__init__()
         self.corpus = None
-        self._corpus_input = None
-        self._table_input = None
-        self._last_input_kind = None
         self.v_info = {}
         self.available_axes = []
         self._cell_articles = {}
@@ -79,149 +76,10 @@ class OWUniversalMatrix(OWWidget):
         self._current_payload = None
         self.worker = None
 
-        self.resize(1150, 680)
-        self.controlArea.layout().setContentsMargins(8, 8, 8, 8)
-
-        self.main_h_layout = QHBoxLayout()
-        self.controlArea.layout().addLayout(self.main_h_layout)
-
-        self.sidebar = QWidget()
-        self.sidebar_layout = QVBoxLayout()
-        self.sidebar_layout.setContentsMargins(0, 0, 8, 0)
-        self.sidebar.setLayout(self.sidebar_layout)
-        self.sidebar.setMinimumWidth(260)
-        self.sidebar.setMaximumWidth(320)
-
-        box_axes = gui.widgetBox(self.sidebar, "Matrix Dimensions")
-
-        lbl_row = QLabel("Row Dimension (Y):")
-        lbl_row.setStyleSheet("font-weight: bold; color: #1e293b; margin-top: 4px;")
-        box_axes.layout().addWidget(lbl_row)
-
-        self.combo_row = QComboBox()
-        self.combo_row.setStyleSheet("padding: 5px; font-weight: bold;")
-        self.combo_row.currentIndexChanged.connect(self._on_axis_changed)
-        box_axes.layout().addWidget(self.combo_row)
-
-        lbl_col = QLabel("Column Dimension (X):")
-        lbl_col.setStyleSheet("font-weight: bold; color: #1e293b; margin-top: 8px;")
-        box_axes.layout().addWidget(lbl_col)
-
-        self.combo_col = QComboBox()
-        self.combo_col.setStyleSheet("padding: 5px; font-weight: bold;")
-        self.combo_col.currentIndexChanged.connect(self._on_axis_changed)
-        box_axes.layout().addWidget(self.combo_col)
-
-        box_metric = gui.widgetBox(self.sidebar, "Metric")
-
-        lbl_metric = QLabel("Cell Value:")
-        lbl_metric.setStyleSheet("font-size: 11px; color: #475569;")
-        box_metric.layout().addWidget(lbl_metric)
-
-        self.combo_metric = QComboBox()
-        self.combo_metric.addItem("Absolute Co-occurrences", "COUNT")
-        self.combo_metric.addItem("Row Normalized (%)", "ROW_NORM")
-        self.combo_metric.addItem("Column Normalized (%)", "COL_NORM")
-        m_idx = self.combo_metric.findData(self.metric_mode)
-        if m_idx >= 0:
-            self.combo_metric.setCurrentIndex(m_idx)
-        self.combo_metric.currentIndexChanged.connect(self._on_params_changed)
-        box_metric.layout().addWidget(self.combo_metric)
-
-        box_limits = gui.widgetBox(self.sidebar, "Limits & Filtering")
-
-        self.container_sym_size = QWidget()
-        sym_layout = QHBoxLayout(self.container_sym_size)
-        sym_layout.setContentsMargins(0, 0, 0, 0)
-        lbl_size = QLabel("Matrix Size:")
-        lbl_size.setStyleSheet("font-size: 11px; color: #475569;")
-        self.spin_matrix_size = QSpinBox()
-        self.spin_matrix_size.setRange(3, 40)
-        self.spin_matrix_size.setValue(self.matrix_size)
-        self.spin_matrix_size.valueChanged.connect(self._on_params_changed)
-        sym_layout.addWidget(lbl_size)
-        sym_layout.addWidget(self.spin_matrix_size)
-        box_limits.layout().addWidget(self.container_sym_size)
-
-        self.container_asym_size = QWidget()
-        asym_layout = QVBoxLayout(self.container_asym_size)
-        asym_layout.setContentsMargins(0, 0, 0, 0)
-        asym_layout.setSpacing(4)
-
-        hbox_row_size = QHBoxLayout()
-        lbl_row_size = QLabel("Row Size (Y):")
-        lbl_row_size.setStyleSheet("font-size: 11px; color: #475569;")
-        self.spin_row_size = QSpinBox()
-        self.spin_row_size.setRange(3, 40)
-        self.spin_row_size.setValue(self.row_size)
-        self.spin_row_size.valueChanged.connect(self._on_params_changed)
-        hbox_row_size.addWidget(lbl_row_size)
-        hbox_row_size.addWidget(self.spin_row_size)
-        asym_layout.addLayout(hbox_row_size)
-
-        hbox_col_size = QHBoxLayout()
-        lbl_col_size = QLabel("Col Size (X):")
-        lbl_col_size.setStyleSheet("font-size: 11px; color: #475569;")
-        self.spin_col_size = QSpinBox()
-        self.spin_col_size.setRange(3, 40)
-        self.spin_col_size.setValue(self.col_size)
-        self.spin_col_size.valueChanged.connect(self._on_params_changed)
-        hbox_col_size.addWidget(lbl_col_size)
-        hbox_col_size.addWidget(self.spin_col_size)
-        asym_layout.addLayout(hbox_col_size)
-
-        box_limits.layout().addWidget(self.container_asym_size)
-
-        hbox_min = QHBoxLayout()
-        lbl_min = QLabel("Min Cell Count:")
-        lbl_min.setStyleSheet("font-size: 11px; color: #475569;")
-        self.spin_min = QSpinBox()
-        self.spin_min.setRange(1, 1000)
-        self.spin_min.setValue(self.min_cell_count)
-        self.spin_min.valueChanged.connect(self._on_params_changed)
-        hbox_min.addWidget(lbl_min)
-        hbox_min.addWidget(self.spin_min)
-        box_limits.layout().addLayout(hbox_min)
-
-        self._update_size_visibility()
-
-        self.sidebar_layout.addStretch()
-        self.main_h_layout.addWidget(self.sidebar)
-
-        self.vis_area = QWidget()
-        self.vis_layout = QVBoxLayout(self.vis_area)
-        self.vis_layout.setContentsMargins(0, 0, 0, 0)
-
-        template_path = os.path.join(os.path.dirname(__file__), "universal_matrix", "template.html")
-        with open(template_path, "r", encoding="utf-8") as f:
-            html_content = f.read()
-
-        self.webview = QWebEngineView()
-        self._page = BridgeWebPage(self.webview, on_bridge_url=self._handle_bridge_url)
-        self.webview.setPage(self._page)
-        self.webview.setHtml(html_content)
-        self.webview.loadFinished.connect(self._on_load_finished)
-        self.vis_layout.addWidget(self.webview)
-
-        self.lbl_empty = QLabel("Connect a Corpus to build cross-tabulation matrix.")
-        self.lbl_empty.setAlignment(Qt.AlignCenter)
-        self.lbl_empty.setStyleSheet("color: #94a3b8; font-size: 14pt;")
-        self.vis_layout.addWidget(self.lbl_empty)
-
-        self.main_h_layout.addWidget(self.vis_area, stretch=1)
-        self.webview.hide()
+        build_matrix_ui(self)
 
     def _stop_workers(self):
-        if self.worker and self.worker.isRunning():
-            self.worker.stop()
-            if not self.worker.wait(500):
-                self.worker.terminate()
-                self.worker.wait()
-            self.worker = None
-
-    def onDeleteWidget(self):
-        self._stop_workers()
-        super().onDeleteWidget()
+        self.stop_worker("worker")
 
     def _update_size_visibility(self):
         is_symmetric = (self.row_axis == self.col_axis)
@@ -263,33 +121,7 @@ class OWUniversalMatrix(OWWidget):
 
     @Inputs.data
     def set_data(self, data):
-        self._corpus_input = data
-        if data is not None:
-            self._last_input_kind = "corpus"
-        elif self._table_input is not None:
-            self._last_input_kind = "table"
-        self._apply_active_input()
-
-    @Inputs.table
-    def set_table(self, table):
-        self._table_input = table
-        if table is not None:
-            self._last_input_kind = "table"
-        elif self._corpus_input is not None:
-            self._last_input_kind = "corpus"
-        self._apply_active_input()
-
-    def _apply_active_input(self):
-        if self._last_input_kind == "table" and self._table_input is not None:
-            active = self._table_input
-        elif self._last_input_kind == "corpus" and self._corpus_input is not None:
-            active = self._corpus_input
-        elif self._table_input is not None:
-            active = self._table_input
-        else:
-            active = self._corpus_input
-
-        self.corpus = active
+        self.corpus = data
         self.v_info = detect_matrix_variables(self.corpus)
         self.available_axes = get_available_matrix_axes(self.v_info, self.corpus)
 
@@ -352,11 +184,13 @@ class OWUniversalMatrix(OWWidget):
     def recompute_matrix(self):
         self._stop_workers()
         self.Warning.clear()
+        self.Error.processing_error.clear()
         if not self.corpus or len(self.corpus) == 0:
             self.webview.hide()
             self.lbl_empty.setText("Connect a Corpus to build cross-tabulation matrix.")
             self.lbl_empty.show()
             self._current_payload = None
+            self._clear_outputs()
             return
 
         if not self.available_axes or len(self.available_axes) < 1:
@@ -364,6 +198,7 @@ class OWUniversalMatrix(OWWidget):
             self.lbl_empty.setText("No supported matrix dimensions found in corpus.")
             self.lbl_empty.show()
             self._current_payload = None
+            self._clear_outputs()
             return
 
         is_symmetric = (self.row_axis == self.col_axis)
@@ -382,7 +217,12 @@ class OWUniversalMatrix(OWWidget):
             filter_empty=True
         )
         self.worker.finished.connect(self._on_matrix_computed)
+        self.worker.error.connect(self._on_worker_error)
         self.worker.start()
+
+    def _on_worker_error(self, err_msg):
+        self._clear_outputs()
+        self.Error.processing_error(err_msg)
 
     def _axes_key(self):
         return f"{self.row_axis}|{self.col_axis}"

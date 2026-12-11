@@ -1,10 +1,58 @@
 import datetime
 from AnyQt.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QTextEdit, QPushButton, QLabel
-from AnyQt.QtCore import Qt, pyqtSignal
+from AnyQt.QtCore import Qt, pyqtSignal, QThread
 from Orange.widgets.widget import OWWidget, Msg
 from Addons.Czech_journals.widgets.common.style import P, style_button_primary, style_button_disabled
 
-class CzechJournalsBaseWidget(OWWidget, openclass=True):
+class CzechJournalsWidgetBase(OWWidget, openclass=True):
+    def progressBarSet(self, value, *args, **kwargs):
+        if getattr(self, "processingState", 0) == 1:
+            super().progressBarSet(value, *args, **kwargs)
+
+    def stop_worker(self, worker_attr: str, wait_ms: int = 3000):
+        worker = getattr(self, worker_attr, None)
+        if worker is None:
+            return
+        try:
+            if hasattr(worker, "stop"):
+                worker.stop()
+        except Exception:
+            pass
+        proc = getattr(worker, "process", None)
+        if proc is not None:
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=1.5)
+                    except Exception:
+                        proc.kill()
+            except Exception:
+                pass
+        try:
+            if worker.isRunning():
+                if hasattr(worker, "requestInterruption"):
+                    worker.requestInterruption()
+                worker.quit()
+                if not worker.wait(wait_ms):
+                    worker.terminate()
+                    worker.wait(1000)
+        except Exception:
+            pass
+        setattr(self, worker_attr, None)
+
+    def stop_all_workers(self, *attrs):
+        for attr in attrs:
+            self.stop_worker(attr)
+
+    def onDeleteWidget(self):
+        for attr, val in list(self.__dict__.items()):
+            if isinstance(val, QThread):
+                self.stop_worker(attr)
+        super().onDeleteWidget()
+
+
+class CzechJournalsBaseWidget(CzechJournalsWidgetBase, openclass=True):
     want_main_area = False
 
     class Error(OWWidget.Error):
@@ -106,47 +154,3 @@ class CzechJournalsBaseWidget(OWWidget, openclass=True):
         if btn is not None:
             btn.setText(text)
             style_button_disabled(btn, font_size=font_size)
-
-    def progressBarSet(self, value, *args, **kwargs):
-        if getattr(self, "processingState", 0) == 1:
-            super().progressBarSet(value, *args, **kwargs)
-
-    def stop_worker(self, worker_attr: str, wait_ms: int = 3000):
-        worker = getattr(self, worker_attr, None)
-        if worker is None:
-            return
-        try:
-            if hasattr(worker, "stop"):
-                worker.stop()
-        except Exception:
-            pass
-        proc = getattr(worker, "process", None)
-        if proc is not None:
-            try:
-                if proc.poll() is None:
-                    proc.terminate()
-                    try:
-                        proc.wait(timeout=1.5)
-                    except Exception:
-                        proc.kill()
-            except Exception:
-                pass
-        try:
-            if worker.isRunning():
-                if hasattr(worker, "requestInterruption"):
-                    worker.requestInterruption()
-                worker.quit()
-                if not worker.wait(wait_ms):
-                    worker.terminate()
-                    worker.wait(1000)
-        except Exception:
-            pass
-        setattr(self, worker_attr, None)
-
-    def stop_all_workers(self, *attrs):
-        for attr in attrs:
-            self.stop_worker(attr)
-
-    def onDeleteWidget(self):
-        self.stop_all_workers("worker", "downloader")
-        super().onDeleteWidget()

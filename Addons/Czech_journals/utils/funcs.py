@@ -6,10 +6,10 @@ from typing import Dict, Any, Optional, List
 
 try:
     from Orange.data import Table, Domain, StringVariable, TimeVariable
-    from orangecontrib.text.corpus import Corpus
     HAS_ORANGE = True
 except ImportError:
     HAS_ORANGE = False
+from Addons.Czech_journals.utils.signals import Corpus, HAS_CORPUS
 import dateutil.parser
 
 def to_unix_timestamp(val: Any) -> float:
@@ -159,7 +159,7 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
             text_features.append(filtered_var)
         if text_var is not None:
             text_features.append(text_var)
-        if text_features:
+        if text_features and hasattr(corpus, "set_text_features"):
             corpus.set_text_features(text_features)
         return corpus
     except Exception:

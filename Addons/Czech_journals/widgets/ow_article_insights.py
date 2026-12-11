@@ -2,10 +2,7 @@ from Orange.data import Table
 from Orange.widgets.widget import OWWidget, Input, Output
 from Orange.widgets.settings import Setting
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = Table
+from Addons.Czech_journals.utils.signals import Corpus
 
 from .article_insights.ui_builder import build_ui
 from .article_insights.controller import (

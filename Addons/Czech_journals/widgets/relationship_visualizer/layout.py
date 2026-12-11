@@ -176,8 +176,8 @@ def compute_positions(graph, width=1200, height=800):
 
         return positions
 
-    k_val = max(0.2, min(2.5, 2.0 / math.sqrt(max(1, n_nodes))))
-    raw_pos = nx.spring_layout(graph, seed=42, k=k_val, iterations=75)
+    k_val = max(0.35, min(3.0, 2.8 / math.sqrt(max(1, n_nodes))))
+    raw_pos = nx.spring_layout(graph, seed=42, k=k_val, iterations=120, weight=None)
 
     xs = [p[0] for p in raw_pos.values()]
     ys = [p[1] for p in raw_pos.values()]
@@ -193,6 +193,36 @@ def compute_positions(graph, width=1200, height=800):
         norm_y = (y - min_y) / span_y
         px = padding + norm_x * usable_w
         py = padding + norm_y * usable_h
-        final_positions[node] = (round(px, 1), round(py, 1))
+        final_positions[node] = [px, py]
 
-    return final_positions
+    node_list = list(final_positions.keys())
+    min_dist = 75.0 if n_nodes <= 80 else (58.0 if n_nodes <= 180 else 44.0)
+    for _ in range(30):
+        moved = False
+        for i in range(len(node_list)):
+            n1 = node_list[i]
+            x1, y1 = final_positions[n1]
+            for j in range(i + 1, len(node_list)):
+                n2 = node_list[j]
+                x2, y2 = final_positions[n2]
+                dx = x2 - x1
+                dy = y2 - y1
+                dist = math.hypot(dx, dy)
+                if dist < min_dist:
+                    if dist < 1e-4:
+                        angle = ((i * 7 + j * 13) % 360) * math.pi / 180.0
+                        ux, uy = math.cos(angle), math.sin(angle)
+                    else:
+                        ux, uy = dx / dist, dy / dist
+                    push = (min_dist - dist) * 0.5
+                    x1 = max(padding, min(width - padding, x1 - ux * push))
+                    y1 = max(padding, min(height - padding, y1 - uy * push))
+                    x2 = max(padding, min(width - padding, x2 + ux * push))
+                    y2 = max(padding, min(height - padding, y2 + uy * push))
+                    final_positions[n1] = [x1, y1]
+                    final_positions[n2] = [x2, y2]
+                    moved = True
+        if not moved:
+            break
+
+    return {node: (round(pos[0], 1), round(pos[1], 1)) for node, pos in final_positions.items()}

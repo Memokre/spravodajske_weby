@@ -8,10 +8,7 @@ from Orange.widgets import gui
 from Orange.widgets.settings import Setting
 from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = None
+from Addons.Czech_journals.utils.signals import Corpus, to_corpus_and_table
 
 from .sentiment_filter.core import (
     POLARITY_KEYS,
@@ -83,15 +80,20 @@ class OWSentimentFilter(OWWidget):
     category = "Czech Journals"
 
     class Inputs:
-        corpus = Input("Corpus", Corpus) if Corpus else None
+        corpus = Input("Corpus", Corpus)
 
     class Outputs:
-        matching_corpus = Output("Matches Filter (Corpus)", Corpus, default=True) if Corpus else None
+        matching_corpus = Output("Matches Filter (Corpus)", Corpus, default=True)
+        matching_table = Output("Matches Filter (Table)", Table)
         selected_rules = Output("Selected Rules (Table)", Table)
-        opposite_corpus = Output("Opposite Filter (Corpus)", Corpus) if Corpus else None
+        opposite_corpus = Output("Opposite Filter (Corpus)", Corpus)
+        opposite_table = Output("Opposite Filter (Table)", Table)
 
     class Warning(OWWidget.Warning):
-        no_sentiment = Msg("Input Corpus lacks Sentiment metadata ('Polarity', 'Emotion', or 'sentiment_json'). Run Sentiment Labeler first.")
+        no_sentiment = Msg("Input lacks Sentiment metadata ('Polarity', 'Emotion', or 'sentiment_json'). Add a Sentiment Labeler widget before this step.")
+
+    class Error(OWWidget.Error):
+        processing_error = Msg("Sentiment filtering failed: {}")
 
     want_main_area = False
     resizing_enabled = True
@@ -302,9 +304,16 @@ class OWSentimentFilter(OWWidget):
             self._clear_outputs()
             return
 
+        self.Error.processing_error.clear()
         self._extract_worker = SentimentExtractWorker(self.corpus)
         self._extract_worker.finished.connect(self._on_extract_finished)
+        self._extract_worker.error.connect(self._on_worker_error)
         self._extract_worker.start()
+
+    def _on_worker_error(self, err_msg):
+        self._clear_outputs()
+        self._set_applied()
+        self.Error.processing_error(err_msg)
 
     def _on_extract_finished(self, res):
         records, stats = res
@@ -316,8 +325,10 @@ class OWSentimentFilter(OWWidget):
 
         if not has_pol and not has_emo:
             self.Warning.no_sentiment()
-        else:
-            self.Warning.clear()
+            self.lbl_summary.setText("Missing Sentiment metadata. Add Sentiment Labeler before this step.")
+            self._clear_outputs()
+            return
+        self.Warning.clear()
 
         pol_stats = stats.get("polarity", {})
         for k in POLARITY_KEYS:
@@ -340,28 +351,30 @@ class OWSentimentFilter(OWWidget):
         self.commit()
 
     def _clear_outputs(self):
-        if Corpus:
-            self.Outputs.matching_corpus.send(None)
-            self.Outputs.opposite_corpus.send(None)
+        self.Outputs.matching_corpus.send(None)
+        self.Outputs.matching_table.send(None)
+        self.Outputs.opposite_corpus.send(None)
+        self.Outputs.opposite_table.send(None)
         self.Outputs.selected_rules.send(None)
 
     def _send_data(self, data_slice, is_filtered=True):
-        if not Corpus or not self.corpus:
+        if not self.corpus:
             return
         try:
-            if not data_slice:
-                out_corpus = None
-            else:
-                out_corpus = Corpus.from_table(self.corpus.domain, self.corpus[data_slice])
+            out_corpus, out_table = to_corpus_and_table(self.corpus, data_slice)
             if is_filtered:
                 self.Outputs.matching_corpus.send(out_corpus)
+                self.Outputs.matching_table.send(out_table)
             else:
                 self.Outputs.opposite_corpus.send(out_corpus)
+                self.Outputs.opposite_table.send(out_table)
         except Exception:
             if is_filtered:
                 self.Outputs.matching_corpus.send(None)
+                self.Outputs.matching_table.send(None)
             else:
                 self.Outputs.opposite_corpus.send(None)
+                self.Outputs.opposite_table.send(None)
 
     def commit(self):
         if not self.corpus or not self.records:
@@ -389,6 +402,7 @@ class OWSentimentFilter(OWWidget):
             self.exclude_unlabeled
         )
         self._filter_worker.finished.connect(self._on_filter_finished)
+        self._filter_worker.error.connect(self._on_worker_error)
         self._filter_worker.start()
 
     def _on_filter_finished(self, res):

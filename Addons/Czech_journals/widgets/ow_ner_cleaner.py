@@ -4,11 +4,7 @@ from Orange.widgets import settings
 from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.data import Table
 
-try:
-    from orangecontrib.text.corpus import Corpus
-    TRY_CORPUS = True
-except ImportError:
-    TRY_CORPUS = False
+from Addons.Czech_journals.utils.signals import Corpus
 
 from Addons.Czech_journals.widgets.ner_cleaner.mapping_editor import MappingEditorWidget
 from Addons.Czech_journals.widgets.ner_cleaner.data_processor import apply_cleaning_rules
@@ -35,7 +31,7 @@ class OWCzechNERCleaner(OWWidget):
     resizing_enabled = True
 
     class Warning(OWWidget.Warning):
-        no_ner = Msg("Input Corpus lacks NER metadata. Please connect an NER Labeler before cleaning.")
+        no_ner = Msg("Input lacks NER metadata. Add an NER Labeler widget before this step.")
 
     mapping_rules = settings.Setting({}, schema_only=True)
     active_type_filters = settings.Setting(["PER", "ORG", "LOC", "MISC"], schema_only=True)
@@ -43,10 +39,10 @@ class OWCzechNERCleaner(OWWidget):
     display_limit = settings.Setting(500, schema_only=True)
 
     class Inputs:
-        data = Input("Corpus", Corpus) if TRY_CORPUS else None
+        data = Input("Corpus", Corpus)
 
     class Outputs:
-        corpus = Output("Corpus", Corpus, default=True) if TRY_CORPUS else None
+        corpus = Output("Corpus", Corpus, default=True)
         mapping = Output("Mapping", Table)
 
     def __init__(self):
@@ -176,6 +172,10 @@ class OWCzechNERCleaner(OWWidget):
         self.extracted_entities = entities_list
         if not has_ner:
             self.Warning.no_ner()
+            self.ner_selector.set_entities([])
+            self.Outputs.corpus.send(None)
+            self.Outputs.mapping.send(None)
+            return
         self.suggester = EntitySuggester(self.extracted_entities)
         self.mapping_editor.set_suggester(self.suggester)
         self.ner_selector.set_excluded_lookup(self.mapping_editor.get_assigned_lookup())

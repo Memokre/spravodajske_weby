@@ -4,11 +4,9 @@ from Orange.data import Table, StringVariable
 from Orange.widgets.settings import Setting
 from Orange.widgets.widget import OWWidget, Input, Output, Msg
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = Table
+from Addons.Czech_journals.utils.signals import Corpus
 
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Addons.Czech_journals.utils.corpus import detect_corpus_attributes
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 from .article_similarity.simhash import cluster_articles
@@ -23,7 +21,7 @@ from .article_similarity.controller import (
 )
 
 
-class OWArticleSimilarity(OWWidget):
+class OWArticleSimilarity(CzechJournalsWidgetBase):
     name = "Article Similarity"
     help = "widgets/article_similarity"
     description = "Group near-duplicate and syndicated articles using 128-bit SimHash and inspect canonical folders."
@@ -74,15 +72,7 @@ class OWArticleSimilarity(OWWidget):
         self._update_dist_label()
 
     def _stop_worker(self):
-        if self.worker is not None:
-            if self.worker.isRunning():
-                self.worker.stop()
-                self.worker.wait(1000)
-            self.worker = None
-
-    def onDeleteWidget(self):
-        self._stop_worker()
-        super().onDeleteWidget()
+        self.stop_worker("worker")
 
     def _update_dist_label(self):
         pct = ((128 - self.max_dist) / 128.0) * 100.0
@@ -173,6 +163,7 @@ class OWArticleSimilarity(OWWidget):
 
     def _on_worker_error(self, err_msg):
         self.progressBarFinished()
+        self._clear_outputs()
         self.Error.processing_error(err_msg)
 
     def _recluster_cached(self):

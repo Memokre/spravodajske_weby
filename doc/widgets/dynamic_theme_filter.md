@@ -9,6 +9,7 @@ Signals
 **Inputs**:
 
 - **Corpus**: An Orange Corpus annotated by Dynamic Themes (`theme_label`, `theme_status`, `novelty_score`).
+- **Table**: An Orange Table containing `theme_label` and `theme_status` (or `state_at_t`, e.g., `Theme Timeline` from **Dynamic Themes**).
 
 **Outputs**:
 

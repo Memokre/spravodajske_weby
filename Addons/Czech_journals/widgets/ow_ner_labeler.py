@@ -7,18 +7,14 @@ import subprocess
 from AnyQt.QtWidgets import QMessageBox, QPushButton, QProgressBar, QLabel
 
 from Orange.widgets import gui
-from Orange.widgets.widget import Input, Output
+from Orange.widgets.widget import Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Orange.data import Table, Domain, StringVariable
 import numpy as np
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = None
-
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
-from Addons.Czech_journals.utils.signals import NERConfig
+from Addons.Czech_journals.utils.signals import Corpus
+from Addons.Czech_journals.utils.corpus import detect_corpus_attributes
 from Addons.Czech_journals.widgets.ner.workers import ModelDownloadWorker, NERInferenceWorker
 
 from Addons.Czech_journals.utils.models import get_ner_model_path
@@ -51,13 +47,15 @@ class OWCzechNER(CzechJournalsBaseWidget):
     is_multi = Setting(False, schema_only=True)
     num_threads = Setting(2, schema_only=True)
 
+    class Warning(CzechJournalsBaseWidget.Warning):
+        no_text = Msg("Input lacks a recognized text column (e.g. 'full_content', 'filtered_content', 'body').")
+
     class Inputs:
         data = Input("Corpus", Corpus) if Corpus else None
 
     class Outputs:
         corpus = Output("Corpus", Corpus, default=True) if Corpus else None
-        named_entities_data = Output("Named Entities Data", Table)
-        ner_config = Output("NER Config", NERConfig, auto_summary=False)
+        named_entities_data = Output("Named Entities (Table)", Table)
 
     def __init__(self):
         super().__init__()
@@ -226,19 +224,31 @@ class OWCzechNER(CzechJournalsBaseWidget):
     @Inputs.data
     def set_data(self, data):
         self.corpus = data
+        self.Warning.no_text.clear()
         if self.corpus is not None:
+            if detect_corpus_attributes(self.corpus).get("body") is None:
+                self.Warning.no_text()
+                self.log_activity("Input lacks a recognized text column.")
+                self.Outputs.corpus.send(None)
+                self.Outputs.named_entities_data.send(None)
+                self.apply_btn.setEnabled(False)
+                return
             self.log_activity(f"Received {len(self.corpus)} articles for NER. Starting...")
             self.commit()
         else:
             self.log_activity("Data disconnected.")
             self.Outputs.corpus.send(None)
             self.Outputs.named_entities_data.send(None)
-            self.Outputs.ner_config.send(None)
             self.apply_btn.setEnabled(False)
             self.apply_btn.setText("EXTRACT ENTITIES")
 
     def commit(self):
         if self.corpus is None:
+            self.Outputs.corpus.send(None)
+            self.Outputs.named_entities_data.send(None)
+            return
+        if detect_corpus_attributes(self.corpus).get("body") is None:
+            self.Warning.no_text()
             self.Outputs.corpus.send(None)
             self.Outputs.named_entities_data.send(None)
             return
@@ -339,33 +349,12 @@ class OWCzechNER(CzechJournalsBaseWidget):
 
             entities_table = Table.from_numpy(table_domain, np.empty((N, 0)), metas=table_metas)
             self.Outputs.named_entities_data.send(entities_table)
-
-            engine = self.engine_keys[self.model_idx]
-            model_cfg_str = json.dumps({"engine": engine, "normalized": self.lemmatize_entities, "v": 2}, ensure_ascii=False, sort_keys=True)
-            model_hash = hashlib.md5(model_cfg_str.encode('utf-8')).hexdigest()
-            self.Outputs.ner_config.send(NERConfig({
-                "engine": engine,
-                "engine_name": self.engine_options[self.model_idx],
-                "model_hash": model_hash,
-                "extract_person": self.extract_person,
-                "extract_org": self.extract_org,
-                "extract_loc": self.extract_loc,
-                "extract_misc": self.extract_misc,
-                "lemmatize_entities": self.lemmatize_entities,
-                "num_threads": self.num_threads if self.is_multi else 1
-            }))
         else:
             self.log_activity("NER finished with no output.")
             self.Outputs.named_entities_data.send(None)
-            self.Outputs.ner_config.send(None)
 
     def on_worker_error(self, message):
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
         self.log_activity(f"ERROR: {message}")
         self.Error.processing_error(f"NER extraction error: {message}")
-
-    def onDeleteWidget(self):
-        self.stop_worker("worker")
-        self.stop_worker("downloader")
-        super().onDeleteWidget()

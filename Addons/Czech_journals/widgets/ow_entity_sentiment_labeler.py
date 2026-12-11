@@ -2,14 +2,11 @@ import os
 import sys
 
 from AnyQt.QtWidgets import QMessageBox
-from Orange.widgets.widget import Input, Output
+from Orange.widgets.widget import Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Orange.data import Table
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = None
+from Addons.Czech_journals.utils.signals import Corpus
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.widgets.entity_sentiment.main_panel import setup_entity_sentiment_ui
@@ -43,14 +40,17 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
     track_anaphora = Setting(True, schema_only=True)
     selected_entity_names = Setting([], schema_only=True)
 
+    class Warning(CzechJournalsBaseWidget.Warning):
+        no_entities = Msg("Input lacks NER metadata or Entities Table. Add an NER Labeler widget or connect an Entities Table before this step.")
+
     class Inputs:
-        corpus = Input("Corpus", Corpus) if Corpus else None
+        corpus = Input("Corpus", Corpus)
         entities_table = Input("Entities Table", Table)
 
     class Outputs:
-        entity_sentiment_data = Output("Entity Sentiment Data", Table)
-        mentions_data = Output("Mentions Data", Table)
-        corpus = Output("Corpus", Corpus, default=True) if Corpus else None
+        corpus = Output("Corpus", Corpus, default=True)
+        entity_sentiment_data = Output("Entity Sentiment (Table)", Table)
+        mentions_data = Output("Mentions (Table)", Table)
 
     def __init__(self):
         super().__init__()
@@ -63,31 +63,54 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
         self.check_models_status()
         self.toggle_multithread()
 
+    def _clear_outputs(self):
+        self.Outputs.entity_sentiment_data.send(None)
+        self.Outputs.mentions_data.send(None)
+        self.Outputs.corpus.send(None)
+
+    def _has_ner_metadata(self):
+        if self.corpus is None or self.corpus.domain is None:
+            return False
+        return any(m.name.startswith("NER_") for m in self.corpus.domain.metas)
+
     @Inputs.corpus
     def set_corpus(self, corpus):
         self.corpus = corpus
+        self.Warning.no_entities.clear()
         self.update_entity_source_ui()
         self.check_models_status()
         if self.corpus is not None and len(self.corpus) > 0:
             has_table = self.entities_table is not None and len(self.entities_table) > 0
-            has_ner = any(m.name.startswith("NER_") for m in self.corpus.domain.metas) if (self.corpus.domain is not None and len(self.corpus.domain.metas) > 0) else False
-            if (has_table or has_ner) and self.check_models_status():
+            has_ner = self._has_ner_metadata()
+            if not has_table and not has_ner:
+                self.Warning.no_entities()
+                self._clear_outputs()
+                self._set_applied()
+                return
+            if self.check_models_status():
                 self.commit()
             else:
                 self.on_settings_changed()
         else:
-            self.Outputs.entity_sentiment_data.send(None)
-            self.Outputs.mentions_data.send(None)
-            self.Outputs.corpus.send(None)
+            self._clear_outputs()
             self._set_applied()
 
     @Inputs.entities_table
     def set_entities_table(self, table):
         self.entities_table = table
+        self.Warning.no_entities.clear()
         self.update_entity_source_ui()
         self.check_models_status()
-        if self.corpus is not None and len(self.corpus) > 0 and self.entities_table is not None and len(self.entities_table) > 0 and self.check_models_status():
-            self.commit()
+        if self.corpus is not None and len(self.corpus) > 0:
+            has_table = self.entities_table is not None and len(self.entities_table) > 0
+            has_ner = self._has_ner_metadata()
+            if not has_table and not has_ner:
+                self.Warning.no_entities()
+                self._clear_outputs()
+                self._set_applied()
+                return
+            if has_table and self.check_models_status():
+                self.commit()
 
     def _set_apply_pending(self):
         if hasattr(self, "apply_btn"):
@@ -264,7 +287,14 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
     def commit(self):
         if self.corpus is None or len(self.corpus) == 0:
             self.Warning.processing_warning("Connect a valid Corpus with article text.")
+            self._clear_outputs()
             return
+        has_table = self.entities_table is not None and len(self.entities_table) > 0
+        if not has_table and not self._has_ner_metadata():
+            self.Warning.no_entities()
+            self._clear_outputs()
+            return
+        self.Warning.no_entities.clear()
         self.Warning.processing_warning.clear()
         self.Error.processing_error.clear()
 

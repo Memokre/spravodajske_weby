@@ -10,10 +10,7 @@ from Orange.widgets.settings import Setting
 from Orange.widgets import gui
 from Orange.data import Table
 
-try:
-    from orangecontrib.text.corpus import Corpus
-except ImportError:
-    Corpus = Table
+from Addons.Czech_journals.utils.signals import Corpus
 
 from .topic_network.relationship_engine import (
     RelationshipIndexWorker,
@@ -55,9 +52,9 @@ class OWTopicNetwork(OWWidget):
         data = Input("Corpus", Corpus) if Corpus else None
 
     class Outputs:
+        selected_corpus = Output("Selected Corpus (Corpus)", Corpus, default=True) if Corpus else None
         visualizer_table = Output("Visualizer Table", Table)
         results_table = Output("Results Table", Table)
-        selected_corpus = Output("Selected Corpus", Corpus, default=True) if Corpus else None
 
     class Warning(OWWidget.Warning):
         no_data = Msg("No valid entities or topics found in the Corpus.")
