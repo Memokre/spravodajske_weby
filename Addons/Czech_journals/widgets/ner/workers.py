@@ -76,11 +76,28 @@ class NERInferenceWorker(QThread):
             loc_idx = meta_names.index("NER_LOC") if "NER_LOC" in meta_names else -1
             misc_idx = meta_names.index("NER_MISC") if "NER_MISC" in meta_names else -1
 
-            urls = [str(self.corpus.metas[i, url_idx]) if url_idx >= 0 else "" for i in range(total)]
+            urls = [str(self.corpus.metas[i, url_idx]).strip() if url_idx >= 0 else "" for i in range(total)]
+            doc_texts = []
+            cache_keys = []
+            for i in range(total):
+                text_parts = []
+                if title_idx >= 0:
+                    t_val = self.corpus.metas[i, title_idx]
+                    if t_val and not (isinstance(t_val, float) and np.isnan(t_val)):
+                        text_parts.append(str(t_val))
+                if full_idx >= 0:
+                    f_val = self.corpus.metas[i, full_idx]
+                    if f_val and not (isinstance(f_val, float) and np.isnan(f_val)):
+                        text_parts.append(str(f_val))
+                doc_text = " ".join(text_parts).strip()
+                doc_texts.append(doc_text)
+                cache_keys.append(database.make_cache_key(urls[i], doc_text))
+
             db_cache = {}
             try:
-                valid_urls = [u for u in urls if u]
-                db_cache = database.get_model_cache(valid_urls, "NER", model_hash)
+                valid_keys = [ck for ck in cache_keys if ck]
+                if valid_keys:
+                    db_cache = database.get_model_cache(valid_keys, "NER", model_hash)
             except Exception:
                 pass
 
@@ -92,8 +109,8 @@ class NERInferenceWorker(QThread):
                 if self.is_stopped:
                     return
 
-                url = urls[i]
-                db_row = db_cache.get(url)
+                ck = cache_keys[i]
+                db_row = db_cache.get(ck) if ck else None
                 in_row_config = str(self.corpus.metas[i, cfg_idx]) if cfg_idx >= 0 else ""
 
                 if in_row_config == in_row_target_config and per_idx >= 0:
@@ -119,31 +136,9 @@ class NERInferenceWorker(QThread):
                             "NER_MISC": parsed_res.get("NER_MISC", "")
                         }
                     else:
-                        text_parts = []
-                        if title_idx >= 0:
-                            t_val = self.corpus.metas[i, title_idx]
-                            if t_val and not (isinstance(t_val, float) and np.isnan(t_val)):
-                                text_parts.append(str(t_val))
-                        if full_idx >= 0:
-                            f_val = self.corpus.metas[i, full_idx]
-                            if f_val and not (isinstance(f_val, float) and np.isnan(f_val)):
-                                text_parts.append(str(f_val))
-
-                        doc_text = " ".join(text_parts)
-                        to_infer.append({"id": i, "text": doc_text, "url": url})
+                        to_infer.append({"id": i, "text": doc_texts[i], "url": ck or ""})
                 else:
-                    text_parts = []
-                    if title_idx >= 0:
-                        t_val = self.corpus.metas[i, title_idx]
-                        if t_val and not (isinstance(t_val, float) and np.isnan(t_val)):
-                            text_parts.append(str(t_val))
-                    if full_idx >= 0:
-                        f_val = self.corpus.metas[i, full_idx]
-                        if f_val and not (isinstance(f_val, float) and np.isnan(f_val)):
-                            text_parts.append(str(f_val))
-
-                    doc_text = " ".join(text_parts)
-                    to_infer.append({"id": i, "text": doc_text, "url": url})
+                    to_infer.append({"id": i, "text": doc_texts[i], "url": ck or ""})
 
             results_map = {}
             if to_infer:
@@ -233,8 +228,8 @@ class NERInferenceWorker(QThread):
                 for item in to_infer:
                     item_id = item["id"]
                     url_val = item["url"]
-                    if url_val:
-                        res = results_map.get(item_id, {})
+                    if url_val and item.get("text", "").strip() and item_id in results_map:
+                        res = results_map[item_id]
                         db_records[url_val] = json.dumps({
                             "NER_PER": res.get("NER_PER", ""),
                             "NER_ORG": res.get("NER_ORG", ""),
@@ -242,7 +237,8 @@ class NERInferenceWorker(QThread):
                             "NER_MISC": res.get("NER_MISC", ""),
                             "_cats": ["LOCATION", "MISC", "ORGANIZATION", "PERSON"]
                         }, ensure_ascii=False)
-                database.save_model_cache("NER", model_hash, db_records)
+                if db_records:
+                    database.save_model_cache("NER", model_hash, db_records)
             else:
                 self.log_msg.emit(f"All {total} articles loaded from cache with matching config.")
 

@@ -4,12 +4,20 @@ import json
 import numpy as np
 from AnyQt.QtCore import pyqtSignal, QThread
 from Addons.Czech_journals.utils import funcs
+from Addons.Czech_journals.utils.corpus import (
+    parse_tagged_content,
+    resolve_text_variable,
+    extract_row_text,
+    rebuild_corpus_preserving_schema,
+    read_cj_state,
+    merge_cj_state,
+    CJ_STATE_META,
+)
 
 def extract_pos_tags_from_corpus(corpus, is_stopped_cb=None):
     if corpus is None or len(corpus) == 0:
         return []
     tags = set()
-    pos_pattern = re.compile(r'"(?:p|pos)":\s*"([^"]+)"')
     if hasattr(corpus, "domain") and hasattr(corpus.domain, "metas"):
         meta_names = [m.name for m in corpus.domain.metas]
         if "tagged_content" in meta_names:
@@ -18,28 +26,27 @@ def extract_pos_tags_from_corpus(corpus, is_stopped_cb=None):
                 for val in corpus.metas[:, col_idx]:
                     if is_stopped_cb and is_stopped_cb():
                         return []
-                    if val and val != "None":
-                        s = str(val).strip()
-                        if s:
-                            for raw_tag in pos_pattern.findall(s):
-                                for part in raw_tag.split():
-                                    cleaned = part.strip()
-                                    if cleaned.isalpha() and cleaned.isupper():
-                                        tags.add(cleaned)
+                    is_valid_schema, parsed_tokens = parse_tagged_content(val)
+                    if is_valid_schema:
+                        for tok in parsed_tokens:
+                            raw_tag = tok.get("p", "")
+                            for part in str(raw_tag).split():
+                                cleaned = part.strip()
+                                if cleaned.isalpha() and cleaned.isupper():
+                                    tags.add(cleaned)
             else:
                 for example in corpus:
                     if is_stopped_cb and is_stopped_cb():
                         return []
-                    row_dict = {m.name: example[m] for m in corpus.domain.metas}
-                    val = row_dict.get("tagged_content")
-                    if val and val != "None":
-                        s = str(val).strip()
-                        if s:
-                            for raw_tag in pos_pattern.findall(s):
-                                for part in raw_tag.split():
-                                    cleaned = part.strip()
-                                    if cleaned.isalpha() and cleaned.isupper():
-                                        tags.add(cleaned)
+                    val = example[corpus.domain.metas[col_idx]]
+                    is_valid_schema, parsed_tokens = parse_tagged_content(val)
+                    if is_valid_schema:
+                        for tok in parsed_tokens:
+                            raw_tag = tok.get("p", "")
+                            for part in str(raw_tag).split():
+                                cleaned = part.strip()
+                                if cleaned.isalpha() and cleaned.isupper():
+                                    tags.add(cleaned)
     if not tags and hasattr(corpus, "pos_tags") and corpus.pos_tags:
         for doc_tags in corpus.pos_tags:
             if is_stopped_cb and is_stopped_cb():
@@ -114,7 +121,16 @@ class CleanerWorker(QThread):
             min_len = self.settings.get("min_len", 0) if self.settings.get("use_min_len") else 0
             max_len = self.settings.get("max_len", 999) if self.settings.get("use_max_len") else 999
 
-            new_data_list = []
+            text_var = resolve_text_variable(self.corpus)
+            existing_state = read_cj_state(self.corpus)
+            cleaned_state_json = merge_cj_state(
+                existing_state,
+                text_role="filtered",
+                processing_state="cleaned",
+                producer="corpus_cleaner",
+            )
+
+            updated_rows = []
             total = len(self.corpus)
 
             for i, example in enumerate(self.corpus):
@@ -122,38 +138,33 @@ class CleanerWorker(QThread):
                     return
 
                 row_dict = {m.name: example[m] for m in self.corpus.domain.metas}
-
-                tagged_json_str = str(row_dict.get("tagged_content", ""))
-                original_text = str(row_dict.get("full_content", ""))
+                tagged_val = row_dict.get("tagged_content", "")
+                original_text = extract_row_text(self.corpus, i, text_var=text_var)
 
                 final_words = []
-                if tagged_json_str and tagged_json_str != "None" and tagged_json_str.strip():
-                    try:
-                        parsed = json.loads(tagged_json_str)
-                        if isinstance(parsed, list):
-                            for tok in parsed:
-                                if not isinstance(tok, dict):
-                                    continue
-                                target = tok.get("t", "")
-                                if not target or not isinstance(target, str):
-                                    continue
-                                pos = tok.get("p", "")
+                is_valid_schema, parsed_tokens = parse_tagged_content(tagged_val)
+                if is_valid_schema:
+                    for tok in parsed_tokens:
+                        target = tok.get("t", "")
+                        if not target:
+                            continue
+                        pos = tok.get("p", "")
 
-                                if has_pos_filter and pos not in allowed_pos:
-                                    continue
+                        if has_pos_filter and pos not in allowed_pos:
+                            continue
 
-                                if min_len > 0 and len(target) < min_len:
-                                    continue
-                                if max_len < 999 and len(target) > max_len:
-                                    continue
+                        if min_len > 0 and len(target) < min_len:
+                            continue
+                        if max_len < 999 and len(target) > max_len:
+                            continue
 
-                                final_words.append(target)
-                    except Exception:
-                        pass
+                        final_words.append(target)
 
-                if not final_words and not has_pos_filter:
+                if not is_valid_schema and not has_pos_filter:
                     for w in original_text.split():
                         clean_w = w.strip()
+                        if not clean_w:
+                            continue
                         if min_len > 0 and len(clean_w) < min_len:
                             continue
                         if max_len < 999 and len(clean_w) > max_len:
@@ -185,28 +196,30 @@ class CleanerWorker(QThread):
                         final_words = res
 
                 filtered_text = " ".join(final_words)
-                row_dict["filtered_content"] = filtered_text
-
-                if not self.settings.get("keep_original_text", True):
-                    row_dict.pop("full_content", None)
-                    row_dict.pop("body", None)
-
-                if not self.settings.get("keep_tagged_content", False):
-                    row_dict.pop("tagged_content", None)
-
-                for k, v in row_dict.items():
-                    if isinstance(v, np.float64):
-                        row_dict[k] = float(v)
-
-                new_data_list.append(row_dict)
+                upd = {
+                    "filtered_content": filtered_text,
+                    CJ_STATE_META: cleaned_state_json,
+                }
+                updated_rows.append(upd)
                 if not self.is_stopped:
                     self.progress.emit((i + 1) / total * 100)
 
             if self.is_stopped:
                 return
 
-            self.logger_callback(f"Cleaning complete. Outputting {len(new_data_list)} cleaned articles.")
-            result = funcs.transform_to_corpus(new_data_list)
+            drop_metas = []
+            if not self.settings.get("keep_original_text", True):
+                drop_metas.extend(["full_content", "body"])
+            if not self.settings.get("keep_tagged_content", False):
+                drop_metas.append("tagged_content")
+
+            self.logger_callback(f"Cleaning complete. Outputting {len(updated_rows)} cleaned articles.")
+            result = rebuild_corpus_preserving_schema(
+                self.corpus,
+                updated_rows,
+                drop_metas=drop_metas,
+                text_features_names=["filtered_content"],
+            )
             if not self.is_stopped:
                 self.finished.emit(result)
         except Exception as e:

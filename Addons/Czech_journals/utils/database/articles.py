@@ -25,8 +25,16 @@ def save_article(article_data: Dict[str, Any]) -> bool:
         
         if has_tags:
             c.execute('''
-                INSERT OR REPLACE INTO articles (url, domain, title, date_published, author, source, full_content, tagged_content)
+                INSERT INTO articles (url, domain, title, date_published, author, source, full_content, tagged_content)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(url) DO UPDATE SET
+                    domain = excluded.domain,
+                    title = excluded.title,
+                    date_published = excluded.date_published,
+                    author = excluded.author,
+                    source = excluded.source,
+                    full_content = excluded.full_content,
+                    tagged_content = excluded.tagged_content
             ''', (
                 article_data['url'], domain, title,
                 article_data.get('date') or article_data.get('date_published'),
@@ -35,8 +43,15 @@ def save_article(article_data: Dict[str, Any]) -> bool:
             ))
         else:
             c.execute('''
-                INSERT OR REPLACE INTO articles (url, domain, title, date_published, author, source, full_content)
+                INSERT INTO articles (url, domain, title, date_published, author, source, full_content)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(url) DO UPDATE SET
+                    domain = excluded.domain,
+                    title = excluded.title,
+                    date_published = excluded.date_published,
+                    author = excluded.author,
+                    source = excluded.source,
+                    full_content = excluded.full_content
             ''', (
                 article_data['url'], domain, title,
                 article_data.get('date') or article_data.get('date_published'),
@@ -84,43 +99,6 @@ def update_article_tags_batch(records: List[Tuple[str, str]]) -> bool:
     finally:
         conn.close()
 
-def update_article_ner(url: str, ner_per: str, ner_org: str, ner_loc: str, ner_misc: str, ner_config: str) -> bool:
-    init_db()
-    conn = get_connection()
-    c = conn.cursor()
-    try:
-        c.execute('''
-            UPDATE articles 
-            SET ner_per = ?, ner_org = ?, ner_loc = ?, ner_misc = ?, ner_config = ?
-            WHERE url = ?
-        ''', (ner_per, ner_org, ner_loc, ner_misc, ner_config, url))
-        conn.commit()
-        return c.rowcount > 0
-    except Exception:
-        return False
-    finally:
-        conn.close()
-
-def update_articles_ner_batch(records: list) -> bool:
-    if not records:
-        return True
-    init_db()
-    conn = get_connection()
-    c = conn.cursor()
-    try:
-        c.executemany('''
-            UPDATE articles 
-            SET ner_per = ?, ner_org = ?, ner_loc = ?, ner_misc = ?, ner_config = ?
-            WHERE url = ?
-        ''', [(r.get("ner_per", ""), r.get("ner_org", ""), r.get("ner_loc", ""), r.get("ner_misc", ""), r.get("ner_config", ""), r.get("url", "")) for r in records])
-        conn.commit()
-        return True
-    except Exception:
-        return False
-    finally:
-        conn.close()
-
-
 
 def filter_new_urls(urls: List[str]) -> List[str]:
     if not urls: return []
@@ -166,16 +144,6 @@ def classify_urls(urls: List[str]) -> Tuple[List[Dict[str, Any]], List[str]]:
 
 # --- DB TAB & UI SUPPORT FUNCTIONS ---
 
-def get_unique_domains() -> List[str]:
-    init_db()
-    conn = get_connection()
-    c = conn.cursor()
-    try:
-        c.execute("SELECT DISTINCT domain FROM articles WHERE domain IS NOT NULL")
-        return [row[0] for row in c.fetchall()]
-    except: return []
-    finally: conn.close()
-
 def get_domain_counts_filtered(start_date: datetime = None, end_date: datetime = None) -> Dict[str, int]:
     init_db()
     conn = get_connection()
@@ -214,11 +182,45 @@ def get_domain_breakdown_filtered(start_date: datetime = None, end_date: datetim
     except: return []
     finally: conn.close()
 
-def get_source_counts_filtered(start_date: datetime = None, end_date: datetime = None) -> Dict[str, int]:
-    """Compatibility function for news_scraper. Returns counts by source (now domain)."""
-    return get_domain_counts_filtered(start_date, end_date)
+def get_author_breakdown_filtered(start_date: datetime = None, end_date: datetime = None, domains: List[str] = None) -> List[Dict[str, Any]]:
+    init_db()
+    conn = get_connection()
+    c = conn.cursor()
+    where_sql, params = _build_query_parts(start_date, end_date, domains=domains)
+    try:
+        c.execute(f"""
+            SELECT COALESCE(NULLIF(TRIM(author), ''), 'Neznámý') as author,
+                   COUNT(*) as total_count,
+                   SUM(CASE WHEN tagged_content IS NOT NULL AND LENGTH(tagged_content) > 10 THEN 1 ELSE 0 END) as cached_count
+            FROM articles
+            {where_sql}
+            GROUP BY COALESCE(NULLIF(TRIM(author), ''), 'Neznámý')
+        """, params)
+        agg = {}
+        for row in c.fetchall():
+            raw_auth = row["author"]
+            if not raw_auth:
+                continue
+            tot = int(row["total_count"] or 0)
+            cached = int(row["cached_count"] or 0)
+            parts = [p.strip() for p in str(raw_auth).split(",") if p.strip()]
+            seen_in_row = set()
+            for p in parts:
+                if p in seen_in_row:
+                    continue
+                seen_in_row.add(p)
+                if p not in agg:
+                    agg[p] = {"author": p, "count": 0, "cached_count": 0}
+                agg[p]["count"] += tot
+                agg[p]["cached_count"] += cached
+        return sorted(agg.values(), key=lambda x: (-x["count"], x["author"].lower()))
+    except Exception:
+        return []
+    finally:
+        conn.close()
 
-def _build_query_parts(start_date=None, end_date=None, sources=None, domain=None, domains=None, cache_filter=2):
+
+def _build_query_parts(start_date=None, end_date=None, sources=None, domain=None, domains=None, authors=None, allow_coauthors=True, cache_filter=2):
     where_clauses = []
     params = []
     if start_date:
@@ -239,6 +241,25 @@ def _build_query_parts(start_date=None, end_date=None, sources=None, domain=None
         placeholders = ','.join(['?'] * len(domains))
         where_clauses.append(f"domain IN ({placeholders})")
         params.extend(domains)
+    if authors:
+        has_unknown = "Neznámý" in authors
+        named_authors = [a for a in authors if a != "Neznámý"]
+        auth_clauses = []
+        if allow_coauthors:
+            if named_authors:
+                norm_expr = "(',' || REPLACE(REPLACE(COALESCE(author, ''), ', ', ','), ' ,', ',') || ',')"
+                for a in named_authors:
+                    auth_clauses.append(f"{norm_expr} LIKE ?")
+                    params.append(f"%,{a},%")
+        else:
+            if named_authors:
+                placeholders = ','.join(['?'] * len(named_authors))
+                auth_clauses.append(f"(COALESCE(author, '') NOT LIKE '%,%' AND TRIM(COALESCE(author, '')) IN ({placeholders}))")
+                params.extend(named_authors)
+        if has_unknown:
+            auth_clauses.append("(author IS NULL OR TRIM(author) = '' OR TRIM(author) = 'Neznámý')")
+        if auth_clauses:
+            where_clauses.append("(" + " OR ".join(auth_clauses) + ")")
     if cache_filter == 0:
         where_clauses.append("tagged_content IS NOT NULL")
     elif cache_filter == 1:
@@ -246,16 +267,19 @@ def _build_query_parts(start_date=None, end_date=None, sources=None, domain=None
     where_sql = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
     return where_sql, params
 
-def fetch_articles_filtered(start_date=None, end_date=None, sources=None, limit=None, sort_newest=True, domain=None, domains=None, cache_filter=2, limit_mode=0):
+def fetch_articles_filtered(start_date=None, end_date=None, sources=None, limit=None, sort_newest=True, domain=None, domains=None, authors=None, allow_coauthors=True, cache_filter=2, limit_mode=0):
     init_db()
     conn = get_connection()
     c = conn.cursor()
-    where_sql, params = _build_query_parts(start_date, end_date, sources, domain=domain, domains=domains, cache_filter=cache_filter)
+    where_sql, params = _build_query_parts(start_date, end_date, sources, domain=domain, domains=domains, authors=authors, allow_coauthors=allow_coauthors, cache_filter=cache_filter)
     order = "DESC" if sort_newest else "ASC"
-    
+
     if limit:
         if limit_mode == 1:
             query = f"SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY domain ORDER BY date_published {order}) as rn FROM articles {where_sql}) WHERE rn <= ? ORDER BY date_published {order}"
+            params.append(limit)
+        elif limit_mode == 2:
+            query = f"SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY author ORDER BY date_published {order}) as rn FROM articles {where_sql}) WHERE rn <= ? ORDER BY date_published {order}"
             params.append(limit)
         else:
             query = f"SELECT * FROM articles {where_sql} ORDER BY date_published {order} LIMIT ?"
@@ -268,6 +292,9 @@ def fetch_articles_filtered(start_date=None, end_date=None, sources=None, limit=
         for row in c.fetchall():
             d = dict(row)
             d.pop("rn", None)
+            for k in ("title", "author", "source", "url", "domain", "full_content", "tagged_content"):
+                if k in d and d[k] is None:
+                    d[k] = ""
             rows.append(d)
         return rows
     except Exception:

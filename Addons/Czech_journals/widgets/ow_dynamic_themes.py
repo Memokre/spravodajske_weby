@@ -83,7 +83,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         baseline_corpus = Input("Baseline Corpus", Corpus) if Corpus else None
 
     class Outputs:
-        classified_target = Output("Classified Target", Corpus, default=True) if Corpus else None
+        classified_target = Output("Classified Target (Corpus)", Corpus, default=True) if Corpus else None
         themes_summary = Output("Themes Summary", Table)
         theme_timeline = Output("Theme Timeline", Table)
         selected_corpus = Output("Selected Corpus", Corpus) if Corpus else None
@@ -92,7 +92,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         processing_error = Msg("Dynamic themes computation failed: {}")
 
     class Warning(OWWidget.Warning):
-        no_baseline = Msg("No Baseline Corpus connected: themes are marked unverified.")
+        no_baseline = Msg("No Baseline Corpus connected: novelty scores are unavailable.")
 
     def __init__(self):
         super().__init__()

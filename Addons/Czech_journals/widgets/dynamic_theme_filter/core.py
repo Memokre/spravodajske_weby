@@ -38,7 +38,7 @@ def extract_theme_records(corpus):
         if not lbl:
             lbl = "Outlier" if st == "outlier" else "Unlabeled"
         if not st:
-            st = "outlier" if lbl == "Outlier" else "unverified"
+            st = "outlier" if lbl == "Outlier" else "unknown"
 
         records.append((lbl, st, nov))
 
@@ -68,17 +68,18 @@ def extract_theme_records(corpus):
 
 
 def evaluate_theme_filter(records, active_statuses, selected_themes, min_novelty=0.0):
-    matched = []
-    opposite = []
     status_set = {s.lower() for s in active_statuses}
     theme_set = set(selected_themes)
-    use_theme_filter = len(theme_set) > 0
+    if not theme_set or not status_set:
+        return [], list(range(len(records)))
 
+    matched = []
+    opposite = []
     for idx, (lbl, st, nov) in enumerate(records):
         ok = True
         if st not in status_set:
             ok = False
-        elif use_theme_filter and lbl not in theme_set:
+        elif lbl not in theme_set:
             ok = False
         elif min_novelty > 0.0:
             if nov is None or nov < min_novelty:

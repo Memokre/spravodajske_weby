@@ -15,7 +15,7 @@ Signals
 
 - **Matches Filter (Corpus)**: *(Default)* Filtered Corpus containing articles matching the active status, novelty, and theme selection.
 - **Selected Rules (Table)**: Summary table of active theme rules (`Theme_Label`, `Theme_Status`, `Article_Count`, `Novelty_Score`).
-- **Opposite Filter (Corpus)**: Complement Corpus containing all articles excluded by the active filter.
+- **Unmatched Filter (Corpus)**: Complement Corpus containing all articles excluded by the active filter.
 
 Description
 -----------

@@ -53,6 +53,10 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
     class Error(OWWidget.Error):
         processing_error = Msg("Distribution computation failed: {}")
 
+    class Warning(OWWidget.Warning):
+        target_substituted = Msg("Saved target '{}' is not in this corpus; switched to '{}'.")
+        no_targets = Msg("No supported distribution features found (Topics, Sentiment, or NER).")
+
     class Inputs:
         data = Input("Data (Corpus / Table)", Table, replaces=["Corpus", "Table"])
 
@@ -90,9 +94,17 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
         self.drawer.hide()
         self.v_info = detect_corpus_variables(self.corpus)
         self.available_targets = get_available_targets(self.v_info, self.corpus)
+        from Addons.Czech_journals.utils.corpus import count_distinct_ner_entities
+        ner_max = count_distinct_ner_entities(self.corpus, self.v_info)
+        self.spin_top_n.blockSignals(True)
+        self.spin_top_n.setMaximum(ner_max)
+        self.ner_top_n = self.spin_top_n.value()
+        self.spin_top_n.blockSignals(False)
 
         self.combo_target.blockSignals(True)
+        self.Warning.clear()
         self.combo_target.clear()
+        prev_target = self.target_type
         selected_idx = 0
         for i, (key, label) in enumerate(self.available_targets):
             self.combo_target.addItem(label, key)
@@ -101,6 +113,8 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
         if self.available_targets:
             self.combo_target.setCurrentIndex(selected_idx)
             self.target_type = self.available_targets[selected_idx][0]
+            if prev_target and prev_target != self.target_type:
+                self.Warning.target_substituted(prev_target, self.target_type)
         self.combo_target.blockSignals(False)
 
         if not self.corpus or len(self.corpus) == 0:
@@ -114,6 +128,7 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
             return
 
         if not self.available_targets:
+            self.Warning.no_targets()
             self._last_segments = []
             self._active_selection = []
             self.scroll_area.hide()

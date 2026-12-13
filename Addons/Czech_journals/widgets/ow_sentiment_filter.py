@@ -87,8 +87,8 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
         matching_corpus = Output("Matches Filter (Corpus)", Corpus, default=True)
         matching_table = Output("Matches Filter (Table)", Table)
         selected_rules = Output("Selected Rules (Table)", Table)
-        opposite_corpus = Output("Opposite Filter (Corpus)", Corpus)
-        opposite_table = Output("Opposite Filter (Table)", Table)
+        opposite_corpus = Output("Unmatched Filter (Corpus)", Corpus)
+        opposite_table = Output("Unmatched Filter (Table)", Table)
 
     class Warning(OWWidget.Warning):
         no_sentiment = Msg("Input lacks Sentiment metadata ('Polarity', 'Emotion', or 'sentiment_json'). Add a Sentiment Labeler widget before this step.")
@@ -205,6 +205,7 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
         self.lbl_summary.setStyleSheet("color: #475569; font-size: 11px; padding: 4px; font-weight: bold;")
         self.controlArea.layout().addWidget(self.lbl_summary)
 
+        self.controlArea.layout().addStretch()
         self.apply_btn = self.build_action_button("Apply Filter")
         self.apply_btn.clicked.connect(self.commit)
         self.controlArea.layout().addWidget(self.apply_btn)
@@ -370,7 +371,7 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
     def commit(self):
         if not self.corpus or not self.records:
             self._clear_outputs()
-            self.lbl_summary.setText("No corpus connected.")
+            self.lbl_summary.setText("Connect a Corpus enriched by Sentiment Labeler.")
             self._set_applied()
             return
 

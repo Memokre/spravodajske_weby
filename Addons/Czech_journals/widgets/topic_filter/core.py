@@ -97,7 +97,7 @@ def extract_and_update_settings(corpus, current_settings, topic_memory=None, is_
             del updated_memory[t_name]
 
     is_changed = new_topics_found or settings_migrated or stale_removed
-    return updated_settings, updated_memory, is_changed, True
+    return updated_settings, updated_memory, is_changed, len(values_per_topic) > 0
 
 
 def build_topic_ui_rows(widget):
@@ -151,8 +151,9 @@ def build_topic_ui_rows(widget):
 
         chk_top = QCheckBox("In Top")
         spin_top = QSpinBox()
-        spin_top.setRange(1, 20)
-        spin_top.setValue(top_x)
+        max_top = max(1, len(widget.topic_settings)) if widget.topic_settings else 10000
+        spin_top.setRange(1, max_top)
+        spin_top.setValue(min(top_x, max_top))
         
         chk_top.setChecked(rule == "top")
         spin_top.setEnabled(rule == "top")

@@ -21,7 +21,8 @@ from .universal_matrix.matrix_diagram import UniversalMatrixDiagram
 from .universal_matrix.data_processor import (
     detect_matrix_variables,
     get_available_matrix_axes,
-    compute_matrix_crosstab
+    compute_matrix_crosstab,
+    count_axis_distinct_values,
 )
 from .universal_matrix.workers import MatrixComputeWorker
 from .universal_matrix.ui_builder import build_matrix_ui
@@ -115,6 +116,8 @@ class OWUniversalMatrix(CzechJournalsWidgetBase):
             return r, c
 
         sorted_cands = [k for k in cardinality_rank if k in available_keys]
+        if not sorted_cands:
+            sorted_cands = list(available_keys)
         r = sorted_cands[0]
         c = sorted_cands[1] if len(sorted_cands) > 1 else sorted_cands[0]
         return r, c
@@ -165,12 +168,30 @@ class OWUniversalMatrix(CzechJournalsWidgetBase):
         self.combo_col.blockSignals(False)
 
         self._update_size_visibility()
+        self._update_spin_caps()
         self.recompute_matrix()
+
+    def _update_spin_caps(self):
+        row_max = count_axis_distinct_values(self.corpus, self.row_axis, self.v_info)
+        col_max = count_axis_distinct_values(self.corpus, self.col_axis, self.v_info)
+        self.spin_row_size.blockSignals(True)
+        self.spin_col_size.blockSignals(True)
+        self.spin_matrix_size.blockSignals(True)
+        self.spin_row_size.setMaximum(row_max)
+        self.spin_col_size.setMaximum(col_max)
+        self.spin_matrix_size.setMaximum(row_max)
+        self.row_size = self.spin_row_size.value()
+        self.col_size = self.spin_col_size.value()
+        self.matrix_size = self.spin_matrix_size.value()
+        self.spin_row_size.blockSignals(False)
+        self.spin_col_size.blockSignals(False)
+        self.spin_matrix_size.blockSignals(False)
 
     def _on_axis_changed(self):
         self.row_axis = self.combo_row.currentData()
         self.col_axis = self.combo_col.currentData()
         self._update_size_visibility()
+        self._update_spin_caps()
         self._debounce_timer.start()
 
     def _on_params_changed(self):

@@ -91,8 +91,8 @@ class OWDynamicThemeFilter(CzechJournalsWidgetBase):
         matches_corpus = Output("Matches Filter (Corpus)", Corpus, default=True)
         matches_table = Output("Matches Filter (Table)", Table)
         selected_rules = Output("Selected Rules (Table)", Table)
-        opposite_corpus = Output("Opposite Filter (Corpus)", Corpus)
-        opposite_table = Output("Opposite Filter (Table)", Table)
+        opposite_corpus = Output("Unmatched Filter (Corpus)", Corpus)
+        opposite_table = Output("Unmatched Filter (Table)", Table)
 
     class Warning(OWWidget.Warning):
         no_themes = Msg("Input lacks 'theme_label' or 'theme_status'. Add a Dynamic Themes widget before this step.")
@@ -132,7 +132,7 @@ class OWDynamicThemeFilter(CzechJournalsWidgetBase):
         if self.corpus is None or len(self.corpus) == 0:
             self.themes_table.setRowCount(0)
             self._update_status_counts({})
-            self.lbl_summary.setText("No corpus connected.")
+            self.lbl_summary.setText("Connect a Corpus from Dynamic Themes.")
             self._clear_outputs()
             return
 

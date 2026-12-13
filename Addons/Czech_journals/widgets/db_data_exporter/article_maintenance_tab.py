@@ -237,16 +237,17 @@ class ArticleMaintenanceTab(QWidget):
     def _on_dom_counts_error(self, err_msg):
         self.combo_domain.set_options([], [])
         self.btn_delete.setEnabled(False)
-        self.main_widget.log_activity(f"Domain stats error: {err_msg}")
+        self.main.log_activity(f"Domain stats error: {err_msg}")
 
     def _on_dom_counts_loaded(self, stats):
-        if not stats:
+        domain_stats = stats.get("domains", []) if isinstance(stats, dict) else (stats or [])
+        if not domain_stats:
             self.combo_domain.set_options([], [])
             self.btn_delete.setEnabled(False)
             return
         self.btn_delete.setEnabled(True)
         prev = set(self.combo_domain.get_selected())
-        opts = [(s["domain"], f"{s['domain']} ({s['count']})") for s in stats]
+        opts = [(s["domain"], f"{s['domain']} ({s['count']})") for s in domain_stats]
         selected = [d for d, _ in opts if d in prev] if prev else [d for d, _ in opts]
         if not selected:
             selected = [d for d, _ in opts]

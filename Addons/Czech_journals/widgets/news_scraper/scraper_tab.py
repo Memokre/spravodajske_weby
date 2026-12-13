@@ -6,6 +6,7 @@ from AnyQt.QtGui import QIcon, QColor, QPixmap, QPainter, QFont
 from AnyQt.QtCore import Qt, QSize
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.news_scraper import orchestrator as news_orchestrator
+from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_danger, style_button_utility
 
 class ScraperTab(QWidget):
     def __init__(self, parent_tab, main_widget):
@@ -45,25 +46,42 @@ class ScraperTab(QWidget):
         title_layout.addWidget(self.btn_legend)
         box_source.layout().addLayout(title_layout)
 
-        self.chk_all = QCheckBox("SELECT ALL")
-        self.chk_all.setStyleSheet("font-weight: bold; margin-bottom: 5px;")
-        self.chk_all.stateChanged.connect(self.on_all_changed)
-        box_source.layout().addWidget(self.chk_all)
+        sel_row = QHBoxLayout()
+        self.btn_select_all = QPushButton("All")
+        self.btn_select_all.setFixedHeight(22)
+        self.btn_select_all.clicked.connect(lambda: self._set_all_checked(True))
+        self.btn_select_none = QPushButton("None")
+        self.btn_select_none.setFixedHeight(22)
+        self.btn_select_none.clicked.connect(lambda: self._set_all_checked(False))
+        self.lbl_selected_count = QLabel("0 / 0 selected")
+        self.lbl_selected_count.setStyleSheet("color: #64748B; font-size: 11px;")
+        sel_row.addWidget(self.btn_select_all)
+        sel_row.addWidget(self.btn_select_none)
+        sel_row.addStretch()
+        sel_row.addWidget(self.lbl_selected_count)
+        box_source.layout().addLayout(sel_row)
 
-        self.source_list = QListWidget()
-        self.source_list.itemChanged.connect(self.on_item_changed)
-        
+        lists_layout = QHBoxLayout()
+        lists_layout.setSpacing(6)
+        self.source_list_left = QListWidget()
+        self.source_list_right = QListWidget()
+        self.source_list_left.itemChanged.connect(self.on_item_changed)
+        self.source_list_right.itemChanged.connect(self.on_item_changed)
+        lists_layout.addWidget(self.source_list_left)
+        lists_layout.addWidget(self.source_list_right)
+
         self.refresh_sources()
-        box_source.layout().addWidget(self.source_list)
+        box_source.layout().addLayout(lists_layout)
         self.main_layout.addWidget(box_source)
 
-        # Row 2: Configuration
         box_settings = gui.widgetBox(self, "Settings")
-        
+
         chk_box = gui.hBox(box_settings)
-        gui.checkBox(chk_box, self.main, "match_urls_from_db", 
-                     label="Match URLs from DB",
-                     tooltip="If activated, already scraped articles found again will be returned from the database.")
+        gui.checkBox(
+            chk_box, self.main, "only_new_articles",
+            label="NEW ARTICLES ONLY",
+            tooltip="If activated, only articles not already in the database are scraped."
+        )
         
         gui.checkBox(chk_box, self.main, "fill_from_db", 
                      label="Fill missing from DB",
@@ -104,7 +122,7 @@ class ScraperTab(QWidget):
         self.btn_save_startup = QPushButton("💾")
         self.btn_save_startup.setFixedSize(40, 40)
         self.btn_save_startup.setToolTip("Save these settings to run automatically when workflow opens")
-        self.btn_save_startup.setStyleSheet("QPushButton { background-color: #607D8B; color: white; border-radius: 4px; font-size: 18px; }")
+        style_button_utility(self.btn_save_startup, font_size=18)
         self.btn_save_startup.clicked.connect(self.save_startup_action)
         
         control_layout.addWidget(self.btn_toggle, 1)
@@ -112,26 +130,42 @@ class ScraperTab(QWidget):
         
         box_control.layout().addLayout(control_layout)
         self.update_button_style(scraping=False)
+        self.main_layout.addStretch()
         self.main_layout.addWidget(box_control)
+
+    def _iter_source_items(self):
+        for lst in (self.source_list_left, self.source_list_right):
+            for i in range(lst.count()):
+                yield lst.item(i)
+
+    def _update_selected_count_label(self):
+        items = list(self._iter_source_items())
+        checked = sum(1 for it in items if it.checkState() == Qt.Checked)
+        self.lbl_selected_count.setText(f"{checked} / {len(items)} selected")
 
     def toggle_parallel_tabs(self):
         if hasattr(self, "spin_tabs"):
             self.spin_tabs.setEnabled(self.main.is_multi)
 
     def refresh_sources(self):
-        self.source_list.clear()
-        hardcoded_sources = news_orchestrator.get_available_sources()
-        for src in hardcoded_sources:
+        self._updating = True
+        self.source_list_left.clear()
+        self.source_list_right.clear()
+        hardcoded_sources = sorted(news_orchestrator.get_available_sources(), key=lambda s: s.lower())
+        mid = (len(hardcoded_sources) + 1) // 2
+        for idx, src in enumerate(hardcoded_sources):
             item = QListWidgetItem(f"🔒 {src}")
             item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-            identifier = src
-            if identifier in self.main.scraper_selected_sources:
+            if src in self.main.scraper_selected_sources:
                 item.setCheckState(Qt.Checked)
             else:
                 item.setCheckState(Qt.Unchecked)
             item.setData(Qt.UserRole, ("hardcoded", src))
             item.setIcon(self.create_dot_icon("gray"))
-            self.source_list.addItem(item)
+            target_list = self.source_list_left if idx < mid else self.source_list_right
+            target_list.addItem(item)
+        self._updating = False
+        self._update_selected_count_label()
 
     def create_dot_icon(self, color_name):
         size = 12
@@ -172,19 +206,12 @@ class ScraperTab(QWidget):
 
     def update_button_style(self, scraping=False):
         if hasattr(self, '_db_error_state') and self._db_error_state: return
-        color = "#f44336" if scraping else "#ea580c"
-        hover_color = "#d32f2f" if scraping else "#c2410c"
         text = "STOP SCRAPING" if scraping else "START SCRAPING"
         self.btn_toggle.setText(text)
-        style = f"""
-            QPushButton {{
-                background-color: {color}; color: white; font-weight: bold; padding: 10px; border-radius: 4px;
-            }}
-            QPushButton:hover {{
-                background-color: {hover_color};
-            }}
-        """
-        self.btn_toggle.setStyleSheet(style)
+        if scraping:
+            style_button_danger(self.btn_toggle, font_size=12)
+        else:
+            style_button_primary(self.btn_toggle, font_size=12)
 
     def show_db_error(self):
         self._db_error_state = True
@@ -238,7 +265,7 @@ class ScraperTab(QWidget):
             "sources": selected,
             "limit": self.spin_limit.value(),
             "limit_mode": limit_mode,
-            "match_urls_from_db": getattr(self.main, "match_urls_from_db", True),
+            "only_new_articles": getattr(self.main, "only_new_articles", False),
             "fill_from_db": getattr(self.main, "fill_from_db", False),
             "is_multi": is_multi,
             "num_threads": num_threads,
@@ -261,8 +288,7 @@ class ScraperTab(QWidget):
             self.btn_toggle.setEnabled(True)
             return
 
-        for i in range(self.source_list.count()):
-            item = self.source_list.item(i)
+        for item in self._iter_source_items():
             if item.checkState() == Qt.Checked:
                 item.setIcon(self.create_dot_icon("gray"))
 
@@ -280,10 +306,7 @@ class ScraperTab(QWidget):
         self.main.stop_scraping()
 
     def update_status(self, source_id, color):
-        for i in range(self.source_list.count()):
-            item = self.source_list.item(i)
-            # source_id matches the identifier in UserRole data tuple (type, identifier)
-            # Sometimes we just have the name. Let's match by the identifier
+        for item in self._iter_source_items():
             if item.data(Qt.UserRole)[1] == source_id:
                 item.setIcon(self.create_dot_icon(color))
                 break
@@ -293,35 +316,38 @@ class ScraperTab(QWidget):
         self.update_button_style(scraping=False)
         self.btn_toggle.setEnabled(True)
         if statuses:
-            for i in range(self.source_list.count()):
-                item = self.source_list.item(i)
+            for item in self._iter_source_items():
                 domain = item.data(Qt.UserRole)[1]
                 if domain in statuses:
                     item.setIcon(self.create_dot_icon(statuses[domain]))
 
-    def on_all_changed(self, state):
-        if self._updating: return
+    def _set_all_checked(self, checked):
+        if self._updating:
+            return
         self._updating = True
-        for i in range(self.source_list.count()):
-            self.source_list.item(i).setCheckState(state)
+        state = Qt.Checked if checked else Qt.Unchecked
+        for item in self._iter_source_items():
+            item.setCheckState(state)
         self._updating = False
+        self._sync_selected_sources()
+
+    def _sync_selected_sources(self):
+        selected = [
+            it.data(Qt.UserRole)[1]
+            for it in self._iter_source_items()
+            if it.checkState() == Qt.Checked
+        ]
+        self.main.scraper_selected_sources = selected
+        self._update_selected_count_label()
 
     def on_item_changed(self, item):
-        if self._updating: return
-        self._updating = True
-        all_checked = all(self.source_list.item(i).checkState() == Qt.Checked for i in range(self.source_list.count()))
-        self.chk_all.setChecked(all_checked)
-        self._updating = False
-        
-        selected = []
-        for i in range(self.source_list.count()):
-            it = self.source_list.item(i)
-            if it.checkState() == Qt.Checked:
-                selected.append(it.data(Qt.UserRole)[1])
-        self.main.scraper_selected_sources = selected
+        if self._updating:
+            return
+        self._sync_selected_sources()
 
     def get_selected_sources(self):
-        # Returns a list of tuples (type, identifier)
-        return [self.source_list.item(i).data(Qt.UserRole) 
-                for i in range(self.source_list.count()) 
-                if self.source_list.item(i).checkState() == Qt.Checked]
+        return [
+            it.data(Qt.UserRole)
+            for it in self._iter_source_items()
+            if it.checkState() == Qt.Checked
+        ]

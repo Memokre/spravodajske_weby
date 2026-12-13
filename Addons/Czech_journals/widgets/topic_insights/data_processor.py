@@ -1,6 +1,7 @@
 import os
 import json
 import re
+import hashlib
 import numpy as np
 from Orange.data import Table, Domain, StringVariable, ContinuousVariable
 
@@ -116,8 +117,9 @@ def apply_topic_map(raw_topics, model_config, limit=30):
             continue
 
         if label not in grouped:
+            digest = hashlib.md5(label.encode("utf-8")).hexdigest()[:12]
             grouped[label] = {
-                "id": f"grouped_{abs(hash(label))}",
+                "id": f"grouped_{digest}",
                 "tid": tid,
                 "tids": [tid],
                 "name": label,
@@ -494,7 +496,3 @@ def create_topic_summary_table(matched_topics):
     X = np.array(data_rows, dtype=float)
     M = np.array(meta_rows, dtype=object)
     return Table.from_numpy(domain, X=X, metas=M)
-
-
-def create_topic_words_table(matched_topics):
-    return create_term_topic_matrix(matched_topics)

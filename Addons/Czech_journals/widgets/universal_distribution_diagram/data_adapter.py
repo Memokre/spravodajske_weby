@@ -222,9 +222,17 @@ def extract_emotion(corpus, v_info, mode, sub_mode, inst=None):
         if s_json and "emotion" in s_json:
             probs = s_json["emotion"].get("probs", {})
         if not probs:
+            emo_var_map = {
+                "joy": "p_joy",
+                "sadness": "p_sad",
+                "anger": "p_ang",
+                "fear": "p_fear",
+                "disgust": "p_disg",
+                "neutral": "p_neu_emo",
+            }
             p_dict = {}
             for k in emo_keys:
-                var_key = f"p_{k}" if k != "neutral" else "p_neu_emo"
+                var_key = emo_var_map.get(k, f"p_{k}")
                 var_ref = v_info.get(var_key)
                 if var_ref:
                     val = get_inst_val(inst, var_ref)
@@ -290,9 +298,17 @@ def extract_emotion(corpus, v_info, mode, sub_mode, inst=None):
         if s_json and "emotion" in s_json:
             p = s_json["emotion"].get("probs", {})
         if not p and v_info.get("p_joy"):
+            emo_var_map = {
+                "joy": "p_joy",
+                "sadness": "p_sad",
+                "anger": "p_ang",
+                "fear": "p_fear",
+                "disgust": "p_disg",
+                "neutral": "p_neu_emo",
+            }
             p_dict = {}
             for k in emo_keys:
-                var_key = f"p_{k}" if k != "neutral" else "p_neu_emo"
+                var_key = emo_var_map.get(k, f"p_{k}")
                 var_ref = v_info.get(var_key)
                 if var_ref:
                     val = get_inst_val(row, var_ref)

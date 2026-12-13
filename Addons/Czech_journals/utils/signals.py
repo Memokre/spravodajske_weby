@@ -24,11 +24,3 @@ def to_corpus_and_table(source_data, indices=None):
 
 class TopicModelConfig(dict):
     pass
-
-
-class NERConfig(dict):
-    pass
-
-
-class BaselineProfile(dict):
-    pass

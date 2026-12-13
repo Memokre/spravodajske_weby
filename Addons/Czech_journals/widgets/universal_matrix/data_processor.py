@@ -37,6 +37,18 @@ def get_available_matrix_axes(v_info, corpus=None):
         axes.extend(discover_usable_domain_targets(corpus, v_info=v_info, allow_continuous=False))
     return axes
 
+def count_axis_distinct_values(corpus, axis_id, v_info):
+    if corpus is None or len(corpus) == 0 or not axis_id:
+        return 10000
+    all_vars = list(corpus.domain.variables) + list(corpus.domain.metas)
+    seen = set()
+    for row in corpus:
+        items = extract_axis_items_from_row(row, axis_id, v_info, all_vars)
+        if items:
+            seen.update(items.keys())
+    return max(3, len(seen)) if seen else 10000
+
+
 def extract_axis_items_from_row(row, axis_id, v_info, all_vars=None):
     if axis_id == "TOPICS":
         var_ref = v_info.get("topics")

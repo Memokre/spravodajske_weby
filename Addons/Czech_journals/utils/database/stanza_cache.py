@@ -1,35 +1,50 @@
 from .core import init_db, get_connection, get_cache_limits
 
-def get_lemmas_batch(raw_texts):
+def _ns_key(raw_text, namespace="lemmatizer"):
+    if not namespace or namespace == "lemmatizer":
+        return raw_text
+    return f"{namespace}\x00{raw_text}"
+
+
+def _un_ns_key(stored_key, namespace="lemmatizer"):
+    if not namespace or namespace == "lemmatizer":
+        return stored_key
+    prefix = f"{namespace}\x00"
+    if stored_key.startswith(prefix):
+        return stored_key[len(prefix):]
+    return stored_key
+
+
+def get_lemmas_batch(raw_texts, namespace="lemmatizer"):
     if not raw_texts:
         return {}
     init_db()
     conn = get_connection()
     c = conn.cursor()
     try:
-        unique_texts = list(set(raw_texts))
+        unique_keys = list({_ns_key(t, namespace) for t in raw_texts})
         results = {}
-        # SQLite max variables is usually 999, so we chunk in 500s
-        for chunk_start in range(0, len(unique_texts), 500):
-            chunk = unique_texts[chunk_start:chunk_start + 500]
+        for chunk_start in range(0, len(unique_keys), 500):
+            chunk = unique_keys[chunk_start:chunk_start + 500]
             placeholders = ','.join(['?'] * len(chunk))
-            
+
             c.execute(f"SELECT raw_text, lemma_text, pos_tag FROM stanza_cache WHERE raw_text IN ({placeholders})", chunk)
             rows = c.fetchall()
-            
+
             if rows:
                 hit_texts = []
                 for row in rows:
-                    results[row['raw_text']] = {'lemma': row['lemma_text'], 'pos': row['pos_tag']}
+                    orig_raw = _un_ns_key(row['raw_text'], namespace)
+                    results[orig_raw] = {'lemma': row['lemma_text'], 'pos': row['pos_tag']}
                     hit_texts.append(row['raw_text'])
-                
+
                 hit_placeholders = ','.join(['?'] * len(hit_texts))
                 c.execute(
                     f"UPDATE stanza_cache SET last_accessed = CURRENT_TIMESTAMP "
                     f"WHERE raw_text IN ({hit_placeholders}) AND last_accessed < datetime('now', '-16 hours')",
                     hit_texts,
                 )
-        
+
         conn.commit()
         return results
     except Exception as e:
@@ -38,7 +53,7 @@ def get_lemmas_batch(raw_texts):
     finally:
         conn.close()
 
-def save_lemmas_batch(mapping_data):
+def save_lemmas_batch(mapping_data, namespace="lemmatizer"):
     if not mapping_data:
         return
     init_db()
@@ -47,8 +62,13 @@ def save_lemmas_batch(mapping_data):
     try:
         to_insert = []
         for raw, data in mapping_data.items():
-            to_insert.append((raw, data.get('lemma', ''), data.get('pos', '')))
-            
+            lemma_val = data.get('lemma', '')
+            pos_val = data.get('pos', '')
+            if raw and lemma_val:
+                to_insert.append((_ns_key(raw, namespace), lemma_val, pos_val))
+        if not to_insert:
+            return
+
         c.executemany('''
             INSERT OR REPLACE INTO stanza_cache (raw_text, lemma_text, pos_tag, last_accessed)
             VALUES (?, ?, ?, CURRENT_TIMESTAMP)

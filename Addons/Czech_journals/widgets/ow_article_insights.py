@@ -1,5 +1,5 @@
 from Orange.data import Table
-from Orange.widgets.widget import OWWidget, Input, Output
+from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets.settings import Setting
 
 from Addons.Czech_journals.utils.signals import Corpus
@@ -35,6 +35,9 @@ class OWArticleInsights(CzechJournalsWidgetBase):
     class Outputs:
         corpus = Output("Corpus", Corpus, default=True) if Corpus else None
         flattened_table = Output("Flattened Table", Table)
+
+    class Warning(CzechJournalsWidgetBase.Warning):
+        missing_features = Msg('Add "{}" to get missing data.')
 
     def __init__(self):
         super().__init__()

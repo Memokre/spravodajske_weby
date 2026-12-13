@@ -5,6 +5,7 @@ from AnyQt.QtWidgets import (
 from AnyQt.QtCore import QThread, pyqtSignal
 from Orange.widgets import gui
 from Addons.Czech_journals.utils import database
+from Addons.Czech_journals.widgets.common.style import style_button_outline_warning
 
 
 class VacuumWorker(QThread):
@@ -97,72 +98,55 @@ class MaintenanceTab(QWidget):
         box_cache.layout().addLayout(btn_grid)
         layout.addWidget(box_cache)
 
-        box_age = gui.widgetBox(self, "Clear Old Cache & Tagged Content")
-        age_row = QHBoxLayout()
-        age_row.setSpacing(8)
+        box_age = gui.widgetBox(self, "Clear Cache")
 
-        age_label = QLabel("Not accessed in last")
-        age_label.setStyleSheet("font-size: 12px;")
-        age_row.addWidget(age_label)
+        def _add_age_row(label_text, default_days, btn_text, clear_cb, refresh_cb):
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            lbl = QLabel(label_text)
+            lbl.setStyleSheet("font-size: 12px;")
+            row.addWidget(lbl)
+            spin = QSpinBox()
+            spin.setMinimum(1)
+            spin.setMaximum(365)
+            spin.setValue(default_days)
+            spin.setSuffix(" days")
+            spin.setFixedWidth(85)
+            row.addWidget(spin)
+            row.addStretch()
+            btn = QPushButton(btn_text)
+            btn.setFixedHeight(28)
+            style_button_outline_warning(btn)
+            btn.clicked.connect(clear_cb)
+            row.addWidget(btn)
+            box_age.layout().addLayout(row)
+            count_lbl = QLabel("Select a timeframe to see how many entries qualify.")
+            count_lbl.setStyleSheet("font-size: 11px; color: #555; padding: 0;")
+            box_age.layout().addWidget(count_lbl)
+            spin.valueChanged.connect(refresh_cb)
+            return spin, btn, count_lbl
 
-        self.spin_days = QSpinBox()
-        self.spin_days.setMinimum(1)
-        self.spin_days.setMaximum(365)
-        self.spin_days.setValue(7)
-        self.spin_days.setSuffix(" days")
-        self.spin_days.setFixedWidth(85)
-        age_row.addWidget(self.spin_days)
-
-        age_row.addStretch()
-
-        self.btn_clear_old_cache = QPushButton("Clear Old Cache Entries")
-        self.btn_clear_old_cache.setFixedHeight(28)
-        self.btn_clear_old_cache.setStyleSheet(
-            "background-color: #fff3e0; border: 1px solid #e65100; border-radius: 4px; "
-            "font-weight: 500; color: #e65100; padding: 0 10px;"
+        self.spin_word_days, self.btn_clear_old_word, self.lbl_word_count = _add_age_row(
+            "Stanza Word Cache not accessed in last",
+            7,
+            "Clear Word Cache",
+            self.confirm_clear_old_word_cache,
+            self.refresh_old_word_cache_count,
         )
-        self.btn_clear_old_cache.clicked.connect(self.confirm_clear_old_cache)
-        age_row.addWidget(self.btn_clear_old_cache)
-
-        box_age.layout().addLayout(age_row)
-
-        self.lbl_old_count = QLabel("Select a timeframe to see how many entries qualify.")
-        self.lbl_old_count.setStyleSheet("font-size: 11px; color: #555; padding: 0;")
-        box_age.layout().addWidget(self.lbl_old_count)
-
-        self.spin_days.valueChanged.connect(self.refresh_old_cache_count)
-
-        tagged_row = QHBoxLayout()
-        tagged_row.setSpacing(8)
-        tagged_label = QLabel("Tagged content older than")
-        tagged_label.setStyleSheet("font-size: 12px;")
-        tagged_row.addWidget(tagged_label)
-
-        self.spin_tagged_days = QSpinBox()
-        self.spin_tagged_days.setMinimum(1)
-        self.spin_tagged_days.setMaximum(365)
-        self.spin_tagged_days.setValue(30)
-        self.spin_tagged_days.setSuffix(" days")
-        self.spin_tagged_days.setFixedWidth(85)
-        tagged_row.addWidget(self.spin_tagged_days)
-
-        tagged_row.addStretch()
-
-        self.btn_clear_old_tagged = QPushButton("Clear Old Tagged Content")
-        self.btn_clear_old_tagged.setFixedHeight(28)
-        self.btn_clear_old_tagged.setStyleSheet(
-            "background-color: #fff3e0; border: 1px solid #e65100; border-radius: 4px; "
-            "font-weight: 500; color: #e65100; padding: 0 10px;"
+        self.spin_model_days, self.btn_clear_old_model, self.lbl_model_count = _add_age_row(
+            "Model Cache not accessed in last",
+            7,
+            "Clear Model Cache",
+            self.confirm_clear_old_model_cache,
+            self.refresh_old_model_cache_count,
         )
-        self.btn_clear_old_tagged.clicked.connect(self.confirm_clear_old_tagged)
-        tagged_row.addWidget(self.btn_clear_old_tagged)
-        box_age.layout().addLayout(tagged_row)
-
-        self.lbl_old_tagged_count = QLabel("Select a timeframe to see how many articles qualify.")
-        self.lbl_old_tagged_count.setStyleSheet("font-size: 11px; color: #555; padding: 0;")
-        box_age.layout().addWidget(self.lbl_old_tagged_count)
-
-        self.spin_tagged_days.valueChanged.connect(self.refresh_old_tagged_count)
+        self.spin_tagged_days, self.btn_clear_old_tagged, self.lbl_old_tagged_count = _add_age_row(
+            "Tagged Content older than",
+            30,
+            "Clear Tagged Content",
+            self.confirm_clear_old_tagged,
+            self.refresh_old_tagged_count,
+        )
 
         layout.addWidget(box_age)
 
@@ -326,44 +310,67 @@ class MaintenanceTab(QWidget):
                 self.main.log_activity(f"Error clearing {name}: {e}")
                 QMessageBox.critical(self, "Error", f"Failed to clear {name}: {e}")
 
-    def confirm_clear_old_cache(self):
-        days = self.spin_days.value()
+    def confirm_clear_old_word_cache(self):
+        days = self.spin_word_days.value()
         confirmed, do_vacuum = self._confirm_with_vacuum_option(
-            "Confirm Old Cache Deletion",
-            f"Delete all model & word cache entries not accessed in the last {days} day(s)?\n\nRaw scraped articles will remain preserved.",
+            "Confirm Word Cache Deletion",
+            f"Delete all Stanza Word Cache entries not accessed in the last {days} day(s)?\n\nRaw scraped articles will remain preserved.",
         )
         if not confirmed:
             return
         try:
-            model_deleted, stanza_deleted = database.clear_model_cache_older_than(days)
-            total = model_deleted + stanza_deleted
-            self.main.log_activity(
-                f"Cleared {model_deleted} model + {stanza_deleted} word cache entries older than {days} days."
-            )
+            deleted = database.clear_stanza_cache_older_than(days)
+            self.main.log_activity(f"Cleared {deleted:,} Stanza Word Cache entries older than {days} days.")
             self.update_storage_size_label()
-            self.refresh_old_cache_count()
+            self.refresh_old_word_cache_count()
             if hasattr(self.main, "export_tab"):
                 self.main.export_tab.refresh_export_ui()
-            QMessageBox.information(
-                self, "Done",
-                f"Removed {total} entries ({model_deleted} model, {stanza_deleted} word cache) "
-                f"not accessed in the last {days} day(s)."
-            )
+            QMessageBox.information(self, "Done", f"Removed {deleted:,} Stanza Word Cache entries not accessed in the last {days} day(s).")
             self._run_vacuum_if_requested(do_vacuum)
         except Exception as e:
-            self.main.log_activity(f"Error clearing old cache: {e}")
-            QMessageBox.critical(self, "Error", f"Failed to clear old cache: {e}")
+            self.main.log_activity(f"Error clearing old word cache: {e}")
+            QMessageBox.critical(self, "Error", f"Failed to clear old word cache: {e}")
+
+    def confirm_clear_old_model_cache(self):
+        days = self.spin_model_days.value()
+        confirmed, do_vacuum = self._confirm_with_vacuum_option(
+            "Confirm Model Cache Deletion",
+            f"Delete all Model Cache entries not accessed in the last {days} day(s)?\n\nRaw scraped articles will remain preserved.",
+        )
+        if not confirmed:
+            return
+        try:
+            deleted = database.clear_model_cache_only_older_than(days)
+            self.main.log_activity(f"Cleared {deleted:,} Model Cache entries older than {days} days.")
+            self.update_storage_size_label()
+            self.refresh_old_model_cache_count()
+            if hasattr(self.main, "export_tab"):
+                self.main.export_tab.refresh_export_ui()
+            QMessageBox.information(self, "Done", f"Removed {deleted:,} Model Cache entries not accessed in the last {days} day(s).")
+            self._run_vacuum_if_requested(do_vacuum)
+        except Exception as e:
+            self.main.log_activity(f"Error clearing old model cache: {e}")
+            QMessageBox.critical(self, "Error", f"Failed to clear old model cache: {e}")
+
+    def refresh_old_word_cache_count(self):
+        days = self.spin_word_days.value()
+        try:
+            cnt = database.count_stanza_cache_older_than(days)
+            self.lbl_word_count.setText(f"{cnt:,} entries qualify")
+        except Exception:
+            self.lbl_word_count.setText("Could not fetch count.")
+
+    def refresh_old_model_cache_count(self):
+        days = self.spin_model_days.value()
+        try:
+            cnt = database.count_model_cache_only_older_than(days)
+            self.lbl_model_count.setText(f"{cnt:,} entries qualify")
+        except Exception:
+            self.lbl_model_count.setText("Could not fetch count.")
 
     def refresh_old_cache_count(self):
-        days = self.spin_days.value()
-        try:
-            model_count, stanza_count = database.count_cache_older_than(days)
-            total = model_count + stanza_count
-            self.lbl_old_count.setText(
-                f"{total} entries qualify ({model_count} model, {stanza_count} word cache)"
-            )
-        except Exception:
-            self.lbl_old_count.setText("Could not fetch count.")
+        self.refresh_old_word_cache_count()
+        self.refresh_old_model_cache_count()
 
     def refresh_old_tagged_count(self):
         days = self.spin_tagged_days.value()

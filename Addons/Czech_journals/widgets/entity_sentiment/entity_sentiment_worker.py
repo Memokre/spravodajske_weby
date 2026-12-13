@@ -83,9 +83,10 @@ def main():
     all_mentions = []
     total_articles = len(articles)
 
-    for doc_id, art in enumerate(articles):
+    for idx, art in enumerate(articles):
+        doc_id = art.get("id", idx)
         text = art.get("text", "")
-        url = art.get("url", f"doc_{doc_id}")
+        url = art.get("url", "")
         title = art.get("title", "")
         if not text:
             continue
@@ -156,9 +157,9 @@ def main():
                                 "sentence_idx": global_s_idx
                             })
 
-        if doc_id % 10 == 0 or doc_id == total_articles - 1:
-            pct = 10 + int(50.0 * (doc_id + 1) / total_articles)
-            print(json.dumps({"type": "progress", "value": pct, "msg": f"Scanned {doc_id + 1}/{total_articles} articles ({len(all_mentions)} mentions found)..."}), flush=True)
+        if idx % 10 == 0 or idx == total_articles - 1:
+            pct = 10 + int(50.0 * (idx + 1) / total_articles)
+            print(json.dumps({"type": "progress", "value": pct, "msg": f"Scanned {idx + 1}/{total_articles} articles ({len(all_mentions)} mentions found)..."}), flush=True)
 
     if not all_mentions:
         print(json.dumps({"type": "done", "mentions": []}), flush=True)

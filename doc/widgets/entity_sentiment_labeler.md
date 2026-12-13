@@ -9,7 +9,7 @@ Signals
 **Inputs**:
 
 - **Corpus**: An Orange Corpus containing text articles and NER annotations.
-- **Entities Table (Optional)**: An optional table defining specific target entities to analyze.
+- **Named Entities (Table) (Optional)**: An optional table defining specific target entities to analyze.
 
 **Outputs**:
 

@@ -1,11 +1,108 @@
 import calendar
 from AnyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-    QDateEdit, QStackedWidget, QPushButton
+    QDateEdit, QStackedWidget, QPushButton,
+    QLineEdit, QListWidget, QListWidgetItem
 )
-from AnyQt.QtCore import QDate, Qt
+from AnyQt.QtCore import QDate, Qt, pyqtSignal
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.db_data_exporter.toggle_dropdown import ToggleDropdown
+from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_info, style_button_utility
+
+
+class SearchableChecklist(QWidget):
+    changed = pyqtSignal(list)
+
+    def __init__(self, title, parent=None):
+        super().__init__(parent)
+        self._updating = False
+        self._options = []
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+
+        hdr = QHBoxLayout()
+        hdr.setSpacing(4)
+        self.lbl_title = QLabel(f"<b>{title}</b>")
+        self.lbl_count = QLabel("0 / 0")
+        self.lbl_count.setStyleSheet("color: #64748B; font-size: 11px;")
+        self.btn_all = QPushButton("All")
+        self.btn_all.setFixedHeight(20)
+        self.btn_all.clicked.connect(lambda: self._set_all(True))
+        self.btn_none = QPushButton("None")
+        self.btn_none.setFixedHeight(20)
+        self.btn_none.clicked.connect(lambda: self._set_all(False))
+        hdr.addWidget(self.lbl_title)
+        hdr.addWidget(self.lbl_count)
+        hdr.addStretch()
+        hdr.addWidget(self.btn_all)
+        hdr.addWidget(self.btn_none)
+        layout.addLayout(hdr)
+
+        self.search_edit = QLineEdit()
+        self.search_edit.setPlaceholderText(f"Filter {title.lower()}...")
+        self.search_edit.setClearButtonEnabled(True)
+        self.search_edit.textChanged.connect(self._apply_filter)
+        layout.addWidget(self.search_edit)
+
+        self.list_widget = QListWidget()
+        self.list_widget.setMinimumHeight(145)
+        self.list_widget.itemChanged.connect(self._on_item_changed)
+        layout.addWidget(self.list_widget)
+
+    def set_options(self, options, selected=None):
+        self._updating = True
+        self._options = list(options or [])
+        sel_set = set(selected) if selected is not None else {k for k, _ in self._options}
+        self.list_widget.clear()
+        for key, label in self._options:
+            item = QListWidgetItem(label)
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setData(Qt.UserRole, key)
+            item.setCheckState(Qt.Checked if key in sel_set else Qt.Unchecked)
+            self.list_widget.addItem(item)
+        self._updating = False
+        self._apply_filter(self.search_edit.text())
+        self._update_count()
+
+    def _apply_filter(self, text):
+        q = (text or "").strip().lower()
+        for i in range(self.list_widget.count()):
+            it = self.list_widget.item(i)
+            key = str(it.data(Qt.UserRole) or "").lower()
+            lbl = it.text().lower()
+            it.setHidden(bool(q) and (q not in key) and (q not in lbl))
+
+    def _set_all(self, checked):
+        self._updating = True
+        state = Qt.Checked if checked else Qt.Unchecked
+        for i in range(self.list_widget.count()):
+            self.list_widget.item(i).setCheckState(state)
+        self._updating = False
+        self._update_count()
+        self.changed.emit(self.get_selected())
+
+    def _on_item_changed(self, _item):
+        if self._updating:
+            return
+        self._update_count()
+        self.changed.emit(self.get_selected())
+
+    def _update_count(self):
+        total = self.list_widget.count()
+        checked = sum(1 for i in range(total) if self.list_widget.item(i).checkState() == Qt.Checked)
+        self.lbl_count.setText(f"{checked}/{total}")
+
+    def get_selected(self):
+        return [
+            self.list_widget.item(i).data(Qt.UserRole)
+            for i in range(self.list_widget.count())
+            if self.list_widget.item(i).checkState() == Qt.Checked
+        ]
+
+    def total_count(self):
+        return self.list_widget.count()
 
 
 def build_export_tab_ui(tab):
@@ -54,19 +151,29 @@ def _build_articles_panel(tab):
         None,
         tab.main,
         "db_articles_limit_mode",
-        items=["Total limit", "Per category limit"],
+        items=["Per Whole Corpus", "Per Source (Domain)", "Per Author"],
     )
     a_row1.addWidget(tab.combo_articles_limit_mode)
-    a_row1.addSpacing(15)
-    a_row1.addWidget(QLabel("Domain:"))
-    tab.combo_domain = ToggleDropdown(
-        options=[],
-        selected=getattr(tab.main, "db_selected_domains", []),
-        parent=tab,
+    a_row1.addSpacing(10)
+    tab.chk_coauthors = gui.checkBox(
+        None,
+        tab.main,
+        "db_allow_coauthors",
+        "Allow co-authors",
     )
-    tab.combo_domain.changed.connect(tab.on_domain_changed)
-    a_row1.addWidget(tab.combo_domain)
+    a_row1.addWidget(tab.chk_coauthors)
+    a_row1.addStretch()
     box_articles_filter.layout().addLayout(a_row1)
+
+    filter_cols = QHBoxLayout()
+    filter_cols.setSpacing(10)
+    tab.list_domain = SearchableChecklist("Domains", parent=tab)
+    tab.list_domain.changed.connect(tab.on_domain_changed)
+    tab.list_author = SearchableChecklist("Authors", parent=tab)
+    tab.list_author.changed.connect(tab.on_author_changed)
+    filter_cols.addWidget(tab.list_domain, 1)
+    filter_cols.addWidget(tab.list_author, 1)
+    box_articles_filter.layout().addLayout(filter_cols)
 
     box_filter = gui.widgetBox(box_articles_filter)
     tab.chk_timeframe = gui.checkBox(
@@ -179,20 +286,19 @@ def _build_articles_panel(tab):
     a_row2.addWidget(tab.combo_cache)
     box_articles_filter.layout().addLayout(a_row2)
 
+    l_articles.addStretch()
+
     btn_row = QHBoxLayout()
     btn_row.setSpacing(10)
 
     tab.btn_load = gui.button(None, tab, "EXPORT ARTICLES", callback=tab.export_articles)
     tab.btn_load.setFixedHeight(44)
-    tab.btn_load.setStyleSheet(
-        "QPushButton { font-weight: bold; background-color: #ea580c; color: white; border-radius: 4px; font-size: 13px; padding: 0 16px; } "
-        "QPushButton:hover { background-color: #c2410c; }"
-    )
+    style_button_primary(tab.btn_load, font_size=13)
 
     tab.btn_save_startup = QPushButton("💾")
     tab.btn_save_startup.setFixedSize(44, 44)
     tab.btn_save_startup.setToolTip("Save these settings to run automatically when workflow opens")
-    tab.btn_save_startup.setStyleSheet("QPushButton { background-color: #607D8B; color: white; border-radius: 4px; font-size: 20px; }")
+    style_button_utility(tab.btn_save_startup, font_size=20)
     tab.btn_save_startup.clicked.connect(tab.save_startup_action)
 
     tab.btn_freeze = QPushButton("❄️")
@@ -204,9 +310,7 @@ def _build_articles_panel(tab):
     btn_row.addWidget(tab.btn_load, 5)
     btn_row.addWidget(tab.btn_save_startup)
     btn_row.addWidget(tab.btn_freeze)
-    box_articles_filter.layout().addLayout(btn_row)
-
-    l_articles.addStretch()
+    l_articles.addLayout(btn_row)
     return p_articles
 
 
@@ -273,16 +377,13 @@ def _build_stanza_panel(tab):
     s_row2.addWidget(tab.combo_stanza_sort)
     box_stanza_filter.layout().addLayout(s_row2)
 
+    l_stanza.addStretch()
+
     tab.btn_export_stanza = QPushButton("EXPORT STANZA CACHE")
     tab.btn_export_stanza.setFixedHeight(44)
-    tab.btn_export_stanza.setStyleSheet(
-        "QPushButton { font-weight: bold; background-color: #2196F3; color: white; border-radius: 4px; font-size: 13px; } "
-        "QPushButton:hover { background-color: #1976D2; }"
-    )
+    style_button_info(tab.btn_export_stanza, font_size=13)
     tab.btn_export_stanza.clicked.connect(tab.export_stanza_cache)
-    box_stanza_filter.layout().addWidget(tab.btn_export_stanza)
-
-    l_stanza.addStretch()
+    l_stanza.addWidget(tab.btn_export_stanza)
     return p_stanza
 
 
@@ -336,14 +437,11 @@ def _build_model_panel(tab):
     m_row2.addStretch()
     box_model_filter.layout().addLayout(m_row2)
 
+    l_model.addStretch()
+
     tab.btn_export_model = QPushButton("EXPORT MODEL CACHE")
     tab.btn_export_model.setFixedHeight(44)
-    tab.btn_export_model.setStyleSheet(
-        "QPushButton { font-weight: bold; background-color: #2196F3; color: white; border-radius: 4px; font-size: 13px; } "
-        "QPushButton:hover { background-color: #1976D2; }"
-    )
+    style_button_info(tab.btn_export_model, font_size=13)
     tab.btn_export_model.clicked.connect(tab.export_model_cache)
-    box_model_filter.layout().addWidget(tab.btn_export_model)
-
-    l_model.addStretch()
+    l_model.addWidget(tab.btn_export_model)
     return p_model

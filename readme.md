@@ -6,7 +6,7 @@ A local-first **Orange Data Mining** add-on (**Orange3-Czech-Journals** v0.2.0) 
 
 1. **Acquisition**
    - **News Scraper:** Stealth Playwright scraping for Czech news portals plus local SQLite archive storage.
-   - **DB Data Exporter:** Exports articles from the local SQLite archive by date range, source, and cache state.
+   - **Database Insights:** Exports articles from the local SQLite archive by date range, domain, author, and cache state, and manages cache cleanup.
    - **Article Similarity:** Detects and deduplicates near-duplicate articles across sources.
 2. **Cleaning**
    - **Lemmatizer:** Runs Stanza Czech lemmatization and POS tagging with SQLite word/article caching.

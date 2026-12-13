@@ -93,6 +93,14 @@ def extract_topic_words(model_info, top_n=30, level="sub"):
                     output.append({"tid": row_idx, "keywords": keywords})
             if output:
                 return output
+        kv = model_info.get("kv")
+        centroids = model_info.get("centroids")
+        if kv is not None and centroids is not None and len(centroids) > 0:
+            for tid in range(min(num_topics, len(centroids))):
+                sim_words = kv.most_similar(positive=[centroids[tid]], topn=top_n)
+                keywords = [{"word": str(w), "weight": float(p)} for w, p in sim_words]
+                output.append({"tid": tid, "keywords": keywords})
+            return output
         for tid in range(num_topics):
             output.append({"tid": tid, "keywords": []})
         return output

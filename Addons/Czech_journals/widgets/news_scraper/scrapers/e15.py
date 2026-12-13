@@ -103,7 +103,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                     
         # Clean up empty
         if not author:
-            author = SCRAPER_CONFIG.get("name", "Redakce").replace(".cz", "")
+            author = SCRAPER_CONFIG.get("name", "Neznámý").replace(".cz", "")
         return {
             "title": title,
             "url": url,

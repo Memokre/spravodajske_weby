@@ -3,6 +3,7 @@ from AnyQt.QtWidgets import (
 )
 from AnyQt.QtCore import Qt
 from Orange.widgets import gui
+from Addons.Czech_journals.widgets.common.style import style_button_danger
 
 
 class OnStartTab(QWidget):
@@ -11,7 +12,6 @@ class OnStartTab(QWidget):
         self.main = main_widget
 
         layout = QVBoxLayout()
-        layout.setAlignment(Qt.AlignTop)
         layout.setContentsMargins(15, 15, 15, 15)
         layout.setSpacing(12)
         self.setLayout(layout)
@@ -30,15 +30,15 @@ class OnStartTab(QWidget):
         self.box.layout().addWidget(self.lbl_start_timeframe)
         self.box.layout().addWidget(self.lbl_start_details)
         self.box.layout().addWidget(self.lbl_start_domains)
-        self.box.layout().addSpacing(20)
+
+        layout.addWidget(self.box)
+        layout.addStretch()
 
         self.btn_delete_startup = QPushButton("DELETE STARTUP ACTION")
         self.btn_delete_startup.setFixedHeight(40)
-        self.btn_delete_startup.setStyleSheet("QPushButton { font-weight: bold; background-color: #f44336; color: white; border-radius: 4px; } QPushButton:hover { background-color: #d32f2f; }")
+        style_button_danger(self.btn_delete_startup, font_size=12)
         self.btn_delete_startup.clicked.connect(self.delete_startup_action)
-        self.box.layout().addWidget(self.btn_delete_startup)
-
-        layout.addWidget(self.box)
+        layout.addWidget(self.btn_delete_startup)
         self.refresh_ui()
 
     def refresh_ui(self):

@@ -23,8 +23,8 @@ The **News Scraper** acquires articles from 18 supported Czech news portals usin
 ### 1. Scraper Tab
 
 Controls for acquiring new articles:
-- **Select Sources**: Choose which portals to scrape (or toggle **SELECT ALL**). Status dots show live progress (`Blue`: Running, `Green`: Limit reached, `Yellow`: Partial, `Red`: Failed, `Gray`: Idle).
-- **Match URLs from DB**: Returns previously scraped articles from the local database instead of re-downloading them.
+- **Select Sources**: Choose which portals to scrape across two side-by-side columns using **All** / **None** buttons. Status dots show live progress (`Blue`: Running, `Green`: Limit reached, `Yellow`: Partial, `Red`: Failed, `Gray`: Idle).
+- **NEW ARTICLES ONLY**: If checked, scrapes only articles not already present in the local database; when unchecked, previously scraped articles found again are returned from the database.
 - **Fill missing from DB**: If fewer new articles are found than the limit, fills remaining slots with the newest matching articles from the database.
 - **Article Limit**: Numeric limit plus mode selector (**Total limit** or **Per category limit**).
 - **PARALLEL TABS / MAX TABS**: Enables concurrent Playwright tabs (default: enabled, `4` tabs, range `1–16`).

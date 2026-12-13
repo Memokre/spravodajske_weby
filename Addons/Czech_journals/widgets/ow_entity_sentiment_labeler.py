@@ -45,7 +45,7 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
 
     class Inputs:
         corpus = Input("Corpus", Corpus)
-        entities_table = Input("Entities Table", Table)
+        entities_table = Input("Named Entities (Table)", Table, replaces=["Entities Table"])
 
     class Outputs:
         corpus = Output("Corpus", Corpus, default=True)
@@ -335,10 +335,13 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
             self.log_activity("Analysis produced no output.")
             self.Outputs.entity_sentiment_data.send(None)
             self.Outputs.mentions_data.send(None)
-            self.Outputs.corpus.send(self.corpus)
+            self.Outputs.corpus.send(None)
 
     def on_worker_error(self, message):
         self.progressBarFinished()
         self._set_apply_pending()
         self.log_activity(f"ERROR: {message}")
+        self.Outputs.entity_sentiment_data.send(None)
+        self.Outputs.mentions_data.send(None)
+        self.Outputs.corpus.send(None)
         self.Error.processing_error(f"Entity sentiment error: {message}")

@@ -43,7 +43,10 @@ def _sentence_to_result(sentence, fallback_word):
         pos_tags.append(wd.upos if wd.upos else "X")
     l_str = " ".join(lemmas) if lemmas else fallback_word
     p_str = " ".join(pos_tags) if pos_tags else "X"
-    return {"lemma": l_str, "pos": p_str}
+    res = {"lemma": l_str, "pos": p_str}
+    if not lemmas:
+        res["_fallback"] = True
+    return res
 
 def _process_words_single(words):
     global nlp
@@ -54,9 +57,9 @@ def _process_words_single(words):
             if doc.sentences:
                 results[w] = _sentence_to_result(doc.sentences[0], w)
             else:
-                results[w] = {"lemma": w, "pos": "X"}
+                results[w] = {"lemma": w, "pos": "X", "_fallback": True}
         except Exception:
-            results[w] = {"lemma": w, "pos": "X"}
+            results[w] = {"lemma": w, "pos": "X", "_fallback": True}
     return results
 
 def process_words_batch(words):
@@ -65,7 +68,7 @@ def process_words_batch(words):
     if not clean_words:
         return {}
     if nlp is None:
-        return {w: {"lemma": w, "pos": "X"} for w in clean_words}
+        return {w: {"lemma": w, "pos": "X", "_fallback": True} for w in clean_words}
 
     try:
         doc = nlp([[w] for w in clean_words])

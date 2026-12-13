@@ -63,8 +63,8 @@ class OWTopicFilter(CzechJournalsWidgetBase):
         matching_corpus = Output("Matches Filter (Corpus)", Corpus, default=True)
         matching_table = Output("Matches Filter (Table)", Table)
         selected_rules = Output("Selected Rules (Table)", Table)
-        opposite_corpus = Output("Opposite Filter (Corpus)", Corpus)
-        opposite_table = Output("Opposite Filter (Table)", Table)
+        opposite_corpus = Output("Unmatched Filter (Corpus)", Corpus)
+        opposite_table = Output("Unmatched Filter (Table)", Table)
 
     class Information(OWWidget.Information):
         new_topics = Msg("New topics discovered. Filter rules were set to default.")
@@ -149,6 +149,7 @@ class OWTopicFilter(CzechJournalsWidgetBase):
         self.scroll_area.setWidget(self.topics_container)
         box_topics.layout().addWidget(self.scroll_area)
 
+        self.controlArea.layout().addStretch()
         self.apply_btn = self.build_action_button("Apply Filter")
         self.apply_btn.clicked.connect(self.commit)
         self.controlArea.layout().addWidget(self.apply_btn)

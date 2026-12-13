@@ -7,6 +7,15 @@ import multiprocessing as mp
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from Addons.Czech_journals.utils import funcs, database
+from Addons.Czech_journals.utils.corpus import (
+    parse_tagged_content,
+    resolve_text_variable,
+    extract_row_text,
+    rebuild_corpus_preserving_schema,
+    read_cj_state,
+    merge_cj_state,
+    CJ_STATE_META,
+)
 from Addons.Czech_journals.widgets.lemmatizer.lemmatizer_worker import init_worker, process_line
 
 
@@ -31,28 +40,12 @@ def _rebuild_article_chunk(items, cached_lemmas, do_lemma, do_pos=True):
                 p = ("X" if any(c.isalpha() for c in t) else "PUNCT") if do_pos else ""
             tags.append({"w": t, "l": l, "p": p})
             target_word = l if do_lemma else t
-            final_tokens.append({"t": target_word, "p": p, "n": "O"})
+            final_tokens.append({"t": target_word, "w": t, "l": l, "p": p, "n": "O"})
 
         tags_json = json.dumps(tags, ensure_ascii=False) if (url and do_lemma and do_pos) else None
         row_dict["tagged_content"] = json.dumps(final_tokens, ensure_ascii=False)
         results.append((row_idx, row_dict, url, tags_json))
     return results
-
-def _clear_stanza_locks(res_dir):
-    if not os.path.exists(res_dir):
-        return
-    for root, dirs, files in os.walk(res_dir):
-        for f in files:
-            if f.endswith('.lock'):
-                lock_file = os.path.join(root, f)
-                try:
-                    os.remove(lock_file)
-                    timeout = 2.0
-                    start_time = time.time()
-                    while os.path.exists(lock_file) and (time.time() - start_time) < timeout:
-                        time.sleep(0.01)
-                except Exception:
-                    pass
 
 class LemmatizerLogic:
     def __init__(self, logger, should_stop_check):
@@ -93,40 +86,31 @@ class LemmatizerLogic:
         self.logger("Checking article cache...")
         from Addons.Czech_journals.utils import database
 
+        text_var = resolve_text_variable(corpus)
         needs_db_lookup = []
         for i, example in enumerate(corpus):
             row_dict = {m.name: example[m] for m in corpus.domain.metas}
-            original_text = str(row_dict.get('full_content', ""))
-            url = str(row_dict.get('url', ""))
-            tagged_json_str = str(row_dict.get('tagged_content', ""))
-            
+            original_text = extract_row_text(corpus, i, text_var=text_var)
+            url = str(row_dict.get('url', "") or "")
+            tagged_val = row_dict.get('tagged_content', "")
+
+            is_valid_schema, parsed = parse_tagged_content(tagged_val)
             is_valid = False
-            if tagged_json_str and tagged_json_str != "None" and len(tagged_json_str.strip()) > 0:
-                try:
-                    parsed = json.loads(tagged_json_str)
-                    if isinstance(parsed, list) and len(parsed) > 0:
-                        has_pos = any(isinstance(tok, dict) and tok.get("p") for tok in parsed)
-                        if do_pos and not has_pos:
-                            parsed = []
-                        final_tokens = []
-                        valid_items = len(parsed) > 0
-                        for tok in parsed:
-                            if not isinstance(tok, dict):
-                                valid_items = False
-                                break
-                            w = tok.get("w", "")
-                            l = tok.get("l", w)
-                            p = tok.get("p", "") if do_pos else ""
-                            n = tok.get("n", "O")
-                            target = l if do_lemma else w
-                            final_tokens.append({"t": target, "p": p, "n": n})
-                        if valid_items:
-                            is_valid = True
-                            row_dict['tagged_content'] = json.dumps(final_tokens, ensure_ascii=False)
-                            new_data_list[i] = row_dict
-                            from_corpus_count += 1
-                except Exception:
-                    is_valid = False
+            if is_valid_schema and len(parsed) > 0:
+                has_pos = any(tok.get("p") for tok in parsed)
+                if not (do_pos and not has_pos):
+                    final_tokens = []
+                    for tok in parsed:
+                        w = tok["w"]
+                        l = tok["l"]
+                        p = tok["p"] if do_pos else ""
+                        n = tok["n"]
+                        target = l if do_lemma else w
+                        final_tokens.append({"t": target, "w": w, "l": l, "p": p, "n": n})
+                    is_valid = True
+                    row_dict['tagged_content'] = json.dumps(final_tokens, ensure_ascii=False)
+                    new_data_list[i] = row_dict
+                    from_corpus_count += 1
 
             if not is_valid:
                 needs_db_lookup.append((i, original_text, url, row_dict))
@@ -143,28 +127,20 @@ class LemmatizerLogic:
             for i, original_text, url, row_dict in needs_db_lookup:
                 matched_db = False
                 if url and url in db_cache_map:
-                    try:
-                        parsed = json.loads(db_cache_map[url])
-                        if isinstance(parsed, list) and len(parsed) > 0:
-                            final_tokens = []
-                            valid_items = True
-                            for tok in parsed:
-                                if not isinstance(tok, dict):
-                                    valid_items = False
-                                    break
-                                w = tok.get("w", "")
-                                l = tok.get("l", w)
-                                p = tok.get("p", "")
-                                n = tok.get("n", "O")
-                                target = l if do_lemma else w
-                                final_tokens.append({"t": target, "p": p, "n": n})
-                            if valid_items:
-                                row_dict['tagged_content'] = json.dumps(final_tokens, ensure_ascii=False)
-                                new_data_list[i] = row_dict
-                                from_db_count += 1
-                                matched_db = True
-                    except Exception:
-                        matched_db = False
+                    is_valid_schema, parsed = parse_tagged_content(db_cache_map[url])
+                    if is_valid_schema and len(parsed) > 0:
+                        final_tokens = []
+                        for tok in parsed:
+                            w = tok["w"]
+                            l = tok["l"]
+                            p = tok["p"] if do_pos else ""
+                            n = tok["n"]
+                            target = l if do_lemma else w
+                            final_tokens.append({"t": target, "w": w, "l": l, "p": p, "n": n})
+                        row_dict['tagged_content'] = json.dumps(final_tokens, ensure_ascii=False)
+                        new_data_list[i] = row_dict
+                        from_db_count += 1
+                        matched_db = True
 
                 if not matched_db:
                     uncached.append({"id": i, "text": original_text, "url": url, "row_dict": row_dict})
@@ -197,21 +173,8 @@ class LemmatizerLogic:
             if blank_spots:
                 self.logger(f"Word cache: matched {len(cached_lemmas)} / {len(all_words)} words ({len(blank_spots)} new words to process).")
                 
-                self.logger("Checking Stanza environment...")
-                checker_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stanza_checker.py")
-                import subprocess
-                import sys
-                try:
-                    process = subprocess.Popen([sys.executable, checker_script], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-                    stdout, stderr = process.communicate()
-                    if "ERROR_IMPORT" in stdout:
-                        raise Exception("Failed to import stanza. Is it installed?")
-                    elif "ERROR_DOWNLOAD" in stdout:
-                        raise Exception(f"Failed to download Stanza models. Subprocess error: {stdout} {stderr}")
-                    elif "DOWNLOADING" in stdout:
-                        self.logger("Downloaded missing Stanza models.")
-                except Exception as e:
-                    raise Exception(f"Stanza environment check failed: {str(e)}")
+                from Addons.Czech_journals.utils.models.stanza_utils import clear_stanza_locks
+                clear_stanza_locks()
 
                 self.logger(f"Spawning {num_threads} Stanza worker(s)...")
                 manager = mp.Manager()
@@ -242,18 +205,19 @@ class LemmatizerLogic:
                 try:
                     last_log_time = time.time()
                     for idx, res_chunk in enumerate(pool.imap_unordered(process_words_batch, chunks)):
-                        new_results.update(res_chunk)
-                        
+                        valid_chunk = {w: v for w, v in res_chunk.items() if not v.get("_fallback")}
+                        new_results.update(valid_chunk)
+                        cached_lemmas.update(res_chunk)
+
                         while not log_queue.empty():
                             try:
                                 log_data = log_queue.get_nowait()
                                 self.logger(log_data["msg"])
                             except Exception:
                                 break
-                                
-                        if idx % 10 == 0 and idx > 0:
+
+                        if idx % 10 == 0 and idx > 0 and new_results:
                             database.save_lemmas_batch(new_results)
-                            cached_lemmas.update(new_results)
                             new_results.clear()
                             
                         if self.should_stop_check():
@@ -275,7 +239,6 @@ class LemmatizerLogic:
                 finally:
                     if new_results:
                         database.save_lemmas_batch(new_results)
-                        cached_lemmas.update(new_results)
 
                     try:
                         database.prune_lemmas_cache(headroom=0.1)
@@ -323,6 +286,21 @@ class LemmatizerLogic:
         else:
             progress_cb(100.0)
 
-        new_data_list = [d for d in new_data_list if d is not None]
-        self.logger("Processing complete. Transforming to corpus...")
-        return funcs.transform_to_corpus(new_data_list)
+        existing_state = read_cj_state(corpus)
+        lem_state_json = merge_cj_state(
+            existing_state,
+            text_role="tagged",
+            processing_state="lemmatized" if do_lemma else "pos_tagged",
+            producer="lemmatizer",
+        )
+        updated_rows = []
+        for d in new_data_list:
+            if isinstance(d, dict):
+                updated_rows.append({
+                    "tagged_content": d.get("tagged_content", "[]"),
+                    CJ_STATE_META: lem_state_json,
+                })
+            else:
+                updated_rows.append({"tagged_content": "[]", CJ_STATE_META: lem_state_json})
+        self.logger("Processing complete. Preserving schema and updating corpus...")
+        return rebuild_corpus_preserving_schema(corpus, updated_rows)

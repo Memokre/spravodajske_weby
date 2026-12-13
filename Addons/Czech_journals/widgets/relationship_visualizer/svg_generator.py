@@ -3,13 +3,14 @@ import html
 import re
 import networkx as nx
 from .layout import compute_positions
+from Addons.Czech_journals.utils.corpus import NER_PALETTE
 
 NODE_COLORS = {
     "Topic": "#3b82f6",
-    "Person": "#ef4444",
-    "Organization": "#10b981",
-    "Location": "#f59e0b",
-    "Misc": "#8b5cf6",
+    "Person": NER_PALETTE["Person"],
+    "Organization": NER_PALETTE["Organization"],
+    "Location": NER_PALETTE["Location"],
+    "Misc": NER_PALETTE["Misc"],
     "Source": "#6366f1",
     "Article": "#06b6d4",
     "Entity": "#64748b"

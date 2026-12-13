@@ -71,11 +71,11 @@ def build_performance_box(widget):
 
 def build_action_controls(widget):
     widget.controls_layout.addSpacing(15)
+    widget.controls_layout.addStretch()
     widget.apply_btn = widget.build_action_button("ANALYZE ENTITY SENTIMENT")
     widget.apply_btn.setEnabled(False)
     widget.apply_btn.clicked.connect(widget.commit)
     widget.controls_layout.addWidget(widget.apply_btn)
-    widget.controls_layout.addStretch()
 
 def setup_entity_sentiment_ui(widget):
     build_entity_source_box(widget)

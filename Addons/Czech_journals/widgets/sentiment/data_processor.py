@@ -35,45 +35,10 @@ def extract_texts_to_infer(corpus, analyze_polarity, polarity_hash, analyze_emot
     title_idx = find_meta_index(meta_names, ["title", "headline", "nazev", "titulek"])
     url_idx = find_meta_index(meta_names, ["url", "link", "source_url"])
 
-    urls = [str(corpus.metas[i, url_idx]) if url_idx >= 0 else "" for i in range(total)]
-    valid_urls = [u for u in urls if u]
-
-    pol_cache = {}
-    emo_cache = {}
-
-    if not clear_cache:
-        try:
-            if analyze_polarity:
-                pol_cache = database.get_model_cache(valid_urls, "POLARITY", polarity_hash)
-            if analyze_emotion:
-                emo_cache = database.get_model_cache(valid_urls, "EMOTION", emotion_hash)
-        except Exception:
-            pass
-
-    cached_results = {}
-    to_infer = []
-
+    urls = [str(corpus.metas[i, url_idx]).strip() if url_idx >= 0 else "" for i in range(total)]
+    doc_texts = []
+    cache_keys = []
     for i in range(total):
-        url = urls[i]
-        has_pol = (not analyze_polarity) or (url and url in pol_cache)
-        has_emo = (not analyze_emotion) or (url and url in emo_cache)
-
-        if has_pol and has_emo:
-            item_cached = {}
-            if analyze_polarity:
-                try:
-                    item_cached["polarity"] = json.loads(pol_cache[url])
-                except Exception:
-                    has_pol = False
-            if analyze_emotion:
-                try:
-                    item_cached["emotion"] = json.loads(emo_cache[url])
-                except Exception:
-                    has_emo = False
-            if has_pol and has_emo:
-                cached_results[i] = item_cached
-                continue
-
         text_parts = []
         if title_idx >= 0:
             t_val = corpus.metas[i, title_idx]
@@ -91,9 +56,49 @@ def extract_texts_to_infer(corpus, analyze_polarity, polarity_hash, analyze_emot
                         text_parts.append(str(d_val))
                 except Exception:
                     pass
-
         doc_text = "\n".join(text_parts).strip()
-        to_infer.append({"id": i, "text": doc_text, "url": url})
+        doc_texts.append(doc_text)
+        cache_keys.append(database.make_cache_key(urls[i], doc_text))
+
+    valid_keys = [ck for ck in cache_keys if ck]
+
+    pol_cache = {}
+    emo_cache = {}
+
+    if not clear_cache and valid_keys:
+        try:
+            if analyze_polarity:
+                pol_cache = database.get_model_cache(valid_keys, "POLARITY", polarity_hash)
+            if analyze_emotion:
+                emo_cache = database.get_model_cache(valid_keys, "EMOTION", emotion_hash)
+        except Exception:
+            pass
+
+    cached_results = {}
+    to_infer = []
+
+    for i in range(total):
+        ck = cache_keys[i]
+        has_pol = (not analyze_polarity) or (ck and ck in pol_cache)
+        has_emo = (not analyze_emotion) or (ck and ck in emo_cache)
+
+        if has_pol and has_emo:
+            item_cached = {}
+            if analyze_polarity:
+                try:
+                    item_cached["polarity"] = json.loads(pol_cache[ck])
+                except Exception:
+                    has_pol = False
+            if analyze_emotion:
+                try:
+                    item_cached["emotion"] = json.loads(emo_cache[ck])
+                except Exception:
+                    has_emo = False
+            if has_pol and has_emo:
+                cached_results[i] = item_cached
+                continue
+
+        to_infer.append({"id": i, "text": doc_texts[i], "url": ck or ""})
 
     return {
         "total": total,

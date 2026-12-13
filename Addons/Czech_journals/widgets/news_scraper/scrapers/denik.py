@@ -152,7 +152,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                 pass
                     
         if not author:
-            author = SCRAPER_CONFIG.get("name", "Redakce").replace(".cz", "")
+            author = SCRAPER_CONFIG.get("name", "Neznámý").replace(".cz", "")
 
         perex_text = data['perex'].strip()
         body_text = data['fullContent'].strip()
@@ -189,7 +189,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             "title": data['title'].strip() or "Bez nadpisu",
             "url": url,
             "date": date_str,
-            "author": author or "Redakce",
+            "author": author or "Neznámý",
             "source": SCRAPER_CONFIG["name"],
             "full_content": full_content
         }

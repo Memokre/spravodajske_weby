@@ -135,6 +135,12 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
         self.corpus = data
         self.v_info = detect_timeline_variables(self.corpus)
         self.available_targets = get_available_timeline_targets(self.v_info, self.corpus)
+        from Addons.Czech_journals.utils.corpus import count_distinct_ner_entities
+        ner_max = count_distinct_ner_entities(self.corpus, self.v_info)
+        self.spin_top_n.blockSignals(True)
+        self.spin_top_n.setMaximum(ner_max)
+        self.ner_top_n = self.spin_top_n.value()
+        self.spin_top_n.blockSignals(False)
 
         self.combo_target.blockSignals(True)
         self.combo_target.clear()
@@ -227,6 +233,8 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
         self.Warning.no_data()
         self.chart_data = {"topics": [], "daily": [], "weekly": []}
         self._update_chart()
+        self.Outputs.selected_corpus.send(None)
+        self.Outputs.timeline_table.send(None)
 
     def _on_timeline_computed(self, chart_data):
         self.chart_data = chart_data

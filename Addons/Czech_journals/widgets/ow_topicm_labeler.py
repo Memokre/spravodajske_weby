@@ -55,6 +55,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
 
     class Warning(CzechJournalsBaseWidget.Warning):
         no_text = Msg("Input lacks a recognized text column (e.g. 'full_content', 'filtered_content', 'body').")
+        raw_text_warning = Msg("Corpus is not cleaned ('filtered_content' missing). Connect Corpus Cleaner for better topic quality.")
 
     class Inputs:
         data = Input("Corpus", Corpus) if Corpus else None
@@ -133,11 +134,11 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
 
         self.controls_layout.addSpacing(20)
 
+        self.controls_layout.addStretch()
+
         self.apply_btn = self.build_action_button("APPLY MODEL")
         self.apply_btn.clicked.connect(self.commit)
         self.controls_layout.addWidget(self.apply_btn)
-
-        self.controls_layout.addStretch()
 
         self.update_model_status_ui()
         self.log_activity("Component initialized. Ready for data.")
@@ -240,19 +241,24 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
 
         self.corpus = data
         self.Warning.no_text.clear()
-        if self.corpus:
-            if detect_corpus_attributes(self.corpus).get("body") is None:
+        self.Warning.raw_text_warning.clear()
+        if self.corpus and len(self.corpus) > 0:
+            attrs = detect_corpus_attributes(self.corpus)
+            if attrs.get("body") is None and not attrs.get("has_documents"):
                 self.Warning.no_text()
                 self.log_activity("Input lacks a recognized text column.")
                 self.Outputs.corpus.send(None)
                 self.Outputs.topic_labels_data.send(None)
                 return
+            if attrs.get("filtered") is None:
+                self.Warning.raw_text_warning()
             self.log_activity(f"Received {len(self.corpus)} articles.")
             self.commit()
         else:
             self.log_activity("Data disconnected.")
             self.Outputs.corpus.send(None)
             self.Outputs.topic_labels_data.send(None)
+            self.Outputs.model_config.send(None)
 
     def on_setting_changed(self):
         if self.corpus:

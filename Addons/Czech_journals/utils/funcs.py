@@ -44,23 +44,14 @@ def to_unix_timestamp(val: Any) -> float:
             return f_val
     except ValueError:
         pass
-    s_cleaned = re.sub(r'(\d+)\.\s*(\d+)\.\s*(\d{4})', r'\1.\2.\3', s)
-    try:
-        dt = datetime.fromisoformat(s_cleaned)
-        return dt.timestamp()
-    except Exception:
-        pass
-    try:
-        dt = dateutil.parser.parse(s_cleaned, dayfirst=True)
-        return dt.timestamp()
-    except Exception:
-        pass
-    try:
-        import pandas as pd
-        dt = pd.to_datetime(s_cleaned, dayfirst=True)
-        return dt.timestamp()
-    except Exception:
-        return float('nan')
+    from Addons.Czech_journals.utils.corpus import parse_date_value
+    dt = parse_date_value(val)
+    if dt is not None:
+        try:
+            return dt.timestamp()
+        except Exception:
+            pass
+    return float('nan')
 
 def from_unix_timestamp(ts: float, default: str = "Unknown") -> str:
     try:
@@ -129,19 +120,22 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
         )
         time_val = to_unix_timestamp(val)
 
+        def _s(v, default=""):
+            return default if v is None else str(v)
+
         row_vals = [
-            str(row.get('title', 'Unknown')),
-            str(row.get('source', 'Unknown')),
-            str(row.get('author', 'Unknown')),
-            str(row.get('url', '')),
+            _s(row.get('title'), 'Unknown'),
+            _s(row.get('source'), 'Unknown'),
+            _s(row.get('author'), 'Unknown'),
+            _s(row.get('url'), ''),
             time_val
         ]
         if text_var is not None:
-            row_vals.append(str(row.get('full_content', '')))
+            row_vals.append(_s(row.get('full_content'), ''))
         if tagged_var is not None:
-            row_vals.append(str(row.get('tagged_content', '')))
+            row_vals.append(_s(row.get('tagged_content'), ''))
         if filtered_var is not None:
-            row_vals.append(str(row.get('filtered_content', '')))
+            row_vals.append(_s(row.get('filtered_content'), ''))
 
         for k in extra_keys:
             extra_val = row.get(k, '')
@@ -270,4 +264,27 @@ def handle_freeze_toggle(widget: Any, checked: bool, btn_freeze: Any, btn_export
             widget.frozen_snapshot_id = ""
         widget.log_activity("Outputs UNFROZEN.")
     style_freeze_button(btn_freeze, widget.freeze_outputs, export_btn=btn_export)
-    mark_workflow_unsaved(widget)
+    mark_workflow_unsaved(widget)
+
+
+def restore_frozen_outputs(widget: Any, corpus_cls: Any = None) -> None:
+    if not getattr(widget, "freeze_outputs", False) or not getattr(widget, "frozen_snapshot_id", ""):
+        return
+    corpus = load_frozen_snapshot(widget.frozen_snapshot_id)
+    if corpus is None:
+        if hasattr(widget, "Warning") and hasattr(widget.Warning, "missing_upstream"):
+            widget.Warning.missing_upstream("Frozen output snapshot is missing or unreadable; unfreeze and re-run to refresh.")
+        if hasattr(widget, "log_activity"):
+            widget.log_activity("WARNING: Frozen output snapshot could not be restored (file missing or corrupt).")
+        if hasattr(widget.Outputs, "corpus") and widget.Outputs.corpus is not None:
+            widget.Outputs.corpus.send(None)
+        if hasattr(widget.Outputs, "data") and widget.Outputs.data is not None:
+            widget.Outputs.data.send(None)
+        return
+    widget._last_emitted_corpus = corpus
+    if corpus_cls is not None and isinstance(corpus, corpus_cls) and hasattr(widget.Outputs, "corpus"):
+        widget.Outputs.corpus.send(corpus)
+    if hasattr(widget.Outputs, "data"):
+        widget.Outputs.data.send(corpus)
+    if hasattr(widget, "log_activity"):
+        widget.log_activity(f"Restored frozen outputs ({len(corpus)} rows).")

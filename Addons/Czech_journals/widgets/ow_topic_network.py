@@ -197,7 +197,7 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
             self.node_catalog = {}
             self.current_results = []
             self.results_table.setRowCount(0)
-            self.lbl_status.setText("No corpus connected.")
+            self.lbl_status.setText("Connect a Corpus enriched by Topic Map Labeler or NER Labeler.")
             self._update_button_labels()
             self._clear_pending()
             self.Outputs.visualizer_table.send(None)

@@ -9,37 +9,6 @@ try:
 except ImportError:
     TRY_CORPUS = False
 
-def extract_entities_from_corpus(corpus):
-    if corpus is None:
-        return []
-
-    ner_cols = [m for m in corpus.domain.metas if isinstance(m, StringVariable) and m.name.startswith("NER_") and m.name not in ("NER_CONFIG", "NER_JSON")]
-    ent_map = defaultdict(lambda: {"freq": 0, "type": "MISC"})
-
-    for m in ner_cols:
-        cat = m.name.replace("NER_", "")
-        if cat not in ["PER", "ORG", "LOC"]:
-            cat = "MISC"
-
-        idx = corpus.domain.metas.index(m)
-        col_data = corpus.metas[:, idx]
-
-        for val in col_data:
-            if val and not (isinstance(val, float) and np.isnan(val)):
-                s_val = str(val).strip()
-                if s_val and s_val.lower() not in ("nan", "?", "none"):
-                    parts = [p.strip() for p in s_val.split(",") if p.strip() and p.strip().lower() not in ("?", "nan", "none") and len(p.strip()) > 1]
-                    for p in parts:
-                        ent_map[p]["freq"] += 1
-                        ent_map[p]["type"] = cat
-
-    extracted = []
-    for name, info in ent_map.items():
-        extracted.append({"name": name, "type": info["type"], "freq": info["freq"]})
-
-    extracted.sort(key=lambda x: (-x["freq"], x["name"]))
-    return extracted
-
 def apply_cleaning_rules(corpus, mapping_rules, extracted_entities, min_freq=2, progress_cb=None, is_stopped_cb=None):
     if not corpus:
         return None, None
@@ -60,21 +29,25 @@ def apply_cleaning_rules(corpus, mapping_rules, extracted_entities, min_freq=2, 
         for v in data.get("variants", []):
             flat_mapping[v] = rule_info
 
-    ner_cols = [m for m in corpus.domain.metas if isinstance(m, StringVariable) and m.name.startswith("NER_") and m.name not in ("NER_CONFIG", "NER_JSON")]
+    ner_col_candidates = {
+        "NER_PER": "PER", "entities_person": "PER",
+        "NER_ORG": "ORG", "entities_org": "ORG",
+        "NER_LOC": "LOC", "entities_loc": "LOC",
+        "NER_MISC": "MISC", "entities_misc": "MISC",
+    }
+    ner_cols = [m for m in corpus.domain.metas if isinstance(m, StringVariable) and m.name in ner_col_candidates]
     col_indices = [corpus.domain.metas.index(m) for m in ner_cols]
 
     json_col_idx = None
     for m in corpus.domain.metas:
-        if isinstance(m, StringVariable) and m.name == "NER_JSON":
+        if isinstance(m, StringVariable) and m.name in ("NER_JSON", "entities_json"):
             json_col_idx = corpus.domain.metas.index(m)
             break
 
     idx_to_cat = {}
     cat_to_idx = {}
     for m in ner_cols:
-        cat = m.name.replace("NER_", "")
-        if cat not in ["PER", "ORG", "LOC"]:
-            cat = "MISC"
+        cat = ner_col_candidates[m.name]
         c_idx = corpus.domain.metas.index(m)
         idx_to_cat[c_idx] = cat
         cat_to_idx[cat] = c_idx
@@ -89,49 +62,87 @@ def apply_cleaning_rules(corpus, mapping_rules, extracted_entities, min_freq=2, 
             return None, None
         new_col_parts = {c_idx: [] for c_idx in col_indices}
 
-        for col_idx in col_indices:
-            val = new_metas[row_idx, col_idx]
-            if val and not (isinstance(val, float) and np.isnan(val)):
-                parts = [p.strip() for p in str(val).split(",") if p.strip()]
-                cat = idx_to_cat[col_idx]
+        if col_indices:
+            for col_idx in col_indices:
+                val = new_metas[row_idx, col_idx]
+                if val and not (isinstance(val, float) and np.isnan(val)):
+                    parts = [p.strip() for p in str(val).split(",") if p.strip()]
+                    cat = idx_to_cat[col_idx]
 
-                for p in parts:
-                    unique_id = f"{p} [{cat}]"
-                    if unique_id in flat_mapping:
-                        rule = flat_mapping[unique_id]
-                        if rule["ignore"]:
-                            continue
+                    for p in parts:
+                        unique_id = f"{p} [{cat}]"
+                        if unique_id in flat_mapping:
+                            rule = flat_mapping[unique_id]
+                            if rule["ignore"]:
+                                continue
 
-                        target_cat = rule["override"]
-                        target_col_idx = cat_to_idx.get(target_cat)
+                            target_cat = rule["override"]
+                            target_col_idx = cat_to_idx.get(target_cat)
 
-                        if target_cat != "Original" and target_col_idx is not None:
-                            new_col_parts[target_col_idx].append(rule["main_name"])
+                            if target_cat != "Original" and target_col_idx is not None:
+                                new_col_parts[target_col_idx].append(rule["main_name"])
+                            else:
+                                new_col_parts[col_idx].append(rule["main_name"])
                         else:
-                            new_col_parts[col_idx].append(rule["main_name"])
-                    else:
-                        if global_freqs.get(unique_id, 0) >= min_freq:
-                            new_col_parts[col_idx].append(p)
+                            if global_freqs.get(unique_id, 0) >= min_freq:
+                                new_col_parts[col_idx].append(p)
 
-        cat_results = {}
-        for col_idx in col_indices:
-            seen = set()
-            deduped = []
-            for x in new_col_parts[col_idx]:
-                if x not in seen:
-                    seen.add(x)
-                    deduped.append(x)
-            new_metas[row_idx, col_idx] = ", ".join(deduped)
-            cat_results[idx_to_cat[col_idx]] = deduped
+            cat_results = {}
+            for col_idx in col_indices:
+                seen = set()
+                deduped = []
+                for x in new_col_parts[col_idx]:
+                    if x not in seen:
+                        seen.add(x)
+                        deduped.append(x)
+                new_metas[row_idx, col_idx] = ", ".join(deduped)
+                cat_results[idx_to_cat[col_idx]] = deduped
 
-        if json_col_idx is not None:
-            json_dict = {
-                "PERSON": cat_results.get("PER", []),
-                "ORGANIZATION": cat_results.get("ORG", []),
-                "LOCATION": cat_results.get("LOC", []),
-                "MISC": cat_results.get("MISC", [])
-            }
-            new_metas[row_idx, json_col_idx] = json.dumps(json_dict, ensure_ascii=False)
+            if json_col_idx is not None:
+                json_dict = {
+                    "PERSON": cat_results.get("PER", []),
+                    "ORGANIZATION": cat_results.get("ORG", []),
+                    "LOCATION": cat_results.get("LOC", []),
+                    "MISC": cat_results.get("MISC", [])
+                }
+                new_metas[row_idx, json_col_idx] = json.dumps(json_dict, ensure_ascii=False)
+        elif json_col_idx is not None:
+            raw_j = new_metas[row_idx, json_col_idx]
+            if raw_j and not (isinstance(raw_j, float) and np.isnan(raw_j)):
+                try:
+                    parsed_j = json.loads(str(raw_j))
+                except Exception:
+                    parsed_j = None
+                if isinstance(parsed_j, dict):
+                    cat_buckets = {"PER": [], "ORG": [], "LOC": [], "MISC": []}
+                    for k_cat, items in parsed_j.items():
+                        cu = str(k_cat).upper()
+                        cat = "PER" if "PER" in cu else ("ORG" if "ORG" in cu else ("LOC" if "LOC" in cu else "MISC"))
+                        if not isinstance(items, list):
+                            continue
+                        for p in items:
+                            p_s = str(p).strip()
+                            if not p_s:
+                                continue
+                            unique_id = f"{p_s} [{cat}]"
+                            if unique_id in flat_mapping:
+                                rule = flat_mapping[unique_id]
+                                if rule["ignore"]:
+                                    continue
+                                target_cat = rule["override"]
+                                dest_cat = target_cat if target_cat in cat_buckets else cat
+                                cat_buckets[dest_cat].append(rule["main_name"])
+                            else:
+                                if global_freqs.get(unique_id, 0) >= min_freq:
+                                    cat_buckets[cat].append(p_s)
+                    for ck in cat_buckets:
+                        cat_buckets[ck] = list(dict.fromkeys(cat_buckets[ck]))
+                    new_metas[row_idx, json_col_idx] = json.dumps({
+                        "PERSON": cat_buckets["PER"],
+                        "ORGANIZATION": cat_buckets["ORG"],
+                        "LOCATION": cat_buckets["LOC"],
+                        "MISC": cat_buckets["MISC"],
+                    }, ensure_ascii=False)
 
         if progress_cb and row_idx % max(1, total_rows // 100) == 0:
             progress_cb((row_idx / total_rows) * 100)

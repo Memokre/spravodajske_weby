@@ -107,7 +107,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             author = _clean_text(author_el["content"])
         else:
             author_el2 = soup.select_one('a[data-ga-action="autor"], .author, [rel="author"], span[itemprop="author"]')
-            author = _clean_text(author_el2.get_text()) if author_el2 else "Redakce"
+            author = _clean_text(author_el2.get_text()) if author_el2 else "Neznámý"
 
         now = datetime.now()
         date_str = now.strftime("%Y-%m-%dT%H:%M:%S")
@@ -168,7 +168,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                     
         # Clean up empty
         if not author:
-            author = SCRAPER_CONFIG.get("name", "Redakce").replace(".cz", "")
+            author = SCRAPER_CONFIG.get("name", "Neznámý").replace(".cz", "")
         return {
             "title": title,
             "url": url,

@@ -14,7 +14,7 @@ Signals
 
 - **Matches Filter (Corpus)**: Articles containing the selected entity criteria.
 - **Selected Rules (Table)**: Data table listing the selected entities, their entity types, and frequencies (can be directly fed into Entity Sentiment Labeler).
-- **Opposite Filter (Corpus)**: Articles that do not meet the selected entity criteria.
+- **Unmatched Filter (Corpus)**: Articles that do not meet the selected entity criteria.
 
 Description
 -----------

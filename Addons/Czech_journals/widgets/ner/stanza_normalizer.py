@@ -70,7 +70,7 @@ def normalize_mentions_batch(unique_mentions, num_threads):
 
     total_unique = len(unique_mentions)
     print(f"LOG:Checking word cache for {total_unique} unique entities...", flush=True)
-    cached_lemmas = database.get_lemmas_batch(unique_mentions)
+    cached_lemmas = database.get_lemmas_batch(unique_mentions, namespace="ner_norm")
 
     blank_spots = [m for m in unique_mentions if m not in cached_lemmas]
 
@@ -127,7 +127,7 @@ def normalize_mentions_batch(unique_mentions, num_threads):
                 last_log_time = curr_time
 
     print(f"LOG:Saving {len(new_results)} new entities to SQLite cache...", flush=True)
-    database.save_lemmas_batch(new_results)
+    database.save_lemmas_batch(new_results, namespace="ner_norm")
     try:
         database.prune_lemmas_cache(headroom=0.1)
     except Exception:

@@ -130,7 +130,7 @@ class AktualneScraper(AbstractScraper):
                     author = (await author_el.inner_text()).strip().split("\n")[0].rstrip(",")
 
             if not author or author == SCRAPER_CONFIG.get("name", author) or author.lower() in ["redakce", "neznámý", "neznámý autor"]:
-                author = SCRAPER_CONFIG.get("name", "Redakce").replace(".cz", "")
+                author = SCRAPER_CONFIG.get("name", "Neznámý").replace(".cz", "")
 
             noise_phrases = [
                 "beginning of dialog window",

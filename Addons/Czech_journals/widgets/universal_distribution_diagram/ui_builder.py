@@ -80,7 +80,7 @@ def build_distribution_ui(widget, vis_container_cls):
     lbl_top_n = QLabel("Top N:")
     lbl_top_n.setStyleSheet("font-weight: normal; color: #475569;")
     widget.spin_top_n = QSpinBox()
-    widget.spin_top_n.setRange(3, 30)
+    widget.spin_top_n.setRange(3, 10000)
     widget.spin_top_n.setValue(widget.ner_top_n)
     widget.spin_top_n.valueChanged.connect(widget.on_ner_params_changed)
     hbox_top_n.addWidget(lbl_top_n)

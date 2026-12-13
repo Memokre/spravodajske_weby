@@ -14,7 +14,7 @@ Signals
 
 - **Matches Filter (Corpus)**: *(Default)* Articles matching the active topic filtering criteria.
 - **Selected Rules (Table)**: Data table listing active topic filter rules, thresholds, and average ratios.
-- **Opposite Filter (Corpus)**: Articles not matching the active topic filtering criteria.
+- **Unmatched Filter (Corpus)**: Articles not matching the active topic filtering criteria.
 
 Description
 -----------

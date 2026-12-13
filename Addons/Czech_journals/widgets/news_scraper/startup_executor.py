@@ -17,7 +17,9 @@ def execute_startup_action(widget):
         sources = widget.startup_settings.get("sources", [])
         limit = widget.startup_settings.get("limit", 10)
         limit_mode = widget.startup_settings.get("limit_mode", getattr(widget, "scraper_articles_limit_mode", 1))
-        match_urls_from_db = widget.startup_settings.get("match_urls_from_db")
+        only_new_articles = widget.startup_settings.get("only_new_articles")
+        if only_new_articles is None and "match_urls_from_db" in widget.startup_settings:
+            only_new_articles = not bool(widget.startup_settings.get("match_urls_from_db", True))
         fill_from_db = widget.startup_settings.get("fill_from_db")
         max_workers = widget.startup_settings.get("max_workers")
         if max_workers is None and "is_multi" in widget.startup_settings:
@@ -29,7 +31,7 @@ def execute_startup_action(widget):
                 sources,
                 limit,
                 limit_mode=limit_mode,
-                match_urls_from_db=match_urls_from_db,
+                only_new_articles=only_new_articles,
                 fill_from_db=fill_from_db,
                 max_workers=max_workers,
             )

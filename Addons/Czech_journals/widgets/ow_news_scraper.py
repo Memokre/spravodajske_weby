@@ -12,7 +12,7 @@ from Orange.widgets.widget import OWWidget, Output
 from Orange.widgets.settings import Setting
 from Orange.data import Table
 
-from Addons.Czech_journals.utils.signals import Corpus, HAS_CORPUS as TRY_CORPUS
+from Addons.Czech_journals.utils.signals import Corpus, HAS_CORPUS
 
 from Addons.Czech_journals.widgets.news_scraper.scraper_tab import ScraperTab
 from Addons.Czech_journals.widgets.news_scraper.db_tab import DatabaseTab
@@ -37,7 +37,7 @@ class OWNewsScraper(CzechJournalsBaseWidget):
     # --- PERSISTENT SETTINGS ---
     selected_source_index = Setting(0, schema_only=True)
     show_debug = Setting(True, schema_only=True)
-    match_urls_from_db = Setting(True, schema_only=True)
+    only_new_articles = Setting(False, schema_only=True)
     fill_from_db = Setting(False, schema_only=True)
     startup_action = Setting("", schema_only=True)
     startup_settings = Setting({}, schema_only=True)
@@ -124,8 +124,8 @@ class OWNewsScraper(CzechJournalsBaseWidget):
             from Addons.Czech_journals.utils import database
             database.init_db()
         except Exception as e:
+            self.scraper_tab.show_db_error()
             if "SchemaMigrationError" in str(e.__class__) or "Failed to migrate" in str(e):
-                self.scraper_tab.show_db_error()
                 self.log_activity(f"<b><font color='red'>CRITICAL DB ERROR: {e}</font></b>")
             else:
                 self.log_activity(f"<b><font color='red'>DB INIT ERROR: {e}</font></b>")
@@ -145,7 +145,14 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         from AnyQt.QtCore import QTimer
         if self.freeze_outputs and self.frozen_snapshot_id:
             QTimer.singleShot(300, self._restore_frozen_outputs)
+        QTimer.singleShot(400, self._preload_db_tabs)
         QTimer.singleShot(1000, self.execute_startup_action)
+
+    def _preload_db_tabs(self):
+        if not getattr(self.db_tab, "loaded", False):
+            self.db_tab.refresh_ui()
+        if not getattr(self.stats_tab, "loaded", False):
+            self.stats_tab.refresh_stats()
 
     def on_tab_changed(self, index):
         if index == 1:
@@ -169,17 +176,8 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         )
 
     def _restore_frozen_outputs(self):
-        if not self.freeze_outputs or not self.frozen_snapshot_id:
-            return
         from Addons.Czech_journals.utils import funcs
-        corpus = funcs.load_frozen_snapshot(self.frozen_snapshot_id)
-        if corpus is None:
-            return
-        self._last_emitted_corpus = corpus
-        if TRY_CORPUS and isinstance(corpus, Corpus):
-            self.Outputs.corpus.send(corpus)
-        self.Outputs.data.send(corpus)
-        self.log_activity(f"Restored frozen outputs ({len(corpus)} rows).")
+        funcs.restore_frozen_outputs(self, Corpus if HAS_CORPUS else None)
 
     def execute_startup_action(self):
         execute_startup_action(self)
@@ -208,11 +206,11 @@ class OWNewsScraper(CzechJournalsBaseWidget):
             self._worker_thread.quit()
             self._worker_thread.wait(2000)
 
-    def start_scraping(self, sources_tuples, limit, limit_mode=None, match_urls_from_db=None, fill_from_db=None, max_workers=None):
+    def start_scraping(self, sources_tuples, limit, limit_mode=None, only_new_articles=None, fill_from_db=None, max_workers=None):
         if limit_mode is None:
             limit_mode = getattr(self, 'scraper_articles_limit_mode', 1)
-        if match_urls_from_db is None:
-            match_urls_from_db = self.match_urls_from_db
+        if only_new_articles is None:
+            only_new_articles = getattr(self, 'only_new_articles', False)
         if fill_from_db is None:
             fill_from_db = getattr(self, 'fill_from_db', False)
         if max_workers is None:
@@ -223,7 +221,7 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         self._worker = MergedWorker(
             sources_tuples,
             limit,
-            match_urls_from_db,
+            only_new_articles,
             fill_from_db,
             limit_mode=limit_mode,
             max_workers=max_workers,
@@ -259,14 +257,27 @@ class OWNewsScraper(CzechJournalsBaseWidget):
             self.process_output(all_results)
         else:
             self.log_activity("Scraping finished. No new articles.")
+            if not getattr(self, "freeze_outputs", False):
+                self._last_emitted_corpus = None
+                self.Outputs.corpus.send(None)
+                self.Outputs.data.send(None)
         self.db_tab.refresh_ui()
 
     def process_output(self, rows_or_df):
         if getattr(self, "freeze_outputs", False):
             self.log_activity("Outputs are frozen — skipping update.")
             return
-        if rows_or_df is None: return
+        if rows_or_df is None:
+            self._last_emitted_corpus = None
+            self.Outputs.corpus.send(None)
+            self.Outputs.data.send(None)
+            return
         data_list = rows_or_df.to_dict('records') if hasattr(rows_or_df, "to_dict") else rows_or_df
+        if not data_list:
+            self._last_emitted_corpus = None
+            self.Outputs.corpus.send(None)
+            self.Outputs.data.send(None)
+            return
         
         for row in data_list:
             if not row.get('date_published'):
@@ -284,10 +295,17 @@ class OWNewsScraper(CzechJournalsBaseWidget):
             corpus = funcs.transform_to_corpus(data_list)
             if corpus is not None:
                 self._last_emitted_corpus = corpus
-                if TRY_CORPUS and isinstance(corpus, Corpus):
+                if HAS_CORPUS and isinstance(corpus, Corpus):
                     self.Outputs.corpus.send(corpus)
                 self.Outputs.data.send(corpus)
+            else:
+                self._last_emitted_corpus = None
+                self.Outputs.corpus.send(None)
+                self.Outputs.data.send(None)
         except Exception as e:
+            self._last_emitted_corpus = None
+            self.Outputs.corpus.send(None)
+            self.Outputs.data.send(None)
             self.log_activity(f"Orange Output Error: {e}")
             traceback.print_exc()
 

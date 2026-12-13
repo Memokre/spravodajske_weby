@@ -5,16 +5,7 @@ import numpy as np
 POLARITY_KEYS = ["positive", "neutral", "negative"]
 EMOTION_KEYS = ["joy", "sadness", "anger", "fear", "disgust", "neutral"]
 
-def find_variable(all_vars, candidate_names):
-    var_dict = {v.name: v for v in all_vars}
-    for name in candidate_names:
-        if name in var_dict:
-            return var_dict[name]
-    lower_dict = {v.name.lower(): v for v in all_vars}
-    for name in candidate_names:
-        if name.lower() in lower_dict:
-            return lower_dict[name.lower()]
-    return None
+from Addons.Czech_journals.utils.corpus import find_corpus_variable as find_variable
 
 def detect_sentiment_variables(corpus):
     if not corpus:
@@ -97,7 +88,7 @@ def extract_sentiment_records(corpus, is_stopped_cb=None):
                 parsed_json = None
 
         if parsed_json and isinstance(parsed_json, dict):
-            if "polarity" in parsed_json:
+            if "polarity" in parsed_json and isinstance(parsed_json["polarity"], dict):
                 p_dict = parsed_json["polarity"]
                 lbl = str(p_dict.get("label", "")).lower()
                 if lbl in POLARITY_KEYS:
@@ -105,10 +96,11 @@ def extract_sentiment_records(corpus, is_stopped_cb=None):
                     rec["polarity_label"] = lbl
                     rec["polarity_score"] = float(p_dict.get("score", 0.0))
                     probs = p_dict.get("probs", {})
-                    for k in POLARITY_KEYS:
-                        rec["polarity_probs"][k] = float(probs.get(k, 0.0))
+                    if isinstance(probs, dict):
+                        for k in POLARITY_KEYS:
+                            rec["polarity_probs"][k] = float(probs.get(k, 0.0))
 
-            if "emotion" in parsed_json:
+            if "emotion" in parsed_json and isinstance(parsed_json["emotion"], dict):
                 e_dict = parsed_json["emotion"]
                 lbl = str(e_dict.get("label", "")).lower()
                 if lbl in EMOTION_KEYS:
@@ -116,8 +108,9 @@ def extract_sentiment_records(corpus, is_stopped_cb=None):
                     rec["emotion_label"] = lbl
                     rec["emotion_score"] = float(e_dict.get("score", 0.0))
                     probs = e_dict.get("probs", {})
-                    for k in EMOTION_KEYS:
-                        rec["emotion_probs"][k] = float(probs.get(k, 0.0))
+                    if isinstance(probs, dict):
+                        for k in EMOTION_KEYS:
+                            rec["emotion_probs"][k] = float(probs.get(k, 0.0))
 
         if not rec["has_polarity"]:
             p_val = get_row_value(row, v_info.get("pol_var"))
@@ -147,6 +140,21 @@ def extract_sentiment_records(corpus, is_stopped_cb=None):
                             rec["polarity_probs"][lbl] = rec["polarity_score"]
                     else:
                         rec["polarity_probs"][lbl] = rec["polarity_score"]
+            if not rec["has_polarity"]:
+                pos_val = get_row_value(row, v_info.get("p_pos"))
+                neu_val = get_row_value(row, v_info.get("p_neu"))
+                neg_val = get_row_value(row, v_info.get("p_neg"))
+                if pos_val is not None or neu_val is not None or neg_val is not None:
+                    try:
+                        rec["polarity_probs"]["positive"] = float(pos_val) if pos_val is not None else 0.0
+                        rec["polarity_probs"]["neutral"] = float(neu_val) if neu_val is not None else 0.0
+                        rec["polarity_probs"]["negative"] = float(neg_val) if neg_val is not None else 0.0
+                        best_pol = max(POLARITY_KEYS, key=lambda k: rec["polarity_probs"][k])
+                        rec["has_polarity"] = True
+                        rec["polarity_label"] = best_pol
+                        rec["polarity_score"] = rec["polarity_probs"][best_pol]
+                    except Exception:
+                        pass
 
         if not rec["has_emotion"]:
             e_val = get_row_value(row, v_info.get("emo_var"))

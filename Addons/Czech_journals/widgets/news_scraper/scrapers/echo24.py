@@ -92,7 +92,7 @@ async def scrape_article(page, url: str) -> Optional[Dict]:
 
         # AUTHOR
         author_el = soup.find('a', class_='articleNew-opinion__author')
-        author = author_el.get_text(strip=True) if author_el else "Redakce Echo24"
+        author = author_el.get_text(strip=True) if author_el else "Neznámý"
 
         # MERGE PEREX INTO FULL CONTENT
         perex_el = soup.find('p', class_='perex')
@@ -128,7 +128,7 @@ async def scrape_article(page, url: str) -> Optional[Dict]:
                     
         # Clean up empty
         if not author:
-            author = SCRAPER_CONFIG.get("name", "Redakce").replace(".cz", "")
+            author = SCRAPER_CONFIG.get("name", "Neznámý").replace(".cz", "")
         return {
             "title": title,
             "url": url,

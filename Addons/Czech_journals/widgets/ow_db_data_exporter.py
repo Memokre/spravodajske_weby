@@ -19,7 +19,7 @@ from Addons.Czech_journals.widgets.db_data_exporter.startup_executor import exec
 
 
 class OWDbDataExporter(CzechJournalsBaseWidget):
-    name = "DB Data Exporter"
+    name = "Database Insights"
     description = "Exports articles from local database to Orange Data/Corpus and manages database cache & defragmentation."
     icon = "icons/db_data_exporter.svg"
     priority = 11
@@ -56,6 +56,8 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
     db_sort_newest = Setting(True, schema_only=True)
     db_cache_filter = Setting(2, schema_only=True)
     db_selected_domains = Setting([], schema_only=True)
+    db_selected_authors = Setting([], schema_only=True)
+    db_allow_coauthors = Setting(True, schema_only=True)
     db_last_n_days = Setting(7, schema_only=True)
     startup_export = Setting(False, schema_only=True)
     startup_settings = Setting({}, schema_only=True)
@@ -106,7 +108,15 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
 
         if self.freeze_outputs and self.frozen_snapshot_id:
             QTimer.singleShot(300, self._restore_frozen_outputs)
+        QTimer.singleShot(400, self._preload_db_tabs)
         QTimer.singleShot(1000, self.check_startup_export)
+
+    def _preload_db_tabs(self):
+        self.maintenance_tab.update_storage_size_label()
+        self.maintenance_tab.refresh_old_cache_count()
+        self.maintenance_tab.refresh_old_tagged_count()
+        if not getattr(self.article_maintenance_tab, "loaded", False):
+            self.article_maintenance_tab.refresh_all()
 
     def on_tab_changed(self, index):
         if index == 1:
@@ -128,16 +138,7 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
         )
 
     def _restore_frozen_outputs(self):
-        if not self.freeze_outputs or not self.frozen_snapshot_id:
-            return
-        corpus = funcs.load_frozen_snapshot(self.frozen_snapshot_id)
-        if corpus is None:
-            return
-        self._last_emitted_corpus = corpus
-        if TRY_CORPUS and isinstance(corpus, Corpus):
-            self.Outputs.corpus.send(corpus)
-        self.Outputs.data.send(corpus)
-        self.log_activity(f"Restored frozen outputs ({len(corpus)} rows).")
+        funcs.restore_frozen_outputs(self, Corpus if TRY_CORPUS else None)
 
     def check_startup_export(self):
         execute_startup_export(self)
@@ -147,8 +148,16 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
             self.log_activity("Outputs are frozen — skipping export update.")
             return
         if rows_or_df is None:
+            self._last_emitted_corpus = None
+            self.Outputs.corpus.send(None)
+            self.Outputs.data.send(None)
             return
         data_list = rows_or_df.to_dict('records') if hasattr(rows_or_df, "to_dict") else rows_or_df
+        if not data_list:
+            self._last_emitted_corpus = None
+            self.Outputs.corpus.send(None)
+            self.Outputs.data.send(None)
+            return
 
         for row in data_list:
             if 'date' in row and 'date_published' not in row:
@@ -166,7 +175,14 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
                 if TRY_CORPUS and isinstance(corpus, Corpus):
                     self.Outputs.corpus.send(corpus)
                 self.Outputs.data.send(corpus)
+            else:
+                self._last_emitted_corpus = None
+                self.Outputs.corpus.send(None)
+                self.Outputs.data.send(None)
         except Exception as e:
+            self._last_emitted_corpus = None
+            self.Outputs.corpus.send(None)
+            self.Outputs.data.send(None)
             self.log_activity(f"Orange Output Error: {e}")
 
     def onDeleteWidget(self):

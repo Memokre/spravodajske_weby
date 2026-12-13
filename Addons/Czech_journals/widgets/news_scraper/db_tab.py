@@ -10,6 +10,7 @@ from AnyQt.QtCore import QDate, Qt
 import pandas as pd
 from Addons.Czech_journals.utils import database
 from Orange.widgets import gui
+from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_utility
 
 class DatabaseTab(QWidget):
     def __init__(self, parent_tab, main_widget):
@@ -160,18 +161,19 @@ class DatabaseTab(QWidget):
         h_layout.addWidget(col_right)
         
         box_export.layout().addLayout(h_layout)
+        layout.addWidget(box_export)
+        layout.addStretch()
 
-        # Action Buttons Row
         btn_row = QHBoxLayout()
-        
+
         self.btn_load = gui.button(None, self, "EXPORT ARTICLES", callback=self.load_data)
         self.btn_load.setFixedHeight(40)
-        self.btn_load.setStyleSheet("QPushButton { font-weight: bold; background-color: #ea580c; color: white; border-radius: 4px; } QPushButton:hover { background-color: #c2410c; }")
-        
+        style_button_primary(self.btn_load, font_size=12)
+
         self.btn_save_startup = QPushButton("💾")
         self.btn_save_startup.setFixedSize(40, 40)
         self.btn_save_startup.setToolTip("Save these settings to run automatically when workflow opens")
-        self.btn_save_startup.setStyleSheet("QPushButton { background-color: #607D8B; color: white; border-radius: 4px; font-size: 18px; }")
+        style_button_utility(self.btn_save_startup, font_size=18)
         self.btn_save_startup.clicked.connect(self.save_startup_action)
 
         self.btn_freeze = QPushButton("❄️")
@@ -183,9 +185,7 @@ class DatabaseTab(QWidget):
         btn_row.addWidget(self.btn_load, 4)
         btn_row.addWidget(self.btn_save_startup)
         btn_row.addWidget(self.btn_freeze)
-        box_export.layout().addLayout(btn_row)
-
-        layout.addWidget(box_export)
+        layout.addLayout(btn_row)
 
         self.loaded = False
         self.stack.setCurrentIndex(self.combo_mode.currentIndex())

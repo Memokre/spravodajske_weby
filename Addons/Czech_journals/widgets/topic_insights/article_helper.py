@@ -8,17 +8,11 @@ from .html_generator import (
 )
 
 
+from Addons.Czech_journals.utils.corpus import find_corpus_variable as _find_corpus_var
+
+
 def find_corpus_variable(corpus, candidate_names):
-    all_vars = corpus.domain.variables + corpus.domain.metas
-    var_names = [v.name for v in all_vars]
-    for c in candidate_names:
-        if c in var_names:
-            return all_vars[var_names.index(c)]
-    lowers = [n.lower() for n in var_names]
-    for c in candidate_names:
-        if c.lower() in lowers:
-            return all_vars[lowers.index(c.lower())]
-    return None
+    return _find_corpus_var(corpus.domain.variables + corpus.domain.metas, candidate_names)
 
 
 def populate_article_list(article_list, corpus, var_title):
@@ -36,12 +30,6 @@ def populate_article_list(article_list, corpus, var_title):
         item.setData(Qt.UserRole, i)
         article_list.addItem(item)
     article_list.blockSignals(False)
-
-
-def prepare_article_topics_for_render(corpus, article_idx, var_title, var_source, var_author, var_date, var_body, drawer, source_topics, use_weighted=True):
-    return prepare_articles_topics_for_render(
-        corpus, [article_idx], var_title, var_source, var_author, var_date, var_body, drawer, source_topics, use_weighted=use_weighted
-    )
 
 
 def prepare_articles_topics_for_render(corpus, article_indices, var_title, var_source, var_author, var_date, var_body, drawer, source_topics, use_weighted=True):

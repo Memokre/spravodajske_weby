@@ -16,11 +16,6 @@ MODEL_SPECS = {
         "subfolder": "SENTIMENT/polarity_robeczech_int8",
         "fallback_repo": "cardiffnlp/twitter-xlm-roberta-base-sentiment-multilingual"
     },
-    "czert": {
-        "hf_repo": "UWB-AIR/Czert-B-base-cased",
-        "subfolder": None,
-        "fallback_repo": "UWB-AIR/Czert-B-base-cased"
-    },
     "emotion_roberta": {
         "hf_repo": HF_OFFICIAL_REPO,
         "subfolder": "SENTIMENT/emotion_roberta_czech_int8",

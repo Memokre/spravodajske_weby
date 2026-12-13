@@ -70,8 +70,14 @@ class ExportTab(QWidget):
     def on_domain_changed(self, selected):
         self.main.db_selected_domains = list(selected)
 
+    def on_author_changed(self, selected):
+        self.main.db_selected_authors = list(selected)
+
     def get_selected_domains(self):
-        return self.combo_domain.get_selected()
+        return self.list_domain.get_selected()
+
+    def get_selected_authors(self):
+        return self.list_author.get_selected()
 
     def on_limit_toggle_changed(self):
         enabled = bool(getattr(self.main, "db_limit_enabled", True))
@@ -107,43 +113,58 @@ class ExportTab(QWidget):
         self.worker.start()
 
     def _on_stats_loaded(self, stats):
-        if not stats:
-            self.combo_domain.set_options([], [])
+        domain_stats = stats.get("domains", []) if isinstance(stats, dict) else (stats or [])
+        author_stats = stats.get("authors", []) if isinstance(stats, dict) else []
+
+        if not domain_stats:
+            self.list_domain.set_options([], [])
+            self.list_author.set_options([], [])
             self.btn_load.setEnabled(False)
             return
 
         self.btn_load.setEnabled(True)
 
-        previously_selected = set(self.main.db_selected_domains or [])
-        domain_options = []
-        for s in stats:
-            dom = s["domain"]
-            cnt = s["count"]
-            cached_cnt = s.get("cached_count", 0)
-            domain_options.append((dom, f"{dom} ({cached_cnt}/{cnt})"))
-
-        if previously_selected:
-            initial_selected = [dom for dom, _ in domain_options if dom in previously_selected]
-            if not initial_selected:
-                initial_selected = [dom for dom, _ in domain_options]
+        prev_doms = set(self.main.db_selected_domains or [])
+        domain_options = [
+            (s["domain"], f"{s['domain']} ({s['count']})")
+            for s in domain_stats
+        ]
+        if prev_doms:
+            init_doms = [d for d, _ in domain_options if d in prev_doms] or [d for d, _ in domain_options]
         else:
-            initial_selected = [dom for dom, _ in domain_options]
+            init_doms = [d for d, _ in domain_options]
+        self.list_domain.set_options(domain_options, init_doms)
+        self.main.db_selected_domains = self.list_domain.get_selected()
 
-        self.combo_domain.set_options(domain_options, initial_selected)
-        self.main.db_selected_domains = self.combo_domain.get_selected()
+        prev_auths = set(getattr(self.main, "db_selected_authors", []) or [])
+        author_options = [
+            (s["author"], f"{s['author']} ({s['count']})")
+            for s in author_stats
+        ]
+        if prev_auths:
+            init_auths = [a for a, _ in author_options if a in prev_auths] or [a for a, _ in author_options]
+        else:
+            init_auths = [a for a, _ in author_options]
+        self.list_author.set_options(author_options, init_auths)
+        self.main.db_selected_authors = self.list_author.get_selected()
 
     def _on_stats_error(self, err):
         self.main.log_activity(f"Error fetching domain stats: {err}")
-        self.combo_domain.set_options([], [])
+        self.list_domain.set_options([], [])
+        self.list_author.set_options([], [])
         self.btn_load.setEnabled(False)
 
     def export_articles(self):
         self.stop_workers()
         start, end = self.get_dates()
         selected_doms = self.get_selected_domains()
-        if not selected_doms:
-            self.refresh_export_ui()
+        selected_authors = self.get_selected_authors()
+        if not selected_doms or (self.list_author.total_count() > 0 and not selected_authors):
+            self._on_articles_exported([])
             return
+
+        domains_arg = None if len(selected_doms) == self.list_domain.total_count() else selected_doms
+        authors_arg = None if len(selected_authors) == self.list_author.total_count() else selected_authors
 
         sort_newest = True
         if hasattr(self, "combo_sort"):
@@ -161,9 +182,11 @@ class ExportTab(QWidget):
             end,
             limit=limit_val,
             sort_newest=sort_newest,
-            domains=selected_doms,
+            domains=domains_arg,
             cache_filter=getattr(self.main, "db_cache_filter", 2),
             limit_mode=limit_mode,
+            authors=authors_arg,
+            allow_coauthors=bool(getattr(self.main, "db_allow_coauthors", True)),
         )
         self.worker.finished.connect(self._on_articles_exported)
         self.worker.error.connect(self._on_articles_error)

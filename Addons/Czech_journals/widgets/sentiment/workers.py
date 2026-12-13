@@ -85,6 +85,7 @@ class SentimentInferenceWorker(QThread):
             results_map = {}
 
             if to_infer:
+                non_empty_ids = {item["id"] for item in to_infer if item.get("text", "").strip()}
                 self.log_msg.emit(
                     f"Found {len(cached_results)} cached articles. Running sentiment inference for {len(to_infer)} articles..."
                 )
@@ -154,7 +155,7 @@ class SentimentInferenceWorker(QThread):
                                     if i_id not in results_map:
                                         results_map[i_id] = {}
                                     results_map[i_id][stage_key] = d_val
-                                    if u_val:
+                                    if u_val and d_val and i_id in non_empty_ids:
                                         db_records[u_val] = json.dumps(d_val, ensure_ascii=False)
                                 save_stage_records(task_name, stage_hash, db_records)
                     except Exception:

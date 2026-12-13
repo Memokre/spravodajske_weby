@@ -90,7 +90,7 @@ def build_overtime_ui(widget):
     lbl_top_n = QLabel("Top Entities:")
     lbl_top_n.setStyleSheet("font-size: 11px; color: #475569;")
     widget.spin_top_n = QSpinBox()
-    widget.spin_top_n.setRange(3, 25)
+    widget.spin_top_n.setRange(3, 10000)
     widget.spin_top_n.setValue(widget.ner_top_n)
     widget.spin_top_n.valueChanged.connect(widget._on_ner_settings_changed)
     hbox_top_n.addWidget(lbl_top_n)

@@ -22,13 +22,7 @@ def escape_text(text):
         return ""
     return html.escape(str(text))
 
-def safe_float(val, default=0.0):
-    if val is None:
-        return default
-    try:
-        return float(val)
-    except (ValueError, TypeError):
-        return default
+from Addons.Czech_journals.utils.corpus import safe_float
 
 def highlight_entities_in_text(raw_text, entities_dict):
     if not raw_text:

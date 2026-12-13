@@ -1,15 +1,18 @@
+import os
 import sys
 from AnyQt.QtCore import pyqtSignal, QThread
-from AnyQt.QtWidgets import QMessageBox
+from AnyQt.QtWidgets import QMessageBox, QLabel, QPushButton, QProgressBar
 
 from Orange.widgets import gui
 from Orange.widgets.widget import Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Addons.Czech_journals.utils.signals import Corpus
-from Addons.Czech_journals.utils.corpus import detect_corpus_attributes
+from Addons.Czech_journals.utils.corpus import detect_corpus_attributes, corpus_state, require_corpus
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
+from Addons.Czech_journals.widgets.common.download_worker import SubprocessDownloadWorker
 from Addons.Czech_journals.widgets.lemmatizer.main_tab import LemmatizerLogic
+from Addons.Czech_journals.utils.models.stanza_utils import clear_stanza_locks
 
 class LemmatizerWorker(QThread):
     finished = pyqtSignal(object)
@@ -74,6 +77,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         super().__init__()
         self.corpus = None
         self.worker = None
+        self.downloader = None
         self.logic = LemmatizerLogic(self.log_activity, lambda: False)
         
         box = gui.widgetBox(self.controls_panel, "Lemmatization & POS Settings")
@@ -89,15 +93,72 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         )
         self.toggle_multithread()
 
+        box_model = gui.widgetBox(self.controls_panel, "Model Status & Download")
+        self.status_lbl = QLabel("Checking model status...")
+        self.status_lbl.setStyleSheet("font-size: 11px; font-weight: 500; padding: 4px 0;")
+        box_model.layout().addWidget(self.status_lbl)
+
+        self.download_btn = QPushButton("Download Stanza Czech Model")
+        self.download_btn.setStyleSheet(
+            "background-color: #2b5797; color: white; padding: 6px; border-radius: 4px; font-weight: bold;"
+        )
+        self.download_btn.clicked.connect(self.start_manual_download)
+        self.download_btn.setVisible(False)
+        box_model.layout().addWidget(self.download_btn)
+
+        self.download_progress = QProgressBar()
+        self.download_progress.setRange(0, 100)
+        self.download_progress.setValue(0)
+        self.download_progress.setVisible(False)
+        box_model.layout().addWidget(self.download_progress)
+
         self.controls_layout.addSpacing(20)
+        self.controls_layout.addStretch()
         self.apply_btn = self.build_action_button("START PROCESSING")
         self.apply_btn.setEnabled(False)
         self.apply_btn.clicked.connect(self.commit)
         self.controls_layout.addWidget(self.apply_btn)
-        
-        self.controls_layout.addStretch()
 
-        self.logic.check_internet_and_models()
+        self.update_model_status_ui()
+
+    def _is_stanza_ready(self):
+        res_dir = clear_stanza_locks()
+        return os.path.exists(os.path.join(res_dir, "cs"))
+
+    def update_model_status_ui(self):
+        if self._is_stanza_ready():
+            self.status_lbl.setText('<span style="color: #4CAF50; font-size: 13px;">●</span> Stanza Czech model ready locally')
+            self.download_btn.setVisible(False)
+            if self.corpus is not None:
+                self.apply_btn.setEnabled(True)
+        else:
+            self.status_lbl.setText('<span style="color: #F44336; font-size: 13px;">●</span> Stanza Czech model not downloaded')
+            self.download_btn.setVisible(True)
+            self.apply_btn.setEnabled(False)
+
+    def start_manual_download(self):
+        self.download_btn.setEnabled(False)
+        self.download_progress.setVisible(True)
+        self.download_progress.setValue(0)
+        self.status_lbl.setText('<span style="color: #2196F3; font-size: 13px;">●</span> Downloading Stanza Czech model...')
+        checker_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lemmatizer", "stanza_checker.py")
+        self.downloader = SubprocessDownloadWorker("cs", checker_script)
+        self.downloader.progress.connect(self.download_progress.setValue)
+        self.downloader.log_msg.connect(self.log_activity)
+        self.downloader.finished.connect(self.on_download_finished)
+        self.downloader.start()
+
+    def on_download_finished(self, model_key, success):
+        self.download_btn.setEnabled(True)
+        self.download_progress.setVisible(False)
+        if success:
+            self.log_activity("Stanza Czech model downloaded successfully!")
+            self.update_model_status_ui()
+            if self.corpus is not None:
+                self.commit()
+        else:
+            self.log_activity("Stanza Czech model download failed.")
+            self.update_model_status_ui()
 
     def toggle_multithread(self):
         self.spin_threads.setEnabled(self.is_multi)
@@ -120,17 +181,25 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
             "do_pos": self.do_pos,
         }
 
+    class Information(CzechJournalsBaseWidget.Information):
+        already_tagged = Msg("Input corpus already has 'tagged_content'. Existing tokens will be reused.")
+
     @Inputs.corpus
     def set_corpus(self, corpus):
-        self.corpus = corpus
+        self.corpus = require_corpus(corpus)
         self.Warning.no_text.clear()
+        self.Information.already_tagged.clear()
         if self.corpus is not None:
-            if detect_corpus_attributes(self.corpus).get("body") is None:
+            state = corpus_state(self.corpus)
+            attrs = state.get("attributes", {})
+            if attrs.get("body") is None and not attrs.get("has_documents"):
                 self.Warning.no_text()
                 self.log_activity("Input lacks a recognized text column.")
                 self.Outputs.corpus.send(None)
                 self.apply_btn.setEnabled(False)
                 return
+            if attrs.get("tagged") is not None:
+                self.Information.already_tagged()
             self.log_activity(f"Received {len(self.corpus)} articles. Starting...")
             self.commit()
         else:
@@ -142,7 +211,8 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
     def commit(self):
         if not self.corpus:
             return
-        if detect_corpus_attributes(self.corpus).get("body") is None:
+        attrs = detect_corpus_attributes(self.corpus)
+        if attrs.get("body") is None and not attrs.get("has_documents"):
             self.Warning.no_text()
             self.Outputs.corpus.send(None)
             return
@@ -179,9 +249,12 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
             self.Outputs.corpus.send(result_corpus)
         else:
             self.log_activity("Lemmatization aborted or returned no data.")
+            self.Outputs.corpus.send(None)
 
     def on_error(self, err_msg):
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
         self.log_activity(f"ERROR: {err_msg}")
+        self.Outputs.corpus.send(None)
+        self.update_model_status_ui()
         self.Error.processing_error(f"Lemmatization error: {err_msg}")

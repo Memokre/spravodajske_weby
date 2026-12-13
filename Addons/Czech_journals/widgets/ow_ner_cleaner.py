@@ -206,7 +206,7 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
             return
 
         try:
-            database.save_ner_cleaner_rules(self.mapping_rules)
+            database.save_ner_cleaner_rules(self.mapping_rules, replace=True)
         except Exception:
             pass
 

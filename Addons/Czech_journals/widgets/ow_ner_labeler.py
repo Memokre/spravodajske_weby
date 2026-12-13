@@ -106,11 +106,11 @@ class OWCzechNER(CzechJournalsBaseWidget):
 
         self.controls_layout.addSpacing(15)
 
+        self.controls_layout.addStretch()
+
         self.apply_btn = self.build_action_button("EXTRACT ENTITIES")
         self.apply_btn.clicked.connect(self.commit)
         self.controls_layout.addWidget(self.apply_btn)
-
-        self.controls_layout.addStretch()
 
         self.check_initial_models()
 
@@ -259,6 +259,8 @@ class OWCzechNER(CzechJournalsBaseWidget):
         res = subprocess.run([sys.executable, checker_script, "check", engine], capture_output=True, text=True)
         if "EXISTS" not in res.stdout:
             self.log_activity(f"Selected model '{engine}' is not ready. Please download first.")
+            self.Outputs.corpus.send(None)
+            self.Outputs.named_entities_data.send(None)
             return
 
         enabled_cats = []
@@ -273,6 +275,8 @@ class OWCzechNER(CzechJournalsBaseWidget):
 
         if not enabled_cats:
             self.log_activity("No entity categories selected.")
+            self.Outputs.corpus.send(None)
+            self.Outputs.named_entities_data.send(None)
             return
 
         self._last_applied_settings = self.get_current_settings()
@@ -351,10 +355,13 @@ class OWCzechNER(CzechJournalsBaseWidget):
             self.Outputs.named_entities_data.send(entities_table)
         else:
             self.log_activity("NER finished with no output.")
+            self.Outputs.corpus.send(None)
             self.Outputs.named_entities_data.send(None)
 
     def on_worker_error(self, message):
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
         self.log_activity(f"ERROR: {message}")
+        self.Outputs.corpus.send(None)
+        self.Outputs.named_entities_data.send(None)
         self.Error.processing_error(f"NER extraction error: {message}")

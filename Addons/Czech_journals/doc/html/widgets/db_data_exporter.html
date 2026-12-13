@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DB Data Exporter</title>
+    <title>Database Insights</title>
     <link rel="stylesheet" href="../_static/help_style.css">
 </head>
 <body>
@@ -21,7 +21,7 @@
 <li class="sidebar-nav-item"><a href="article_similarity.html"><img src="../_static/icons/article_similarity.svg" alt=""><span>Article Similarity</span></a></li>
 <li class="sidebar-nav-item"><a href="corpus_attribute_extractor.html"><img src="../_static/icons/corpus_attribute_extractor.svg" alt=""><span>Corpus Attribute Extractor</span></a></li>
 <li class="sidebar-nav-item"><a href="corpus_cleaner.html"><img src="../_static/icons/corpus_cleaner.svg" alt=""><span>Corpus Cleaner</span></a></li>
-<li class="sidebar-nav-item active"><a href="db_data_exporter.html"><img src="../_static/icons/db_data_exporter.svg" alt=""><span>DB Data Exporter</span></a></li>
+<li class="sidebar-nav-item active"><a href="db_data_exporter.html"><img src="../_static/icons/db_data_exporter.svg" alt=""><span>Database Insights</span></a></li>
 <li class="sidebar-nav-item"><a href="dynamic_theme_filter.html"><img src="../_static/icons/dynamic_theme_filter.svg" alt=""><span>Dynamic Theme Filter</span></a></li>
 <li class="sidebar-nav-item"><a href="dynamic_themes.html"><img src="../_static/icons/dynamic_themes.svg" alt=""><span>Dynamic Themes</span></a></li>
 <li class="sidebar-nav-item"><a href="entity_filter.html"><img src="../_static/icons/entity_filter.svg" alt=""><span>Entity Filter</span></a></li>
@@ -47,11 +47,11 @@
     <main id="main-content">
         <section class="hero-card">
             <div class="hero-icon">
-                <img src="../_static/icons/db_data_exporter.svg" alt="DB Data Exporter Icon">
+                <img src="../_static/icons/db_data_exporter.svg" alt="Database Insights Icon">
             </div>
             <div class="hero-body">
                 <div class="hero-header-row">
-                    <h1 class="hero-title">DB Data Exporter</h1>
+                    <h1 class="hero-title">Database Insights</h1>
                 </div>
                 <p class="hero-description">Exports articles from local database to Orange Data/Corpus and manages database cache & defragmentation.</p>
             </div>
@@ -77,18 +77,19 @@
 
         <article class="article-content">
             <h2>Description</h2>
-<p>The <strong>DB Data Exporter</strong> acts as a primary data source widget for researchers working with existing local archives. It queries the local SQLite database populated by the <strong>News Scraper</strong> and exports subsets of articles or precomputed NLP tokens without needing to re-fetch or re-process articles from the internet.</p>
+<p>The <strong>Database Insights</strong> widget acts as a primary data source and repository manager for researchers working with local archives. It queries the local SQLite database populated by the <strong>News Scraper</strong> and exports subsets of articles or precomputed NLP tokens without needing to re-fetch or re-process articles from the internet.</p>
 <h3>1. Export Tab</h3>
 <p>Configure SQL query filters to slice the local archive:</p>
 <ul>
 <li><strong>Timeframe Filter</strong>: Filter by Year/Month, relative days (e.g. past 7, 30, or 90 days), or absolute calendar dates (<code>From</code> / <code>To</code>).</li>
-<li><strong>Domain Selection</strong>: Filter articles by source news domain (e.g., idnes.cz, novinky.cz, seznamzpravy.cz).</li>
-<li><strong>Row Limits &amp; Sorting</strong>: Limit maximum exported articles (e.g. 500, 1000, 5000, or unlimited) and sort by newest or oldest publication date.</li>
+<li><strong>Domains &amp; Authors Selection</strong>: Two-column searchable checklists for <strong>Domains</strong> and <strong>Authors</strong> (combined with <code>AND</code>), splitting co-authors into individual entries with an <strong>Allow co-authors</strong> toggle (enabled by default).</li>
+<li><strong>Row Limits &amp; Sorting</strong>: Limit maximum exported articles (<code>Per Whole Corpus</code>, <code>Per Source (Domain)</code>, or <code>Per Author</code>) and sort by newest or oldest publication date.</li>
 <li><strong>Export Data Type</strong>: Export raw article tables or precomputed token models (Stanza POS tags, NER tags, Topic assignments).</li>
 </ul>
 <h3>2. Cache &amp; Maintenance Tab</h3>
 <ul>
 <li><strong>Database Size &amp; Status</strong>: Monitor local SQLite file size on disk.</li>
+<li><strong>Clear Cache</strong>: Independently prune <strong>Stanza Word Cache</strong>, <strong>Model Cache</strong>, and <strong>Tagged Content</strong> older than a chosen number of days.</li>
 <li><strong>VACUUM Defragmentation</strong>: Run database defragmentation and reclaim unused disk space after bulk operations.</li>
 </ul>
 <h3>3. On Start Tab</h3>

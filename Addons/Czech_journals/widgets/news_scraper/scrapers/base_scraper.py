@@ -180,7 +180,7 @@ class AbstractScraper(ABC):
                     if name and name.strip() and name.strip() not in author_names:
                         author_names.append(name.strip())
 
-            author = ", ".join(author_names) if author_names else "Redakce"
+            author = ", ".join(author_names) if author_names else "Neznámý"
             return {
                 "title": title,
                 "url": url,

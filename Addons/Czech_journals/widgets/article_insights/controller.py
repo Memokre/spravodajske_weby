@@ -15,6 +15,7 @@ from .popups import (
 from .table_flattener import build_flattened_table
 
 def handle_set_corpus(widget, corpus):
+    widget.Warning.clear()
     widget.corpus = corpus
     widget.article_list.clear()
     widget.articles_cache = []
@@ -29,6 +30,17 @@ def handle_set_corpus(widget, corpus):
         return
 
     widget.schema_helper = CorpusSchemaHelper(corpus.domain)
+    caps = widget.schema_helper.check_capabilities()
+    widget_names = {
+        "lemmas": "Lemmatizer",
+        "cleaner": "Corpus Cleaner",
+        "ner": "NER Labeler",
+        "sentiment": "Sentiment Labeler",
+        "topics": "Topic Map Labeler",
+    }
+    missing = [widget_names[k] for k in ("lemmas", "cleaner", "ner", "sentiment", "topics") if not caps.get(k)]
+    if missing:
+        widget.Warning.missing_features(", ".join(missing))
     widget.articles_cache = [
         widget.schema_helper.extract_article(corpus, i)
         for i in range(len(corpus))

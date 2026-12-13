@@ -146,20 +146,22 @@ class EntitySentimentWorker(QThread):
                 if not text:
                     continue
 
-                url = str(row[url_var]) if url_var is not None else f"doc_{doc_id}"
+                raw_url = str(row[url_var]).strip() if url_var is not None else ""
+                cache_key = database.make_cache_key(raw_url, text)
                 title = str(row[title_var]) if title_var is not None else ""
-                articles.append({"id": doc_id, "url": url, "title": title, "text": text})
+                articles.append({"id": doc_id, "url": raw_url, "cache_key": cache_key, "title": title, "text": text})
 
             self.progress.emit(10)
 
-            all_urls = [a["url"] for a in articles]
+            all_cache_keys = [a["cache_key"] for a in articles if a["cache_key"]]
             self.log_msg.emit(f"Checking entity sentiment cache for {len(articles)} articles × {len(entity_names)} entities...")
 
             cached_pairs = {}
-            try:
-                cached_pairs = database.get_entity_sentiment_cache(all_urls, entity_names, model_hash)
-            except Exception:
-                pass
+            if all_cache_keys:
+                try:
+                    cached_pairs = database.get_entity_sentiment_cache(all_cache_keys, entity_names, model_hash)
+                except Exception:
+                    pass
 
             total_pairs = len(articles) * len(entity_names)
             cache_hits = len(cached_pairs)
@@ -167,12 +169,16 @@ class EntitySentimentWorker(QThread):
 
             articles_needing_inference = []
             for art in articles:
-                url = art["url"]
-                missing_entities = [e for e in entity_names if (url, e) not in cached_pairs]
+                ck = art["cache_key"]
+                if ck:
+                    missing_entities = [e for e in entity_names if (ck, e) not in cached_pairs]
+                else:
+                    missing_entities = list(entity_names)
                 if missing_entities:
                     articles_needing_inference.append({
                         "id": art["id"],
-                        "url": url,
+                        "url": art["url"],
+                        "cache_key": ck,
                         "title": art["title"],
                         "text": art["text"],
                         "_entities": missing_entities
@@ -267,32 +273,42 @@ class EntitySentimentWorker(QThread):
                 self.progress.emit(92)
                 self.log_msg.emit(f"Caching {len(new_mentions)} new mention results...")
 
-                to_cache = {}
-                for art in articles_needing_inference:
-                    url = art["url"]
-                    if not url:
-                        continue
-                    for ent in art["_entities"]:
-                        to_cache[(url, ent)] = []
+                if self.process.returncode == 0:
+                    to_cache = {}
+                    id_to_ck = {}
+                    for art in articles_needing_inference:
+                        ck = art.get("cache_key")
+                        if not ck:
+                            continue
+                        id_to_ck[art["id"]] = ck
+                        for ent in art["_entities"]:
+                            to_cache[(ck, ent)] = []
 
-                for m in new_mentions:
-                    url = m.get("url", "")
-                    ent = m.get("entity", "")
-                    if url and ent and (url, ent) in to_cache:
-                        to_cache[(url, ent)].append(m)
+                    for m in new_mentions:
+                        ck = id_to_ck.get(m.get("doc_id"))
+                        ent = m.get("entity", "")
+                        if ck and ent and (ck, ent) in to_cache:
+                            to_cache[(ck, ent)].append(m)
 
-                try:
-                    database.save_entity_sentiment_cache(model_hash, to_cache)
-                except Exception:
-                    pass
+                    if to_cache:
+                        try:
+                            database.save_entity_sentiment_cache(model_hash, to_cache)
+                        except Exception:
+                            pass
 
             else:
                 self.log_msg.emit("All article × entity pairs served from cache.")
                 self.progress.emit(92)
 
             all_mentions = list(new_mentions)
-            for (url, entity_name), cached_mention_list in cached_pairs.items():
-                all_mentions.extend(cached_mention_list)
+            ck_to_art = {a["cache_key"]: a for a in articles if a.get("cache_key")}
+            for (ck, entity_name), cached_mention_list in cached_pairs.items():
+                art = ck_to_art.get(ck)
+                for m in cached_mention_list:
+                    m_copy = dict(m)
+                    if art is not None:
+                        m_copy["doc_id"] = art["id"]
+                    all_mentions.append(m_copy)
 
             if not all_mentions:
                 self.log_msg.emit("No mentions found for the selected entities in this corpus.")

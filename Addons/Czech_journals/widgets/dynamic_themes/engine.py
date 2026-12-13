@@ -1,3 +1,5 @@
+import hashlib
+import json
 import math
 import re
 from collections import Counter, defaultdict
@@ -654,8 +656,18 @@ def run_dynamic_themes(
 
     has_baseline = B is not None and B.shape[0] > 0
     if has_baseline:
-        if baseline_counts_cache is not None and baseline_counts_cache[0] == method:
-            _, b_counts, n_b_tokens = baseline_counts_cache
+        vocab_hash = hashlib.md5(
+            json.dumps(sorted(vectorizer.vocabulary_.keys()), ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+        n_baseline = len(baseline_texts)
+        if (
+            baseline_counts_cache is not None
+            and len(baseline_counts_cache) == 5
+            and baseline_counts_cache[0] == method
+            and baseline_counts_cache[1] == vocab_hash
+            and baseline_counts_cache[2] == n_baseline
+        ):
+            _, _, _, b_counts, n_b_tokens = baseline_counts_cache
         else:
             cv = CountVectorizer(
                 vocabulary=vectorizer.vocabulary_,
@@ -676,7 +688,7 @@ def run_dynamic_themes(
                 for idx, val in enumerate(b_sums)
                 if val > 0 and idx in inv_vocab
             }
-            baseline_counts_cache = (method, b_counts, n_b_tokens)
+            baseline_counts_cache = (method, vocab_hash, n_baseline, b_counts, n_b_tokens)
     else:
         b_counts = None
         n_b_tokens = 0
@@ -782,7 +794,7 @@ def run_dynamic_themes(
         )
 
         if not has_baseline or math.isnan(nov):
-            status = "unverified"
+            status = "ongoing"
         elif nov >= novelty_threshold:
             status = "emerging"
         elif detect_passed:

@@ -1,13 +1,42 @@
 import os
+import hashlib
+import json as _json
 from .core import get_connection, prune_model_cache
 
+_INVALID_CACHE_URLS = {"", "nan", "none", "null", "?", "unknown", "n/a"}
+
+
+def is_valid_cache_url(url):
+    if url is None:
+        return False
+    s = str(url).strip()
+    if s.lower() in _INVALID_CACHE_URLS:
+        return False
+    if s.isdigit() and len(s) < 6:
+        return False
+    return True
+
+
+def make_cache_key(url, text="", extra=""):
+    if not is_valid_cache_url(url):
+        return None
+    base = str(url).strip()
+    if text or extra:
+        digest = hashlib.md5(f"{text}|{extra}".encode("utf-8")).hexdigest()[:12]
+        return f"{base}#{digest}"
+    return base
+
+
 def get_model_cache(urls, task_type, model_hash):
+    valid_urls = [u for u in urls if is_valid_cache_url(u)]
+    if not valid_urls:
+        return {}
     conn = get_connection()
     c = conn.cursor()
     results = {}
-    
-    for i in range(0, len(urls), 500):
-        chunk = urls[i:i + 500]
+
+    for i in range(0, len(valid_urls), 500):
+        chunk = valid_urls[i:i + 500]
         placeholders = ','.join(['?'] * len(chunk))
         params = [task_type, model_hash] + chunk
         c.execute(f"SELECT url, outputs FROM model_cache WHERE task_type = ? AND model_hash = ? AND url IN ({placeholders})", params)
@@ -17,17 +46,22 @@ def get_model_cache(urls, task_type, model_hash):
     return results
 
 def save_model_cache(task_type, model_hash, results_dict):
+    if not results_dict:
+        return
     conn = get_connection()
     c = conn.cursor()
+    saved = 0
     for url, outputs in results_dict.items():
-        if url:
+        if is_valid_cache_url(url) and outputs is not None and str(outputs).strip() != "":
             c.execute("""
                 INSERT OR REPLACE INTO model_cache (url, task_type, model_hash, outputs)
                 VALUES (?, ?, ?, ?)
             """, (url, task_type, model_hash, outputs))
+            saved += 1
     conn.commit()
     conn.close()
-    prune_model_cache()
+    if saved:
+        prune_model_cache()
     
 def clear_model_cache(task_type):
     conn = get_connection()
@@ -36,10 +70,6 @@ def clear_model_cache(task_type):
     conn.commit()
     conn.close()
     prune_model_cache()
-
-
-import hashlib
-import json as _json
 
 def compute_entity_sentiment_hash(base_model_hash, entity_name):
     return hashlib.md5(f"{base_model_hash}:{entity_name}".encode("utf-8")).hexdigest()
@@ -140,7 +170,8 @@ def save_insights_cache(model_name, level, stored_n, raw_topics):
 
 def clear_insights_cache():
     clear_model_cache("INSIGHTS")
-    cache_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "DATA", "topicinsight")
+    addon_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    cache_dir = os.path.join(addon_root, "DATA", "topicinsight")
     if os.path.exists(cache_dir):
         for fname in os.listdir(cache_dir):
             if fname.endswith(".json"):
@@ -160,88 +191,65 @@ def clear_topic_cache():
 def get_ner_cleaner_rules():
     conn = get_connection()
     c = conn.cursor()
-    c.execute("SELECT url, outputs FROM model_cache WHERE task_type = 'NER_RULES'")
+    c.execute("SELECT main_entity, rules_json FROM ner_cleaner_rules")
     rows = c.fetchall()
     conn.close()
     rules = {}
     for r in rows:
         try:
-            rules[r["url"]] = _json.loads(r["outputs"])
+            rules[r["main_entity"]] = _json.loads(r["rules_json"])
         except Exception:
             pass
     return rules
 
-def save_ner_cleaner_rules(rules_dict):
-    if not rules_dict:
-        return
+def save_ner_cleaner_rules(rules_dict, replace=False):
     conn = get_connection()
     c = conn.cursor()
+    if replace:
+        c.execute("DELETE FROM ner_cleaner_rules")
+    if not rules_dict:
+        conn.commit()
+        conn.close()
+        return
     for main_ent, data in rules_dict.items():
         if isinstance(data, list):
             data = {"variants": data, "ignore": False, "override": "Original", "auto_run": False}
-        m_hash = hashlib.md5(main_ent.encode("utf-8")).hexdigest()
-        c.execute("SELECT outputs FROM model_cache WHERE task_type = 'NER_RULES' AND url = ?", (main_ent,))
-        row = c.fetchone()
-        existing = {}
-        if row and row["outputs"]:
-            try:
-                existing = _json.loads(row["outputs"])
-            except Exception:
-                existing = {}
-        merged_variants = list(dict.fromkeys(existing.get("variants", []) + data.get("variants", [])))
-        merged_data = {
-            "variants": merged_variants,
-            "ignore": data.get("ignore", existing.get("ignore", False)),
-            "override": data.get("override", existing.get("override", "Original")),
-            "auto_run": data.get("auto_run", existing.get("auto_run", True))
-        }
+        if replace:
+            final_data = {
+                "variants": list(dict.fromkeys(data.get("variants", []))),
+                "ignore": bool(data.get("ignore", False)),
+                "override": data.get("override", "Original"),
+                "auto_run": bool(data.get("auto_run", True)),
+            }
+        else:
+            c.execute("SELECT rules_json FROM ner_cleaner_rules WHERE main_entity = ?", (main_ent,))
+            row = c.fetchone()
+            existing = {}
+            if row and row["rules_json"]:
+                try:
+                    existing = _json.loads(row["rules_json"])
+                except Exception:
+                    existing = {}
+            merged_variants = list(dict.fromkeys(existing.get("variants", []) + data.get("variants", [])))
+            final_data = {
+                "variants": merged_variants,
+                "ignore": data.get("ignore", existing.get("ignore", False)),
+                "override": data.get("override", existing.get("override", "Original")),
+                "auto_run": data.get("auto_run", existing.get("auto_run", True)),
+            }
         c.execute("""
-            INSERT OR REPLACE INTO model_cache (url, task_type, model_hash, outputs, last_accessed)
-            VALUES (?, 'NER_RULES', ?, ?, CURRENT_TIMESTAMP)
-        """, (main_ent, m_hash, _json.dumps(merged_data, ensure_ascii=False)))
+            INSERT OR REPLACE INTO ner_cleaner_rules (main_entity, rules_json, updated_at)
+            VALUES (?, ?, CURRENT_TIMESTAMP)
+        """, (main_ent, _json.dumps(final_data, ensure_ascii=False)))
     conn.commit()
     conn.close()
-    prune_model_cache()
 
 def clear_ner_cleaner_rules():
     conn = get_connection()
     c = conn.cursor()
-    c.execute("DELETE FROM model_cache WHERE task_type = 'NER_RULES'")
+    c.execute("DELETE FROM ner_cleaner_rules")
     conn.commit()
     conn.close()
-    prune_model_cache()
-
-def get_baseline_cache(profile_hash):
-    if not profile_hash:
-        return None
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute(
-        "SELECT outputs FROM model_cache WHERE task_type = 'THEMES' AND model_hash = ?",
-        (profile_hash,)
-    )
-    row = c.fetchone()
-    conn.close()
-    if not row or not row["outputs"]:
-        return None
-    try:
-        return _json.loads(row["outputs"])
-    except Exception:
-        return None
-
-def save_baseline_cache(profile_hash, start_date, end_date, profile_data):
-    if not profile_hash or not profile_data:
-        return
-    url_key = f"baseline:{start_date}:{end_date}"
-    conn = get_connection()
-    c = conn.cursor()
-    c.execute(
-        "INSERT OR REPLACE INTO model_cache (url, task_type, model_hash, outputs, last_accessed) VALUES (?, 'THEMES', ?, ?, CURRENT_TIMESTAMP)",
-        (url_key, profile_hash, _json.dumps(profile_data, ensure_ascii=False))
-    )
-    conn.commit()
-    conn.close()
-    prune_model_cache()
 
 def clear_theme_cache():
     conn = get_connection()

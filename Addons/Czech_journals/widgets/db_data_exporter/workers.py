@@ -7,13 +7,15 @@ class DbExportArticlesWorker(QThread):
     finished = pyqtSignal(object)
     error = pyqtSignal(str)
 
-    def __init__(self, start, end, limit, sort_newest, domains, cache_filter, limit_mode):
+    def __init__(self, start, end, limit, sort_newest, domains, cache_filter, limit_mode, authors=None, allow_coauthors=True):
         super().__init__()
         self.start_date = start
         self.end_date = end
         self.limit = limit
         self.sort_newest = sort_newest
         self.domains = domains
+        self.authors = authors
+        self.allow_coauthors = allow_coauthors
         self.cache_filter = cache_filter
         self.limit_mode = limit_mode
         self.is_stopped = False
@@ -29,6 +31,8 @@ class DbExportArticlesWorker(QThread):
                 limit=self.limit,
                 sort_newest=self.sort_newest,
                 domains=self.domains,
+                authors=self.authors,
+                allow_coauthors=self.allow_coauthors,
                 cache_filter=self.cache_filter,
                 limit_mode=self.limit_mode
             )
@@ -62,43 +66,22 @@ class DbExportCacheWorker(QThread):
         self.is_stopped = True
 
     def run(self):
-        conn = None
         try:
-            conn = database.get_connection()
-            c = conn.cursor()
-            if self.limit_mode == 1:
-                query = f"""
-                    WITH ranked AS (
-                        SELECT {self.columns_sql},
-                               ROW_NUMBER() OVER (PARTITION BY {self.partition_col} {self.order_sql}) AS rn
-                        FROM {self.table_name}
-                        {self.where_sql}
-                    )
-                    SELECT {self.columns_sql}
-                    FROM ranked
-                    WHERE rn <= ?
-                    {self.order_sql}
-                """
-                c.execute(query, self.params + [self.limit])
-            else:
-                query = f"""
-                    SELECT {self.columns_sql}
-                    FROM {self.table_name}
-                    {self.where_sql}
-                    {self.order_sql}
-                    LIMIT ?
-                """
-                c.execute(query, self.params + [self.limit])
-            rows = [dict(r) for r in c.fetchall()]
+            rows = database.export_table_rows(
+                self.table_name,
+                self.columns_sql,
+                self.where_sql,
+                self.params,
+                self.order_sql,
+                self.limit,
+                partition_col=self.partition_col if self.limit_mode == 1 else None,
+            )
             if self.is_stopped:
                 return
             self.finished.emit(rows)
         except Exception as e:
             if not self.is_stopped:
                 self.error.emit(str(e))
-        finally:
-            if conn:
-                conn.close()
 
 
 class DbExportStanzaWorker(DbExportCacheWorker):
@@ -129,7 +112,7 @@ class DbExportModelWorker(DbExportCacheWorker):
         )
 
 class DbStatsWorker(QThread):
-    finished = pyqtSignal(list)
+    finished = pyqtSignal(object)
     error = pyqtSignal(str)
 
     def __init__(self, start, end):
@@ -143,10 +126,11 @@ class DbStatsWorker(QThread):
 
     def run(self):
         try:
-            stats = database.get_domain_breakdown_filtered(self.start_date, self.end_date)
+            domain_stats = database.get_domain_breakdown_filtered(self.start_date, self.end_date) or []
+            author_stats = database.get_author_breakdown_filtered(self.start_date, self.end_date) or []
             if self.is_stopped:
                 return
-            self.finished.emit(stats or [])
+            self.finished.emit({"domains": domain_stats, "authors": author_stats})
         except Exception as e:
             if not self.is_stopped:
                 self.error.emit(str(e))

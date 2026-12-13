@@ -5,6 +5,7 @@ from AnyQt.QtWidgets import (
 from AnyQt.QtCore import Qt, QThread, pyqtSignal
 from Addons.Czech_journals.utils import database
 from Orange.widgets import gui
+from Addons.Czech_journals.widgets.common.style import style_button_info
 
 class StatsWorker(QThread):
     sig_done = pyqtSignal(dict)
@@ -77,7 +78,7 @@ class StatsTab(QWidget):
 
         self.btn_refresh = QPushButton("REFRESH STATS")
         self.btn_refresh.setFixedHeight(36)
-        self.btn_refresh.setStyleSheet("QPushButton { font-weight: bold; background-color: #2196F3; color: white; border-radius: 4px; } QPushButton:hover { background-color: #1976D2; }")
+        style_button_info(self.btn_refresh, font_size=12)
         self.btn_refresh.clicked.connect(self.refresh_stats)
         layout.addWidget(self.btn_refresh)
 

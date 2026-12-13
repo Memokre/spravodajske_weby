@@ -5,6 +5,17 @@ from Orange.widgets.widget import OWWidget, Msg
 from Addons.Czech_journals.widgets.common.style import P, style_button_primary, style_button_disabled
 
 class CzechJournalsWidgetBase(OWWidget, openclass=True):
+    class Warning(OWWidget.Warning):
+        empty_corpus = Msg("Input corpus is empty.")
+        missing_upstream = Msg("{}")
+        state_mismatch = Msg("{}")
+
+    class Error(OWWidget.Error):
+        worker_failed = Msg("{}")
+
+    class Information(OWWidget.Information):
+        info = Msg("{}")
+
     def progressBarSet(self, value, *args, **kwargs):
         if getattr(self, "processingState", 0) == 1:
             super().progressBarSet(value, *args, **kwargs)

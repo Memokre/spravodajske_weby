@@ -52,8 +52,8 @@ class OWEntityFilter(CzechJournalsWidgetBase):
         matching_corpus = Output("Matches Filter (Corpus)", Corpus, default=True)
         matching_table = Output("Matches Filter (Table)", Table)
         selected_rules = Output("Selected Rules (Table)", Table)
-        opposite_corpus = Output("Opposite Filter (Corpus)", Corpus)
-        opposite_table = Output("Opposite Filter (Table)", Table)
+        opposite_corpus = Output("Unmatched Filter (Corpus)", Corpus)
+        opposite_table = Output("Unmatched Filter (Table)", Table)
 
     class Warning(OWWidget.Warning):
         no_ner = Msg("Input lacks NER metadata ('NER_PER', 'NER_ORG', etc.). Add an NER Labeler widget before this step.")
@@ -117,6 +117,7 @@ class OWEntityFilter(CzechJournalsWidgetBase):
         filter_mode_row.addWidget(self.cb_filter_entity_lists, 1)
         left_layout.addLayout(filter_mode_row)
 
+        left_layout.addStretch()
         self.btn_apply = self.build_action_button("Apply Filter")
         self.btn_apply.clicked.connect(self._do_commit)
         left_layout.addWidget(self.btn_apply)
@@ -207,9 +208,8 @@ class OWEntityFilter(CzechJournalsWidgetBase):
         if self.selected_entity_names:
             self._do_commit()
         else:
-            out_corpus, out_table = to_corpus_and_table(self.corpus)
-            self.Outputs.matching_corpus.send(out_corpus)
-            self.Outputs.matching_table.send(out_table)
+            self.Outputs.matching_corpus.send(None)
+            self.Outputs.matching_table.send(None)
             self.Outputs.opposite_corpus.send(None)
             self.Outputs.opposite_table.send(None)
             self.Outputs.selected_rules.send(None)

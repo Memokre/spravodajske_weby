@@ -39,12 +39,7 @@ def format_date_value(raw, var=None):
     return s_raw
 
 
-def find_variable(all_vars, candidate_names):
-    for name in candidate_names:
-        for v in all_vars:
-            if v.name.lower() == name.lower():
-                return v
-    return None
+from Addons.Czech_journals.utils.corpus import find_corpus_variable as find_variable
 
 
 def find_variables_matching(all_vars, candidate_names):
@@ -172,7 +167,7 @@ class CorpusSchemaHelper:
             "entity_sentiment": bool(self.entity_sentiment_json_var),
             "topics": bool(self.topics_var or self.primary_topic_var),
             "cleaner": bool(self.filtered_var),
-            "lemmas": bool(self.tagged_var),
+            "lemmas": bool(self.tagged_var or self.filtered_var),
         }
 
     def get_raw_value(self, row, var):

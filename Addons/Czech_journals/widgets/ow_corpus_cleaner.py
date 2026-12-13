@@ -11,6 +11,7 @@ from Orange.widgets.settings import Setting
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.utils import funcs
+from Addons.Czech_journals.utils.corpus import require_corpus
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 
 from Orange.data import Table
@@ -50,7 +51,7 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
     class Outputs:
         corpus = Output("Corpus", Corpus, default=True)
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsBaseWidget.Warning):
         no_lemmas = Msg("Input Corpus lacks POS tags ('tagged_content'). Please connect a Lemmatizer with POS TAGGING enabled before cleaning.")
 
     def __init__(self):
@@ -84,11 +85,11 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
         gui.checkBox(box_retention, self, "keep_tagged_content", "Keep Tagged Content", callback=self.on_settings_changed)
 
         self.controls_layout.addSpacing(20)
+        self.controls_layout.addStretch()
         self.apply_btn = self.build_action_button("APPLY FILTER")
         self.apply_btn.setEnabled(False)
         self.apply_btn.clicked.connect(self.commit)
         self.controls_layout.addWidget(self.apply_btn)
-        self.controls_layout.addStretch()
 
         self.pos_worker = None
         self.log_activity("Cleaner initialized.")
@@ -211,4 +212,5 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
     def on_cleaning_error(self, message):
         self.progressBarFinished()
         self.log_activity(f"ERROR: {message}")
+        self.Outputs.corpus.send(None)
         self.Error.processing_error(f"Cleaning error: {message}")

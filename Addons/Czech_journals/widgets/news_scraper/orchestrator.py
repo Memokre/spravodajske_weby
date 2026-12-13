@@ -92,7 +92,7 @@ def is_valid_article(data: Optional[Dict[str, Any]], scraper_module: Any = None)
 
     title = data.get("title", "").strip()
     title_l = title.lower()
-    if not title or len(title) < 5 or "404" in title or "Not Found" in title:
+    if not title or len(title) <= 20 or "404" in title or "Not Found" in title:
         return False, "Missing or invalid title"
 
     title_blacklist = getattr(scraper_module, "TITLE_BLACKLIST", ())
@@ -100,7 +100,7 @@ def is_valid_article(data: Optional[Dict[str, Any]], scraper_module: Any = None)
         return False, "Blacklisted title"
 
     content = data.get("full_content", "").strip()
-    if len(content) < 150:
+    if len(content) < 200:
         return False, f"Content too short ({len(content)} chars)"
 
     return True, "Valid"
@@ -280,12 +280,21 @@ async def _run_round_robin(
                         data = clean_article_boilerplate(data, scraper_module=module)
                         is_valid, reason = is_valid_article(data, scraper_module=module)
                         if is_valid:
-                            await asyncio.to_thread(database.save_article, data)
-                            results_by_source[name].append(data)
-                            all_results.append(data)
-                            emit(ScraperEvents.PROGRESS, min(100.0, (len(all_results) / total_progress_target) * 100))
-                            emit(ScraperEvents.LOG, f"[{name}] Saved: {data.get('title', 'Unknown')[:30]}...")
-                            emit(ScraperEvents.DATA_READY, list(all_results))
+                            if not data.get("domain") and data.get("url"):
+                                data["domain"] = database.get_root_domain(data["url"])
+                            normalized_source = database.get_root_domain(data.get("url", "") or url)
+                            if normalized_source:
+                                data["source"] = normalized_source
+                            saved = await asyncio.to_thread(database.save_article, data)
+                            if saved:
+                                results_by_source[name].append(data)
+                                all_results.append(data)
+                                emit(ScraperEvents.PROGRESS, min(100.0, (len(all_results) / total_progress_target) * 100))
+                                emit(ScraperEvents.LOG, f"[{name}] Saved: {data.get('title', 'Unknown')[:30]}...")
+                                emit(ScraperEvents.DATA_READY, list(all_results))
+                            else:
+                                emit(ScraperEvents.LOG, f"[{name}] Skipped (Not saved to DB): {url[:40]}...")
+                                emit(ScraperEvents.ARTICLE_FAILED, name, url)
                         else:
                             emit(ScraperEvents.LOG, f"[{name}] Dropped (Invalid: {reason}): {url[:40]}...")
                             emit(ScraperEvents.ARTICLE_FAILED, name, url)

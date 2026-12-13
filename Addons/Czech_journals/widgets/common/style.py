@@ -289,3 +289,32 @@ def label_style_section(lbl: QLabel) -> None:
 
 def label_style_caption(lbl: QLabel) -> None:
     lbl.setStyleSheet(f"font-size: 11px; color: {P.TEXT_MUTED};")
+
+
+def style_button_info(btn: QPushButton, font_size: int = 13) -> None:
+    btn.setStyleSheet(
+        f"QPushButton {{ font-weight: bold; background-color: #2196F3; color: white; border-radius: 4px; font-size: {font_size}px; }} "
+        "QPushButton:hover { background-color: #1976D2; }"
+    )
+
+
+def style_button_danger(btn: QPushButton, font_size: int = 12) -> None:
+    btn.setStyleSheet(
+        f"QPushButton {{ font-weight: bold; background-color: #f44336; color: white; border-radius: 4px; font-size: {font_size}px; }} "
+        "QPushButton:hover { background-color: #d32f2f; }"
+    )
+
+
+def style_button_outline_warning(btn: QPushButton) -> None:
+    btn.setStyleSheet(
+        "QPushButton { background-color: #fff3e0; border: 1px solid #e65100; border-radius: 4px; "
+        "font-weight: 500; color: #e65100; padding: 0 10px; } "
+        "QPushButton:hover { background-color: #ffe0b2; }"
+    )
+
+
+def style_button_utility(btn: QPushButton, font_size: int = 18) -> None:
+    btn.setStyleSheet(
+        f"QPushButton {{ background-color: #607D8B; color: white; border-radius: 4px; font-size: {font_size}px; }} "
+        "QPushButton:hover { background-color: #546E7A; }"
+    )

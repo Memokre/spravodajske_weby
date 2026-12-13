@@ -29,8 +29,6 @@ def get_sentiment_model_path(model_name):
         if os.path.isdir(int8_path):
             return int8_path
         return os.path.join(get_sentiment_models_dir(), "robeczech_sentiment")
-    if "czert" in lowered:
-        return os.path.join(get_sentiment_models_dir(), "czert_sentiment")
     return os.path.join(get_sentiment_models_dir(), model_name)
 
 def is_sentiment_model_available(model_name):

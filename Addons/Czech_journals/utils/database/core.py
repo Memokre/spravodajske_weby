@@ -124,6 +124,22 @@ def ensure_schema(conn):
             last_accessed DATETIME DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS ner_cleaner_rules (
+            main_entity TEXT PRIMARY KEY,
+            rules_json TEXT,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+    c.execute("SELECT url, outputs FROM model_cache WHERE task_type = 'NER_RULES'")
+    legacy_rules = c.fetchall()
+    if legacy_rules:
+        for lr in legacy_rules:
+            c.execute(
+                "INSERT OR IGNORE INTO ner_cleaner_rules (main_entity, rules_json) VALUES (?, ?)",
+                (lr["url"], lr["outputs"]),
+            )
+        c.execute("DELETE FROM model_cache WHERE task_type = 'NER_RULES'")
     c.execute("DROP TABLE IF EXISTS entity_sentiment_cache")
     c.execute("DROP INDEX IF EXISTS idx_esc_url_model")
     c.execute("CREATE INDEX IF NOT EXISTS idx_model_cache_lookup ON model_cache(task_type, model_hash, url)")
@@ -255,6 +271,60 @@ def reset_db():
         os.remove(DB_PATH)
     init_db()
 
+def count_stanza_cache_older_than(days):
+    init_db()
+    conn = get_connection()
+    try:
+        cutoff = f"-{days} days"
+        return conn.execute(
+            "SELECT COUNT(*) FROM stanza_cache WHERE last_accessed < datetime('now', ?)",
+            (cutoff,)
+        ).fetchone()[0]
+    finally:
+        conn.close()
+
+def clear_stanza_cache_older_than(days):
+    init_db()
+    conn = get_connection()
+    try:
+        cutoff = f"-{days} days"
+        conn.execute(
+            "DELETE FROM stanza_cache WHERE last_accessed < datetime('now', ?)",
+            (cutoff,)
+        )
+        deleted = conn.execute("SELECT changes()").fetchone()[0]
+        conn.commit()
+        return deleted
+    finally:
+        conn.close()
+
+def count_model_cache_only_older_than(days):
+    init_db()
+    conn = get_connection()
+    try:
+        cutoff = f"-{days} days"
+        return conn.execute(
+            "SELECT COUNT(*) FROM model_cache WHERE last_accessed < datetime('now', ?)",
+            (cutoff,)
+        ).fetchone()[0]
+    finally:
+        conn.close()
+
+def clear_model_cache_only_older_than(days):
+    init_db()
+    conn = get_connection()
+    try:
+        cutoff = f"-{days} days"
+        conn.execute(
+            "DELETE FROM model_cache WHERE last_accessed < datetime('now', ?)",
+            (cutoff,)
+        )
+        deleted = conn.execute("SELECT changes()").fetchone()[0]
+        conn.commit()
+        return deleted
+    finally:
+        conn.close()
+
 def count_cache_older_than(days):
     init_db()
     conn = get_connection()
@@ -295,14 +365,44 @@ def clear_model_cache_older_than(days):
 def clear_entity_sentiment_cache():
     clear_model_cache_task("ENTITY_SENTIMENT")
 
-def clear_topic_cache():
-    clear_model_cache_task("TOPIC")
-
-def clear_insights_cache():
-    clear_model_cache_task("INSIGHTS")
-
-def clear_ner_cleaner_rules_cache():
-    clear_model_cache_task("NER_RULES")
+def export_table_rows(table_name, columns_sql, where_sql, params, order_sql, limit, partition_col=None):
+    allowed_tables = {"articles", "stanza_cache", "model_cache"}
+    if table_name not in allowed_tables:
+        raise ValueError(f"Unsupported export table: {table_name}")
+    init_db()
+    conn = get_connection()
+    try:
+        c = conn.cursor()
+        if partition_col:
+            query = f"""
+                WITH ranked AS (
+                    SELECT {columns_sql},
+                           ROW_NUMBER() OVER (PARTITION BY {partition_col} {order_sql}) AS rn
+                    FROM {table_name}
+                    {where_sql}
+                )
+                SELECT {columns_sql}
+                FROM ranked
+                WHERE rn <= ?
+                {order_sql}
+            """
+        else:
+            query = f"""
+                SELECT {columns_sql}
+                FROM {table_name}
+                {where_sql}
+                {order_sql}
+                LIMIT ?
+            """
+        c.execute(query, list(params) + [limit])
+        rows = [dict(r) for r in c.fetchall()]
+        for d in rows:
+            for k, v in d.items():
+                if v is None and k in ("title", "author", "source", "url", "domain", "full_content", "tagged_content", "raw_text", "lemma_text", "pos_tag"):
+                    d[k] = ""
+        return rows
+    finally:
+        conn.close()
 
 def clear_all_caches():
     clear_stanza_cache()

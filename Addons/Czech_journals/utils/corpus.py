@@ -54,11 +54,136 @@ def find_corpus_variable(all_vars, candidates):
             return all_vars[lowers.index(c.lower())]
     return None
 
+def resolve_text_variable(corpus, candidates=None):
+    if corpus is None or not hasattr(corpus, "domain"):
+        return None
+    if candidates is None:
+        candidates = ['full_content', 'filtered_content', 'text', 'content', 'body', 'obsah', 'clanek']
+    text_features = list(getattr(corpus, "text_features", None) or [])
+    if text_features:
+        found = find_corpus_variable(text_features, candidates)
+        if found is not None:
+            return found
+        return text_features[0]
+    all_vars = list(corpus.domain.variables) + list(corpus.domain.metas)
+    return find_corpus_variable(all_vars, candidates)
+
+
+def extract_row_text(corpus, row_idx, text_var=None):
+    if corpus is None or row_idx < 0 or row_idx >= len(corpus):
+        return ""
+    var = text_var if text_var is not None else resolve_text_variable(corpus)
+    if var is not None:
+        try:
+            val = corpus[row_idx, var]
+            if hasattr(val, "value"):
+                val = val.value
+            if val is not None and not (isinstance(val, float) and np.isnan(val)):
+                s = str(val).strip()
+                if s and s.lower() not in ("nan", "?", "none", "null"):
+                    return s
+        except Exception:
+            pass
+    text_features = list(getattr(corpus, "text_features", None) or [])
+    if text_features:
+        parts = []
+        for tf in text_features:
+            try:
+                v = corpus[row_idx, tf]
+                if hasattr(v, "value"):
+                    v = v.value
+                if v is not None and not (isinstance(v, float) and np.isnan(v)):
+                    s = str(v).strip()
+                    if s and s.lower() not in ("nan", "?", "none", "null"):
+                        parts.append(s)
+            except Exception:
+                pass
+        if parts:
+            return " ".join(parts)
+    if hasattr(corpus, "documents"):
+        try:
+            docs = corpus.documents
+            if docs is not None and len(docs) > row_idx:
+                d = docs[row_idx]
+                if d is not None:
+                    s = str(d).strip()
+                    if s and s.lower() not in ("nan", "?", "none", "null"):
+                        return s
+        except Exception:
+            pass
+    return ""
+
+
+def require_corpus(data, allow_table=False):
+    if data is None:
+        return None
+    try:
+        from Orange.data import Table
+        from Addons.Czech_journals.utils.signals import Corpus
+        if allow_table:
+            if not isinstance(data, (Corpus, Table)):
+                return None
+        else:
+            if not isinstance(data, Corpus):
+                return None
+        if len(data) == 0:
+            return None
+        return data
+    except Exception:
+        return None
+
+
+CJ_STATE_META = "_cj_state"
+
+
+def read_cj_state(corpus) -> Dict[str, Any]:
+    if corpus is None or not hasattr(corpus, "domain") or len(corpus) == 0:
+        return {}
+    var = find_corpus_variable(list(corpus.domain.metas), [CJ_STATE_META])
+    if var is None:
+        return {}
+    try:
+        val = corpus[0, var]
+        if hasattr(val, "value"):
+            val = val.value
+        if not val or str(val).strip() in ("?", "nan", "None", ""):
+            return {}
+        parsed = json.loads(str(val))
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
+
+
+def merge_cj_state(existing_state: Optional[Dict[str, Any]], **updates) -> str:
+    state = dict(existing_state) if isinstance(existing_state, dict) else {}
+    for k, v in updates.items():
+        if v is not None:
+            state[k] = v
+    return json.dumps(state, ensure_ascii=False, sort_keys=True)
+
+
+def corpus_state(corpus) -> Dict[str, Any]:
+    if corpus is None:
+        return {}
+    v_info = detect_corpus_attributes(corpus)
+    state = read_cj_state(corpus)
+    if "text_role" not in state:
+        if v_info.get("filtered") is not None:
+            state["text_role"] = "filtered"
+        elif v_info.get("tagged") is not None:
+            state["text_role"] = "tagged"
+        elif v_info.get("body") is not None or v_info.get("has_documents"):
+            state["text_role"] = "raw"
+    state["attributes"] = v_info
+    return state
+
+
 def detect_corpus_attributes(corpus) -> Dict[str, Any]:
     if not corpus:
         return {}
     all_vars = corpus.domain.variables + corpus.domain.metas
     v_info = {}
+    v_info["url"] = find_corpus_variable(all_vars, ['url', 'link', 'source_url'])
     v_info["title"] = find_corpus_variable(all_vars, ['title', 'nadpis'])
     v_info["source"] = find_corpus_variable(all_vars, ['source', 'zdroj', 'domain'])
     v_info["author"] = find_corpus_variable(all_vars, ['author', 'autor', 'by'])
@@ -80,7 +205,10 @@ def detect_corpus_attributes(corpus) -> Dict[str, Any]:
                 date_var = v
                 break
     v_info["date"] = date_var
-    v_info["body"] = find_corpus_variable(all_vars, ['full_content', 'filtered_content', 'text', 'content', 'body', 'obsah', 'clanek'])
+    v_info["tagged"] = find_corpus_variable(all_vars, ['tagged_content'])
+    v_info["filtered"] = find_corpus_variable(all_vars, ['filtered_content'])
+    v_info["body"] = resolve_text_variable(corpus)
+    v_info["has_documents"] = bool(hasattr(corpus, "documents") and corpus.documents is not None and len(corpus.documents) > 0)
     v_info["topics"] = find_corpus_variable(all_vars, ['TOPICS', 'topics_json', 'topics'])
     v_info["sentiment_json"] = find_corpus_variable(all_vars, ['SENTIMENT_JSON', 'sentiment_json'])
     v_info["pol_var"] = find_corpus_variable(all_vars, ['Polarity', 'polarity'])
@@ -131,7 +259,7 @@ def discover_usable_domain_targets(corpus, v_info=None, allow_continuous=True):
     known_names = set()
     if v_info:
         for k, var in v_info.items():
-            if var is not None and k != "author":
+            if var is not None and k != "author" and hasattr(var, "name"):
                 known_names.add(var.name)
 
     all_vars = list(corpus.domain.variables) + list(corpus.domain.metas)
@@ -325,6 +453,179 @@ def parse_date_value(val):
         return dt
     except Exception:
         return None
+
+def parse_tagged_content(raw_val):
+    if raw_val is None:
+        return False, []
+    s = str(raw_val).strip()
+    if not s or s.lower() in ("none", "nan", "null", "?"):
+        return False, []
+    try:
+        parsed = json.loads(s)
+    except Exception:
+        return False, []
+    if not isinstance(parsed, list):
+        return False, []
+    if not parsed:
+        return True, []
+    normalized = []
+    for tok in parsed:
+        if not isinstance(tok, dict):
+            return False, []
+        if not any(k in tok for k in ("t", "w", "l", "surface", "lemma")):
+            return False, []
+        w = tok.get("w")
+        if w is None:
+            w = tok.get("surface")
+        l = tok.get("l")
+        if l is None:
+            l = tok.get("lemma")
+        t = tok.get("t")
+        if t is None:
+            t = l if l is not None else w
+        if w is None:
+            w = t or ""
+        if l is None:
+            l = t or w
+        if t is None:
+            t = l or w
+        p = tok.get("p")
+        if p is None:
+            p = tok.get("pos", "")
+        n = tok.get("n", "O")
+        normalized.append({
+            "t": str(t) if t is not None else "",
+            "w": str(w) if w is not None else "",
+            "l": str(l) if l is not None else "",
+            "p": str(p) if p is not None else "",
+            "n": str(n) if n is not None else "O",
+        })
+    return True, normalized
+
+
+def rebuild_corpus_preserving_schema(source_corpus, updated_metas_rows, drop_metas=None, text_features_names=None):
+    from Orange.data import Domain, StringVariable, TimeVariable, ContinuousVariable, Table
+    from Addons.Czech_journals.utils.signals import Corpus
+
+    if source_corpus is None or len(source_corpus) == 0:
+        return None
+
+    drop_set = set(drop_metas or [])
+    orig_metas = list(source_corpus.domain.metas)
+    kept_metas = [m for m in orig_metas if m.name not in drop_set]
+    kept_names = {m.name for m in kept_metas}
+
+    extra_names = []
+    seen_extra = set()
+    for row in updated_metas_rows:
+        if not isinstance(row, dict):
+            continue
+        for k in row.keys():
+            if k not in kept_names and k not in drop_set and k not in seen_extra:
+                seen_extra.add(k)
+                extra_names.append(k)
+
+    new_metas = kept_metas + [StringVariable(k) for k in extra_names]
+    new_domain = Domain(
+        list(source_corpus.domain.attributes),
+        list(source_corpus.domain.class_vars),
+        metas=new_metas,
+    )
+
+    n_rows = len(source_corpus)
+    metas_arr = np.empty((n_rows, len(new_metas)), dtype=object)
+    orig_idx = {m.name: idx for idx, m in enumerate(orig_metas)}
+
+    for r_i in range(n_rows):
+        upd = updated_metas_rows[r_i] if r_i < len(updated_metas_rows) and isinstance(updated_metas_rows[r_i], dict) else {}
+        for c_i, m in enumerate(new_metas):
+            if m.name in upd:
+                val = upd[m.name]
+            elif m.name in orig_idx and getattr(source_corpus, "metas", None) is not None:
+                val = source_corpus.metas[r_i, orig_idx[m.name]]
+            else:
+                val = None
+            if isinstance(m, StringVariable):
+                if val is None or (isinstance(val, float) and np.isnan(val)):
+                    metas_arr[r_i, c_i] = ""
+                else:
+                    s = str(val)
+                    metas_arr[r_i, c_i] = "" if s in ("None", "nan") else s
+            elif isinstance(m, (TimeVariable, ContinuousVariable)):
+                metas_arr[r_i, c_i] = np.nan if val is None else val
+            else:
+                metas_arr[r_i, c_i] = val
+
+    X = source_corpus.X
+    Y = source_corpus.Y
+    ids = getattr(source_corpus, "ids", None)
+    try:
+        out = Corpus.from_numpy(new_domain, X, Y, metas=metas_arr)
+    except Exception:
+        out = Table.from_numpy(new_domain, X, Y, metas=metas_arr)
+    if ids is not None and len(ids) == n_rows:
+        try:
+            out.ids = ids
+        except Exception:
+            pass
+
+    if text_features_names:
+        tf_vars = [v for v in new_domain.metas if v.name in text_features_names]
+        if tf_vars and hasattr(out, "set_text_features"):
+            out.set_text_features(tf_vars)
+    elif hasattr(source_corpus, "text_features") and source_corpus.text_features:
+        orig_tf = {v.name for v in source_corpus.text_features}
+        tf_vars = [v for v in new_domain.metas if v.name in orig_tf]
+        if tf_vars and hasattr(out, "set_text_features"):
+            out.set_text_features(tf_vars)
+
+    return out
+
+
+def count_distinct_ner_entities(corpus, v_info=None):
+    if corpus is None or len(corpus) == 0:
+        return 10000
+    if v_info is None:
+        v_info = detect_corpus_attributes(corpus)
+    ner_vars = [
+        v_info.get("ner_per"),
+        v_info.get("ner_org"),
+        v_info.get("ner_loc"),
+        v_info.get("ner_misc"),
+    ]
+    ner_vars = [v for v in ner_vars if v is not None]
+    json_var = v_info.get("ner_json")
+    if not ner_vars and json_var is None:
+        return 10000
+    seen = set()
+    for row in corpus:
+        for nv in ner_vars:
+            val = row[nv]
+            if val is not None and not (isinstance(val, float) and np.isnan(val)):
+                for part in str(val).split(","):
+                    s = part.strip()
+                    if s and s not in ("?", "nan", "None"):
+                        seen.add(s)
+        if not ner_vars and json_var is not None:
+            raw = row[json_var]
+            if raw is not None and str(raw).strip() not in ("", "?", "nan", "None"):
+                try:
+                    parsed = json.loads(str(raw))
+                    if isinstance(parsed, dict):
+                        for items in parsed.values():
+                            if isinstance(items, list):
+                                for it in items:
+                                    s = str(it).strip()
+                                    if s:
+                                        seen.add(s)
+                    elif isinstance(parsed, list):
+                        for it in parsed:
+                            if isinstance(it, dict) and it.get("name"):
+                                seen.add(str(it["name"]).strip())
+                except Exception:
+                    pass
+    return max(3, len(seen)) if seen else 10000
+
 
 def parse_sentiment_json(inst, var_sentiment_json):
     val = get_instance_value(inst, var_sentiment_json)

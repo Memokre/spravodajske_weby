@@ -1,8 +1,3 @@
-TYPE_COLORS = {
-    "PER": ("#e0e7ff", "#4338ca"),
-    "ORG": ("#d1fae5", "#065f46"),
-    "LOC": ("#fef3c7", "#92400e"),
-    "MISC": ("#f1f5f9", "#475569")
-}
+from Addons.Czech_journals.widgets.common.style import TAG_COLORS as TYPE_COLORS
 
 DEFAULT_TYPES = ["PER", "ORG", "LOC", "MISC"]
