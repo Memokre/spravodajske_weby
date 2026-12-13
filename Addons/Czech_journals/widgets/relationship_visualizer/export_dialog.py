@@ -3,7 +3,7 @@ from AnyQt.QtWidgets import (
     QLabel, QFrame
 )
 from AnyQt.QtCore import Qt
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, hover_color
 
 class ExportDialog(QDialog):
     def __init__(self, parent=None):
@@ -65,7 +65,7 @@ class ExportDialog(QDialog):
                 color: white;
                 text-align: left;
             }}
-            QPushButton:hover {{ background-color: {P.INFO}; }}
+            QPushButton:hover {{ background-color: {hover_color(P.INFO)}; }}
         """)
         btn_svg.clicked.connect(self._choose_svg)
         frame_layout.addWidget(btn_svg)

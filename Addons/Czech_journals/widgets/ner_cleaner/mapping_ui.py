@@ -11,7 +11,7 @@ from Addons.Czech_journals.widgets.common.style import (
     label_style_section,
     label_style_caption,
 )
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, hover_color
 
 MANUAL_OFF_QSS = """
     QPushButton {
@@ -69,7 +69,7 @@ APPLY_PENDING_QSS = f"""
         border: none;
     }}
     QPushButton:hover {{
-        background-color: {P.ACCENT};
+        background-color: {hover_color(P.ACCENT)};
     }}
 """
 

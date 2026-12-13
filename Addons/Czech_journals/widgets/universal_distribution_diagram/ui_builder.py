@@ -6,7 +6,7 @@ from AnyQt.QtCore import Qt
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.universal_drawer import UniversalDrawer
 from .distribution_diagram import UniversalDistributionDiagram
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, hover_color
 
 
 def build_distribution_ui(widget, vis_container_cls):
@@ -119,10 +119,10 @@ def build_distribution_ui(widget, vis_container_cls):
             border-radius: 6px;
         }}
         QPushButton:hover {{
-            background-color: {P.INFO};
+            background-color: {hover_color(P.INFO)};
         }}
         QPushButton:pressed {{
-            background-color: {P.INFO};
+            background-color: {hover_color(P.INFO, 0.24)};
         }}
         QPushButton:disabled {{
             background-color: {P.SLATE_300};

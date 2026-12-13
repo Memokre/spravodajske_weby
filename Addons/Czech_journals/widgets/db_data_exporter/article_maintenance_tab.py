@@ -15,7 +15,7 @@ from Addons.Czech_journals.widgets.news_scraper.stats_tab import (
     StatsWorker,
     NumericTableWidgetItem,
 )
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, hover_color
 
 
 class ArticleMaintenanceTab(QWidget):
@@ -144,7 +144,7 @@ class ArticleMaintenanceTab(QWidget):
         self.btn_delete.setFixedHeight(40)
         self.btn_delete.setStyleSheet(
             f"QPushButton {{ font-weight: bold; background-color: {P.DANGER}; color: white; border-radius: 4px; font-size: 13px; }} "
-            f"QPushButton:hover {{ background-color: {P.DANGER}; }}"
+            f"QPushButton:hover {{ background-color: {hover_color(P.DANGER)}; }}"
         )
         self.btn_delete.clicked.connect(self.delete_selected_data)
         box_del.layout().addWidget(self.btn_delete)

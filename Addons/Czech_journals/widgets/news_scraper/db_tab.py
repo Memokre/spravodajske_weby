@@ -10,7 +10,7 @@ from AnyQt.QtCore import QDate, Qt
 import pandas as pd
 from Addons.Czech_journals.utils import database
 from Orange.widgets import gui
-from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_utility, P
+from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_utility, P, hover_color
 
 class DatabaseTab(QWidget):
     def __init__(self, parent_tab, main_widget):
@@ -324,11 +324,11 @@ class DatabaseTab(QWidget):
             self.grid_layout.addWidget(QLabel("(No data found in DB for this period)"), 0, 0)
             self.btn_load.setEnabled(True)
             self.btn_load.setText("REFRESH DATABASE VIEW")
-            self.btn_load.setStyleSheet(f"QPushButton {{ font-weight: bold; background-color: {P.ACCENT}; color: white; border-radius: 4px; }} QPushButton:hover {{ background-color: {P.ACCENT}; }}")
+            self.btn_load.setStyleSheet(f"QPushButton {{ font-weight: bold; background-color: {P.ACCENT}; color: white; border-radius: 4px; }} QPushButton:hover {{ background-color: {hover_color(P.ACCENT)}; }}")
         else:
             self.btn_load.setEnabled(True)
             self.btn_load.setText("EXPORT ARTICLES")
-            self.btn_load.setStyleSheet(f"QPushButton {{ font-weight: bold; background-color: {P.ACCENT}; color: white; border-radius: 4px; }} QPushButton:hover {{ background-color: {P.ACCENT}; }}")
+            self.btn_load.setStyleSheet(f"QPushButton {{ font-weight: bold; background-color: {P.ACCENT}; color: white; border-radius: 4px; }} QPushButton:hover {{ background-color: {hover_color(P.ACCENT)}; }}")
             
             sorted_items = sorted(counts.items())
             for i, (dom, count) in enumerate(sorted_items):

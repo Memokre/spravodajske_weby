@@ -14,7 +14,7 @@ from Orange.widgets import gui
 from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
-from Addons.Czech_journals.widgets.common.style import style_button_secondary, P
+from Addons.Czech_journals.widgets.common.style import style_button_secondary, P, hover_color
 from .relationship_visualizer.svg_generator import (
     parse_relationships_table,
     filter_subgraph,
@@ -173,7 +173,7 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
                 font-weight: 600;
                 color: white;
             }}
-            QPushButton:hover {{ background-color: {P.INFO}; }}
+            QPushButton:hover {{ background-color: {hover_color(P.INFO)}; }}
         """)
         btn_export.clicked.connect(self._open_export_dialog)
         box_actions.layout().addWidget(btn_export)

@@ -22,6 +22,12 @@ def color_branch(core_hex: str) -> dict:
     }
 
 
+def hover_color(color: str, amount: float = 0.16) -> str:
+    if not isinstance(color, str) or not color.startswith("#"):
+        return color
+    return _mix_hex(color, "#0f172a", amount)
+
+
 CORE_GROUP_COLORS = {
     "blue": "#3b82f6",
     "emerald": "#10b981",
@@ -52,7 +58,7 @@ def get_group_color(index: int, shade: str = "base") -> str:
 
 
 class _Palette:
-    ACCENT = "#ea580c"
+    ACCENT = "#f97316"
     ACCENT_LIGHT = "palette(highlight)"
     ACCENT_LIGHT_HOVER = "palette(midlight)"
 
@@ -70,7 +76,7 @@ class _Palette:
     TEXT_DISABLED = "palette(mid)"
 
     DANGER = "#ef4444"
-    INFO = "#2563eb"
+    INFO = "#3b82f6"
     WARNING_BG = "#fff7ed"
 
     IGNORE_ICON = "palette(mid)"
@@ -251,7 +257,7 @@ def style_button_primary(btn: QPushButton, font_size: int = 14) -> None:
             border: none;
         }}
         QPushButton:hover {{
-            background-color: {P.ACCENT};
+            background-color: {hover_color(P.ACCENT)};
         }}
         QPushButton:disabled {{
             background-color: {P.DISABLED_BG};
@@ -302,7 +308,7 @@ def style_button_icon_add(btn: QPushButton) -> None:
             border: none;
         }}
         QPushButton:hover {{
-            background: {P.ACCENT};
+            background: {hover_color(P.ACCENT)};
         }}
     """)
 
@@ -370,14 +376,14 @@ def label_style_caption(lbl: QLabel) -> None:
 def style_button_info(btn: QPushButton, font_size: int = 13) -> None:
     btn.setStyleSheet(
         f"QPushButton {{ font-weight: bold; background-color: {P.INFO}; color: white; border-radius: 4px; font-size: {font_size}px; }} "
-        f"QPushButton:hover {{ background-color: {P.INFO}; }}"
+        f"QPushButton:hover {{ background-color: {hover_color(P.INFO)}; }}"
     )
 
 
 def style_button_danger(btn: QPushButton, font_size: int = 12) -> None:
     btn.setStyleSheet(
         f"QPushButton {{ font-weight: bold; background-color: {P.DANGER}; color: white; border-radius: 4px; font-size: {font_size}px; }} "
-        f"QPushButton:hover {{ background-color: {P.DANGER}; }}"
+        f"QPushButton:hover {{ background-color: {hover_color(P.DANGER)}; }}"
     )
 
 
@@ -392,5 +398,5 @@ def style_button_outline_warning(btn: QPushButton) -> None:
 def style_button_utility(btn: QPushButton, font_size: int = 18) -> None:
     btn.setStyleSheet(
         f"QPushButton {{ background-color: {P.SLATE_500}; color: white; border-radius: 4px; font-size: {font_size}px; }} "
-        f"QPushButton:hover {{ background-color: {P.SLATE_500}; }}"
+        f"QPushButton:hover {{ background-color: {hover_color(P.SLATE_500)}; }}"
     )

@@ -6,7 +6,7 @@ from AnyQt.QtGui import QIcon, QColor, QPixmap, QPainter, QFont
 from AnyQt.QtCore import Qt, QSize
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.news_scraper import orchestrator as news_orchestrator
-from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_danger, style_button_utility, P
+from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_danger, style_button_utility, P, hover_color
 
 class ScraperTab(QWidget):
     def __init__(self, parent_tab, main_widget):
@@ -38,7 +38,7 @@ class ScraperTab(QWidget):
                 border: none;
             }}
             QPushButton:hover {{
-                background-color: {P.INFO};
+                background-color: {hover_color(P.INFO)};
             }}
         """)
         self.btn_legend.clicked.connect(self.show_legend)

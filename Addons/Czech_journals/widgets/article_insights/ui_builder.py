@@ -14,7 +14,7 @@ from .tabs import (
     TokensTab,
     MetadataTab
 )
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, hover_color
 
 def build_ui(widget):
     widget.controlArea.layout().setContentsMargins(8, 8, 8, 8)
@@ -40,10 +40,10 @@ def build_ui(widget):
             border-radius: 6px;
         }}
         QPushButton:hover {{
-            background-color: {P.INFO};
+            background-color: {hover_color(P.INFO)};
         }}
         QPushButton:pressed {{
-            background-color: {P.INFO};
+            background-color: {hover_color(P.INFO, 0.24)};
         }}
         QPushButton:disabled {{
             background-color: {P.SLATE_300};
