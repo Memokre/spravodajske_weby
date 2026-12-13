@@ -87,8 +87,8 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
         matching_corpus = Output("Matches Filter (Corpus)", Corpus, default=True)
         matching_table = Output("Matches Filter (Table)", Table)
         selected_rules = Output("Selected Rules (Table)", Table)
-        opposite_corpus = Output("Unmatched Filter (Corpus)", Corpus)
-        opposite_table = Output("Unmatched Filter (Table)", Table)
+        opposite_corpus = Output("Unmatched Filter (Corpus)", Corpus, replaces=["Opposite Filter (Corpus)", "Opposite Filter"])
+        opposite_table = Output("Unmatched Filter (Table)", Table, replaces=["Opposite Filter (Table)", "Opposite Filter"])
 
     class Warning(CzechJournalsWidgetBase.Warning):
         no_sentiment = Msg("Input lacks Sentiment metadata ('Polarity', 'Emotion', or 'sentiment_json'). Add a Sentiment Labeler widget before this step.")

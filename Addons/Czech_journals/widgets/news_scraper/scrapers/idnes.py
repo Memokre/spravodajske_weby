@@ -183,7 +183,8 @@ class IDnesScraper(AbstractScraper):
                 paragraphs = body_container.find_all('p')
                 body_text = "\n\n".join([p.get_text(strip=True) for p in paragraphs if p.get_text(strip=True)])
 
-            full_content = f"{opener_text}\n\n{body_text}".strip()
+            from .base_scraper import merge_perex_body
+            full_content = merge_perex_body(opener_text, body_text)
 
 
             # --- GENERIC AUTHOR FALLBACK ---

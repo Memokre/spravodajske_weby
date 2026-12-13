@@ -171,7 +171,7 @@ def build_theme_timeline_table(timeline_rows):
             TimeVariable("date", have_date=1, have_time=0),
             StringVariable("theme_id"),
             StringVariable("theme_label"),
-            StringVariable("state_at_t"),
+            StringVariable("theme_status"),
         ],
     )
 

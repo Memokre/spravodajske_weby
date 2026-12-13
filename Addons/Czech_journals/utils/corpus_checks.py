@@ -25,14 +25,10 @@ CORPUS_FEATURES: Dict[str, Dict[str, Any]] = {
             "content",
             "obsah",
             "clanek",
-            "perex",
-            "title",
         ),
         "raw_columns": (
             "full_content",
             "body",
-            "perex",
-            "title",
             "text",
             "content",
             "obsah",
@@ -112,7 +108,7 @@ CORPUS_FEATURES: Dict[str, Dict[str, Any]] = {
     },
     "themes": {
         "label": "dynamic themes",
-        "columns": ("theme_label", "theme_status"),
+        "columns": ("theme_label", "theme_status", "state_at_t"),
         "upstream": "Dynamic Themes",
         "hint": "before this step",
         "require_all_columns": ("theme_label", "theme_status"),
@@ -229,17 +225,8 @@ def _is_non_empty_value(val: Any) -> bool:
 def _is_valid_tagged_value(val: Any) -> bool:
     if not _is_non_empty_value(val):
         return False
-    parsed = parse_tagged_content(val)
-    if parsed:
-        return True
-    if isinstance(val, str):
-        try:
-            obj = json.loads(val)
-            if isinstance(obj, list) and len(obj) > 0:
-                return True
-        except Exception:
-            return False
-    return False
+    ok, _ = parse_tagged_content(val)
+    return bool(ok)
 
 
 def _sample_feature_rows(
@@ -537,7 +524,7 @@ def check_corpus(
             CorpusWarning(
                 check_id="C-02",
                 severity="warning",
-                message="Input corpus is empty (0 rows).",
+                message="Input corpus is empty.",
             )
         ]
 
@@ -552,7 +539,7 @@ def check_corpus(
             CorpusWarning(
                 check_id="C-03",
                 severity="warning",
-                message=f"Input corpus has only {row_count} rows (at least {min_rows} recommended).",
+                message=f"Only {row_count} rows ({min_rows} recommended).",
             )
         )
 
@@ -572,9 +559,9 @@ def check_corpus(
             upstreams = " / ".join(CORPUS_FEATURES.get(f, {}).get("upstream", f) for f in any_of)
             cid = "C-07" if any_empty else "C-06"
             msg = (
-                f"Input has {labels} columns, but all sampled rows are empty."
+                f"Empty {labels} in all sampled rows."
                 if any_empty
-                else f"Corpus lacks {labels}. Connect {upstreams} before this step."
+                else f"Use {' or '.join(upstreams)} to get missing attributes."
             )
             warnings.append(CorpusWarning(check_id=cid, severity="error", message=msg, feature="+".join(any_of)))
 
@@ -610,9 +597,9 @@ def check_corpus(
         elif cap.status == "empty":
             cid = "C-05" if feat == "text" else "C-07"
             if step_key and step_key in steps:
-                msg = f"{upstream} ran, but extracted 0 {label}."
+                msg = f"{upstream} extracted 0 {label}."
             else:
-                msg = f"Corpus has {label}, but all {cap.sample_size} sampled rows are empty or invalid."
+                msg = f"Empty {label} in all {cap.sample_size} sampled rows."
             warnings.append(
                 CorpusWarning(
                     check_id=cid,
@@ -628,17 +615,7 @@ def check_corpus(
                     CorpusWarning(
                         check_id="C-08",
                         severity=severity,
-                        message=f"Corpus is missing {missing_str}; results may be incomplete.",
-                        feature=feat,
-                    )
-                )
-            elif feat == "text" and cap.sample_size > 0:
-                empty_n = cap.sample_size - cap.non_empty_count
-                warnings.append(
-                    CorpusWarning(
-                        check_id="C-05",
-                        severity="warning",
-                        message=f"{empty_n} of {cap.sample_size} sampled articles have empty text and will be skipped.",
+                        message=f"Missing {missing_str}; results may be incomplete.",
                         feature=feat,
                     )
                 )
@@ -656,7 +633,7 @@ def check_corpus(
                     CorpusWarning(
                         check_id="C-09",
                         severity="warning",
-                        message="Only cleaned/lemmatized text is available; raw prose is recommended for this model.",
+                        message="Only cleaned text available; raw text recommended.",
                         feature="text_state",
                     )
                 )
@@ -666,7 +643,7 @@ def check_corpus(
                     CorpusWarning(
                         check_id="C-09",
                         severity="warning",
-                        message="Input appears to be raw text; cleaned/lemmatized text (Corpus Cleaner) is recommended for statistical models.",
+                        message="Raw text detected; use Corpus Cleaner for statistical models.",
                         feature="text_state",
                     )
                 )
@@ -676,17 +653,22 @@ def check_corpus(
                     CorpusWarning(
                         check_id="C-09",
                         severity="warning",
-                        message="Input appears to be raw text without POS/lemma tags; connect Lemmatizer first.",
+                        message="Raw text detected; use Lemmatizer first.",
                         feature="text_state",
                     )
                 )
 
-    if "relationships" not in reqs and not caps.get("has_configdata", False):
+    has_non_optional = bool(reqs.get("any_of")) or any(
+        lvl in ("required", "recommended")
+        for k, lvl in reqs.items()
+        if k not in ("text_state", "min_rows", "check_empty_values", "any_of", "check_configdata")
+    )
+    if reqs.get("check_configdata", True) and has_non_optional and "relationships" not in reqs and not caps.get("has_configdata", False):
         warnings.append(
             CorpusWarning(
                 check_id="C-17",
                 severity="warning",
-                message="Missing 'configdata' metadata — if you used Select Columns or an external table, keep 'configdata' so pipeline state and annotations are preserved.",
+                message="Missing 'configdata'; keep it in Select Columns to preserve pipeline state.",
                 feature="configdata",
             )
         )

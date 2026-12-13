@@ -47,24 +47,6 @@ class BaseInspectorTab(QWidget):
         header_row.addLayout(txt_col)
         header_row.addStretch()
 
-        help_btn = QPushButton("Why & How to Add")
-        help_btn.setStyleSheet("""
-            QPushButton {
-                background-color: #0284c7;
-                color: white;
-                font-weight: bold;
-                font-size: 12px;
-                padding: 6px 14px;
-                border-radius: 4px;
-                border: none;
-            }
-            QPushButton:hover {
-                background-color: #0369a1;
-            }
-        """)
-        help_btn.clicked.connect(lambda: show_missing_feature_dialog(self, feature_key))
-        header_row.addWidget(help_btn)
-
         card_layout.addLayout(header_row)
         layout.addWidget(card)
         layout.addStretch()
@@ -123,10 +105,7 @@ class ArticleTextTab(BaseInspectorTab):
 
     def _on_anchor_clicked(self, url):
         url_str = url.toString()
-        if url_str.startswith("help:"):
-            feature_key = url_str.split(":", 1)[1]
-            show_missing_feature_dialog(self, feature_key)
-        elif url_str.startswith("action:"):
+        if url_str.startswith("action:"):
             from .controller import handle_link_clicked
             handle_link_clicked(self.parent_widget, url)
         else:

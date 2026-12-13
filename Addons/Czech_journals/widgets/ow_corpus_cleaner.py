@@ -11,7 +11,6 @@ from Orange.widgets.settings import Setting
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.utils import funcs
-from Addons.Czech_journals.utils.corpus import require_corpus
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 
 from Orange.data import Table

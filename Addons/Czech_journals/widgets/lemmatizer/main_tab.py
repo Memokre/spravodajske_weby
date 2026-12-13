@@ -86,7 +86,7 @@ class LemmatizerLogic:
         self.logger("Checking article cache...")
         from Addons.Czech_journals.utils import database
 
-        text_var = resolve_text_variable(corpus)
+        text_var = resolve_text_variable(corpus, prefer_raw=True)
         needs_db_lookup = []
         for i, example in enumerate(corpus):
             row_dict = {m.name: example[m] for m in corpus.domain.metas}

@@ -147,7 +147,8 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             paragraphs = body_container.find_all('p')
             body_text = "\n\n".join([p.get_text(strip=True) for p in paragraphs if p.get_text(strip=True)])
         
-        full_content = f"{opener_text}\n\n{body_text}".strip() if opener_text else body_text
+        from .base_scraper import merge_perex_body
+        full_content = merge_perex_body(opener_text, body_text)
 
 
         # --- GENERIC AUTHOR FALLBACK ---

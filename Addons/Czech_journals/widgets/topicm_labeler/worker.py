@@ -123,6 +123,7 @@ class LabelerWorker(QThread):
                     "title",
                 ],
             )
+            fallback_raw_var = resolve_text_variable(self.corpus, prefer_raw=True)
             string_vars = [var for var in self.corpus.domain.variables + self.corpus.domain.metas if var.is_string]
             
             import re
@@ -164,6 +165,11 @@ class LabelerWorker(QThread):
                 row_txt = extract_row_text(self.corpus, i, text_var=text_var)
                 if row_txt:
                     tokens = extract_tokens(row_txt)
+
+                if not tokens and fallback_raw_var is not None and fallback_raw_var != text_var:
+                    raw_txt = extract_row_text(self.corpus, i, text_var=fallback_raw_var)
+                    if raw_txt:
+                        tokens = extract_tokens(raw_txt)
 
                 if not tokens:
                     if tokens_list is not None and len(tokens_list) > i and tokens_list[i]:

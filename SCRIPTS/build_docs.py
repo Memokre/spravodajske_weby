@@ -124,98 +124,29 @@ def enhance_images_in_html(html_text):
     return re.sub(pattern, replace_img, html_text)
 
 WIDGET_DEPENDENCIES = {
-    "news_scraper": {
-        "mandatory": [],
-        "recommended": []
-    },
-    "db_data_exporter": {
-        "mandatory": [],
-        "recommended": []
-    },
-    "corpus_cleaner": {
-        "mandatory": ["News Scraper", "DB Data Exporter"],
-        "recommended": []
-    },
-    "lemmatizer": {
-        "mandatory": ["News Scraper", "DB Data Exporter"],
-        "recommended": ["Corpus Cleaner"]
-    },
-    "ner_labeler": {
-        "mandatory": ["News Scraper", "DB Data Exporter"],
-        "recommended": ["Corpus Cleaner"]
-    },
-    "ner_cleaner": {
-        "mandatory": ["NER Labeler"],
-        "recommended": []
-    },
-    "entity_filter": {
-        "mandatory": ["NER Labeler"],
-        "recommended": ["NER Cleaner"]
-    },
-    "sentiment_labeler": {
-        "mandatory": ["News Scraper", "DB Data Exporter"],
-        "recommended": ["Corpus Cleaner"]
-    },
-    "sentiment_filter": {
-        "mandatory": ["Sentiment Labeler"],
-        "recommended": []
-    },
-    "entity_sentiment_labeler": {
-        "mandatory": ["NER Labeler"],
-        "recommended": ["NER Cleaner"]
-    },
-    "topicm_labeler": {
-        "mandatory": ["News Scraper", "DB Data Exporter"],
-        "recommended": ["Lemmatizer", "Corpus Cleaner"]
-    },
-    "topic_filter": {
-        "mandatory": ["Topic Map Labeler"],
-        "recommended": []
-    },
-    "topic_insights": {
-        "mandatory": ["Topic Map Labeler"],
-        "recommended": []
-    },
-    "relationship_explorer": {
-        "mandatory": ["NER Labeler"],
-        "recommended": ["Topic Map Labeler", "NER Cleaner"]
-    },
-    "relationship_visualizer": {
-        "mandatory": ["Relationship Explorer"],
-        "recommended": []
-    },
-    "corpus_attribute_extractor": {
-        "mandatory": ["News Scraper", "DB Data Exporter"],
-        "recommended": ["NER Labeler", "Topic Map Labeler", "Sentiment Labeler"]
-    },
-    "universal_matrix": {
-        "mandatory": ["Topic Map Labeler"],
-        "recommended": ["NER Labeler"]
-    },
-    "universal_distribution_diagram": {
-        "mandatory": ["Topic Map Labeler", "Sentiment Labeler"],
-        "recommended": []
-    },
-    "universal_overtime_graph": {
-        "mandatory": ["News Scraper", "DB Data Exporter"],
-        "recommended": ["Topic Map Labeler", "Sentiment Labeler"]
-    },
-    "article_similarity": {
-        "mandatory": ["News Scraper", "DB Data Exporter"],
-        "recommended": ["Topic Map Labeler", "NER Labeler"]
-    },
-    "dynamic_themes": {
-        "mandatory": ["News Scraper", "DB Data Exporter"],
-        "recommended": ["Article Similarity", "Lemmatizer", "Corpus Cleaner"]
-    },
-    "dynamic_theme_filter": {
-        "mandatory": ["Dynamic Themes"],
-        "recommended": []
-    },
-    "article_insights": {
-        "mandatory": ["News Scraper", "DB Data Exporter"],
-        "recommended": ["NER Labeler", "Sentiment Labeler", "Topic Map Labeler"]
-    }
+    "news_scraper": {"mandatory": [], "recommended": []},
+    "db_data_exporter": {"mandatory": [], "recommended": []},
+    "corpus_cleaner": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": []},
+    "lemmatizer": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["corpus_cleaner"]},
+    "ner_labeler": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["corpus_cleaner"]},
+    "ner_cleaner": {"mandatory": ["ner_labeler"], "recommended": []},
+    "entity_filter": {"mandatory": ["ner_labeler"], "recommended": ["ner_cleaner"]},
+    "sentiment_labeler": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["corpus_cleaner"]},
+    "sentiment_filter": {"mandatory": ["sentiment_labeler"], "recommended": []},
+    "entity_sentiment_labeler": {"mandatory": ["ner_labeler"], "recommended": ["ner_cleaner"]},
+    "topicm_labeler": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["lemmatizer", "corpus_cleaner"]},
+    "topic_filter": {"mandatory": ["topicm_labeler"], "recommended": []},
+    "topic_insights": {"mandatory": ["topicm_labeler"], "recommended": []},
+    "relationship_explorer": {"mandatory": ["ner_labeler"], "recommended": ["topicm_labeler", "ner_cleaner"]},
+    "relationship_visualizer": {"mandatory": ["relationship_explorer"], "recommended": []},
+    "corpus_attribute_extractor": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["ner_labeler", "topicm_labeler", "sentiment_labeler"]},
+    "universal_matrix": {"mandatory": ["topicm_labeler"], "recommended": ["ner_labeler"]},
+    "universal_distribution_diagram": {"mandatory": ["topicm_labeler", "sentiment_labeler"], "recommended": []},
+    "universal_overtime_graph": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["topicm_labeler", "sentiment_labeler"]},
+    "article_similarity": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["topicm_labeler", "ner_labeler"]},
+    "dynamic_themes": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["article_similarity", "lemmatizer", "corpus_cleaner"]},
+    "dynamic_theme_filter": {"mandatory": ["dynamic_themes"], "recommended": []},
+    "article_insights": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["ner_labeler", "sentiment_labeler", "topicm_labeler"]},
 }
 
 def build_signals_html(signals_list, signal_type):
@@ -227,31 +158,31 @@ def build_signals_html(signals_list, signal_type):
         html_parts.append(f'<span class="signal-pill {signal_type}"{title_attr}>{sig_name}</span>')
     return " ".join(html_parts)
 
-def build_depends_html(slug, name_to_slug=None, anchor_links=False):
+def build_depends_html(slug, slug_to_name=None, anchor_links=False):
     dep_info = WIDGET_DEPENDENCIES.get(slug, {"mandatory": [], "recommended": []})
     mandatory = dep_info.get("mandatory", [])
     recommended = dep_info.get("recommended", [])
     if not mandatory and not recommended:
         return '<span class="signal-pill none">None (Source Widget)</span>'
     parts = []
-    for item in mandatory:
-        target_slug = name_to_slug.get(item) if name_to_slug else None
-        if target_slug:
-            href = f"#widget-{target_slug}" if anchor_links else f"{target_slug}.html"
-            parts.append(f'<a href="{href}" class="signal-pill depends-mandatory" title="Mandatory upstream dependency">{item}</a>')
+    for dep_slug in mandatory:
+        display_name = slug_to_name.get(dep_slug, dep_slug) if slug_to_name else dep_slug
+        if slug_to_name and dep_slug in slug_to_name:
+            href = f"#widget-{dep_slug}" if anchor_links else f"{dep_slug}.html"
+            parts.append(f'<a href="{href}" class="signal-pill depends-mandatory" title="Mandatory upstream dependency">{display_name}</a>')
         else:
-            parts.append(f'<span class="signal-pill depends-mandatory" title="Mandatory upstream dependency">{item}</span>')
-    for item in recommended:
-        target_slug = name_to_slug.get(item) if name_to_slug else None
-        if target_slug:
-            href = f"#widget-{target_slug}" if anchor_links else f"{target_slug}.html"
-            parts.append(f'<a href="{href}" class="signal-pill depends-recommended" title="Recommended upstream dependency">{item}</a>')
+            parts.append(f'<span class="signal-pill depends-mandatory" title="Mandatory upstream dependency">{display_name}</span>')
+    for dep_slug in recommended:
+        display_name = slug_to_name.get(dep_slug, dep_slug) if slug_to_name else dep_slug
+        if slug_to_name and dep_slug in slug_to_name:
+            href = f"#widget-{dep_slug}" if anchor_links else f"{dep_slug}.html"
+            parts.append(f'<a href="{href}" class="signal-pill depends-recommended" title="Recommended upstream dependency">{display_name}</a>')
         else:
-            parts.append(f'<span class="signal-pill depends-recommended" title="Recommended upstream dependency">{item}</span>')
+            parts.append(f'<span class="signal-pill depends-recommended" title="Recommended upstream dependency">{display_name}</span>')
     return " ".join(parts)
 
 
-def build_pdf(processed_widgets, name_to_slug):
+def build_pdf(processed_widgets, slug_to_name):
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -273,7 +204,7 @@ def build_pdf(processed_widgets, name_to_slug):
         )
         inputs_html = build_signals_html(w["inputs"], "input")
         outputs_html = build_signals_html(w["outputs"], "output")
-        depends_html = build_depends_html(slug, name_to_slug, anchor_links=True)
+        depends_html = build_depends_html(slug, slug_to_name, anchor_links=True)
         body_html = w["body_html"].replace("../_static/", "_static/")
 
         widget_sections.append(
@@ -524,7 +455,7 @@ def build_docs():
     processed_widgets.sort(key=lambda x: x["name"].lower())
 
     total_count = len(processed_widgets)
-    name_to_slug = {w["name"]: w["slug"] for w in processed_widgets}
+    slug_to_name = {w["slug"]: w["name"] for w in processed_widgets}
 
     for current in processed_widgets:
         sidebar_items = []
@@ -542,7 +473,7 @@ def build_docs():
 
         inputs_html = build_signals_html(current["inputs"], "input")
         outputs_html = build_signals_html(current["outputs"], "output")
-        depends_html = build_depends_html(current["slug"], name_to_slug)
+        depends_html = build_depends_html(current["slug"], slug_to_name)
 
         page_html = widget_template
         page_html = page_html.replace("{{ WIDGET_NAME }}", current["name"])
@@ -602,7 +533,7 @@ def build_docs():
     with open(os.path.join(BUILD_DIR, "index.html"), "w", encoding="utf-8") as f:
         f.write(idx_html)
 
-    build_pdf(processed_widgets, name_to_slug)
+    build_pdf(processed_widgets, slug_to_name)
 
     pkg_help_dir = os.path.join(BASE_DIR, "Addons", "Czech_journals", "doc", "html")
     shutil.copytree(BUILD_DIR, pkg_help_dir, dirs_exist_ok=True)

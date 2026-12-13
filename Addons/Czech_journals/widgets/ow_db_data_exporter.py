@@ -24,7 +24,7 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
     icon = "icons/db_data_exporter.svg"
     priority = 11
     category = "Czech Journals"
-    keywords = ["database", "export", "cache", "vacuum", "defragment", "czech"]
+    keywords = ["database", "db", "insights", "export", "cache", "vacuum", "defragment", "czech"]
     help = "widgets/db_data_exporter"
 
     want_main_area = False
@@ -161,8 +161,8 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
         self.Warning.empty_corpus.clear()
 
         for row in data_list:
-            if 'date' in row and 'date_published' not in row:
-                row['date_published'] = row['date']
+            if not row.get('date_published'):
+                row['date_published'] = row.get('date') or row.get('scraped_at') or row.get('created') or ''
             for key in list(row.keys()):
                 if key in ('date', 'date_published', 'scraped_at'):
                     row[key] = funcs.to_unix_timestamp(row[key])

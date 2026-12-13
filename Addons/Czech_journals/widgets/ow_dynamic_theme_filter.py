@@ -91,13 +91,13 @@ class OWDynamicThemeFilter(CzechJournalsWidgetBase):
         matches_corpus = Output("Matches Filter (Corpus)", Corpus, default=True)
         matches_table = Output("Matches Filter (Table)", Table)
         selected_rules = Output("Selected Rules (Table)", Table)
-        opposite_corpus = Output("Unmatched Filter (Corpus)", Corpus)
-        opposite_table = Output("Unmatched Filter (Table)", Table)
+        opposite_corpus = Output("Unmatched Filter (Corpus)", Corpus, replaces=["Opposite Filter (Corpus)", "Opposite Filter"])
+        opposite_table = Output("Unmatched Filter (Table)", Table, replaces=["Opposite Filter (Table)", "Opposite Filter"])
 
     class Warning(CzechJournalsWidgetBase.Warning):
         no_themes = Msg("Input lacks 'theme_label' or 'theme_status'. Add a Dynamic Themes widget before this step.")
 
-    corpus_requirements = {"themes": "required"}
+    corpus_requirements = {"themes": "required", "check_configdata": False}
 
     def __init__(self):
         super().__init__()

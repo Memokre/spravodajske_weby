@@ -7,7 +7,6 @@ from Orange.widgets import gui
 from Orange.widgets.widget import Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Addons.Czech_journals.utils.signals import Corpus
-from Addons.Czech_journals.utils.corpus import detect_corpus_attributes, corpus_state, require_corpus
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.widgets.common.download_worker import SubprocessDownloadWorker
@@ -185,7 +184,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
 
     @Inputs.corpus
     def set_corpus(self, corpus):
-        self.corpus = require_corpus(corpus)
+        self.corpus = corpus
         self.Warning.no_text.clear()
         self.Error.processing_error.clear()
         if not self.validate_corpus():

@@ -62,7 +62,7 @@ class OWTopicInsights(CzechJournalsWidgetBase):
     class Error(CzechJournalsWidgetBase.Error):
         extraction_error = Msg("Topic extraction failed: {}")
 
-    corpus_requirements = {"topics": "required", "text": "recommended"}
+    corpus_requirements = {"topics": "required", "text": "recommended", "check_configdata": False}
 
     def __init__(self):
         super().__init__()

@@ -38,13 +38,15 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
         self.Information.info.clear()
 
     def validate_corpus(self, corpus=None, requirements=None, clear_on_error=True):
-        from Addons.Czech_journals.utils.corpus_checks import check_corpus
+        from Addons.Czech_journals.utils.corpus_checks import check_corpus, corpus_capabilities
 
         target = getattr(self, "corpus", None) if corpus is None else corpus
         reqs = getattr(self, "corpus_requirements", {}) if requirements is None else requirements
         self._clear_validation_messages()
 
         if target is None:
+            self._cached_caps_key = None
+            self._cached_caps = None
             if clear_on_error:
                 self._clear_outputs()
             return False
@@ -57,7 +59,15 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
                 self._clear_outputs()
             return False
 
-        issues = check_corpus(target, reqs)
+        caps_key = (id(target), len(target))
+        if getattr(self, "_cached_caps_key", None) == caps_key and getattr(self, "_cached_caps", None) is not None:
+            caps = self._cached_caps
+        else:
+            caps = corpus_capabilities(target)
+            self._cached_caps_key = caps_key
+            self._cached_caps = caps
+
+        issues = check_corpus(target, reqs, caps=caps)
         errors = [w for w in issues if w.severity == "error"]
         state_warnings = [w for w in issues if w.severity == "warning" and w.check_id == "C-09"]
         other_warnings = [w for w in issues if w.severity == "warning" and w.check_id != "C-09"]

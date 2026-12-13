@@ -23,7 +23,13 @@ class _Palette:
     TEXT_DISABLED = "palette(mid)"
 
     DANGER = "#ef4444"
+    DANGER_HOVER = "#dc2626"
     DANGER_LIGHT = "#fee2e2"
+    INFO = "#2563eb"
+    INFO_HOVER = "#1d4ed8"
+    WARNING_BG = "#fff7ed"
+    UTILITY = "#475569"
+    UTILITY_HOVER = "#334155"
 
     IGNORE_ICON = "palette(mid)"
 
@@ -293,28 +299,28 @@ def label_style_caption(lbl: QLabel) -> None:
 
 def style_button_info(btn: QPushButton, font_size: int = 13) -> None:
     btn.setStyleSheet(
-        f"QPushButton {{ font-weight: bold; background-color: #2196F3; color: white; border-radius: 4px; font-size: {font_size}px; }} "
-        "QPushButton:hover { background-color: #1976D2; }"
+        f"QPushButton {{ font-weight: bold; background-color: {P.INFO}; color: white; border-radius: 4px; font-size: {font_size}px; }} "
+        f"QPushButton:hover {{ background-color: {P.INFO_HOVER}; }}"
     )
 
 
 def style_button_danger(btn: QPushButton, font_size: int = 12) -> None:
     btn.setStyleSheet(
-        f"QPushButton {{ font-weight: bold; background-color: #f44336; color: white; border-radius: 4px; font-size: {font_size}px; }} "
-        "QPushButton:hover { background-color: #d32f2f; }"
+        f"QPushButton {{ font-weight: bold; background-color: {P.DANGER}; color: white; border-radius: 4px; font-size: {font_size}px; }} "
+        f"QPushButton:hover {{ background-color: {P.DANGER_HOVER}; }}"
     )
 
 
 def style_button_outline_warning(btn: QPushButton) -> None:
     btn.setStyleSheet(
-        "QPushButton { background-color: #fff3e0; border: 1px solid #e65100; border-radius: 4px; "
-        "font-weight: 500; color: #e65100; padding: 0 10px; } "
-        "QPushButton:hover { background-color: #ffe0b2; }"
+        f"QPushButton {{ background-color: {P.WARNING_BG}; border: 1px solid {P.ACCENT}; border-radius: 4px; "
+        f"font-weight: 500; color: {P.ACCENT}; padding: 0 10px; }} "
+        f"QPushButton:hover {{ background-color: {P.ACCENT_LIGHT_HOVER}; }}"
     )
 
 
 def style_button_utility(btn: QPushButton, font_size: int = 18) -> None:
     btn.setStyleSheet(
-        f"QPushButton {{ background-color: #607D8B; color: white; border-radius: 4px; font-size: {font_size}px; }} "
-        "QPushButton:hover { background-color: #546E7A; }"
+        f"QPushButton {{ background-color: {P.UTILITY}; color: white; border-radius: 4px; font-size: {font_size}px; }} "
+        f"QPushButton:hover {{ background-color: {P.UTILITY_HOVER}; }}"
     )

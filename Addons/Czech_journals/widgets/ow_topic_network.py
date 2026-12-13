@@ -63,7 +63,7 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
         no_path = Msg("No connecting path found between selected nodes.")
         no_node = Msg("Selected start node is not present in the graph.")
 
-    corpus_requirements = {"any_of": ("topics", "ner")}
+    corpus_requirements = {"any_of": ("topics", "ner"), "check_configdata": False}
 
     def __init__(self):
         super().__init__()

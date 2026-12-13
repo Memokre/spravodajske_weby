@@ -52,8 +52,8 @@ class OWEntityFilter(CzechJournalsWidgetBase):
         matching_corpus = Output("Matches Filter (Corpus)", Corpus, default=True)
         matching_table = Output("Matches Filter (Table)", Table)
         selected_rules = Output("Selected Rules (Table)", Table)
-        opposite_corpus = Output("Unmatched Filter (Corpus)", Corpus)
-        opposite_table = Output("Unmatched Filter (Table)", Table)
+        opposite_corpus = Output("Unmatched Filter (Corpus)", Corpus, replaces=["Opposite Filter (Corpus)", "Opposite Filter"])
+        opposite_table = Output("Unmatched Filter (Table)", Table, replaces=["Opposite Filter (Table)", "Opposite Filter"])
 
     class Warning(CzechJournalsWidgetBase.Warning):
         no_ner = Msg("Input lacks NER metadata ('NER_PER', 'NER_ORG', etc.). Add an NER Labeler widget before this step.")

@@ -38,7 +38,7 @@ def extract_texts_to_infer(corpus, analyze_polarity, polarity_hash, analyze_emot
     total = len(corpus)
     meta_names = [m.name for m in corpus.domain.metas]
 
-    text_var = resolve_text_variable(corpus)
+    text_var = resolve_text_variable(corpus, prefer_raw=True)
     title_idx = find_meta_index(meta_names, ["title", "headline", "nazev", "titulek"])
     url_idx = find_meta_index(meta_names, ["url", "link", "source_url"])
 

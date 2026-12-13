@@ -56,7 +56,7 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
         no_date = Msg("Input Corpus lacks a recognized date column (e.g. 'date_published', 'date').")
         no_data = Msg("No valid data available for selected target over time.")
 
-    corpus_requirements = {"date": "required"}
+    corpus_requirements = {"date": "required", "check_configdata": False}
 
     class Inputs:
         data = Input("Data (Corpus / Table)", Table, replaces=["Corpus", "Table"])

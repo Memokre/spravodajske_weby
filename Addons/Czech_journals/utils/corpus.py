@@ -54,9 +54,15 @@ def find_corpus_variable(all_vars, candidates):
             return all_vars[lowers.index(c.lower())]
     return None
 
-def resolve_text_variable(corpus, candidates=None):
+def resolve_text_variable(corpus, candidates=None, prefer_raw=False):
     if corpus is None or not hasattr(corpus, "domain"):
         return None
+    all_vars = list(corpus.domain.variables) + list(corpus.domain.metas)
+    if prefer_raw:
+        raw_cands = ['full_content', 'body', 'text', 'content', 'obsah', 'clanek']
+        found_raw = find_corpus_variable(all_vars, raw_cands)
+        if found_raw is not None:
+            return found_raw
     if candidates is None:
         candidates = ['full_content', 'filtered_content', 'text', 'content', 'body', 'obsah', 'clanek']
     text_features = list(getattr(corpus, "text_features", None) or [])
@@ -65,7 +71,6 @@ def resolve_text_variable(corpus, candidates=None):
         if found is not None:
             return found
         return text_features[0]
-    all_vars = list(corpus.domain.variables) + list(corpus.domain.metas)
     return find_corpus_variable(all_vars, candidates)
 
 
@@ -112,25 +117,6 @@ def extract_row_text(corpus, row_idx, text_var=None):
         except Exception:
             pass
     return ""
-
-
-def require_corpus(data, allow_table=False):
-    if data is None:
-        return None
-    try:
-        from Orange.data import Table
-        from Addons.Czech_journals.utils.signals import Corpus
-        if allow_table:
-            if not isinstance(data, (Corpus, Table)):
-                return None
-        else:
-            if not isinstance(data, Corpus):
-                return None
-        if len(data) == 0:
-            return None
-        return data
-    except Exception:
-        return None
 
 
 CJ_STATE_META = "_cj_state"
@@ -218,30 +204,6 @@ def read_cj_state(corpus) -> Dict[str, Any]:
         return parsed if isinstance(parsed, dict) else {}
     except Exception:
         return {}
-
-
-def merge_cj_state(existing_state: Optional[Dict[str, Any]], **updates) -> str:
-    state = dict(existing_state) if isinstance(existing_state, dict) else {}
-    for k, v in updates.items():
-        if v is not None:
-            state[k] = v
-    return json.dumps(state, ensure_ascii=False, sort_keys=True)
-
-
-def corpus_state(corpus) -> Dict[str, Any]:
-    if corpus is None:
-        return {}
-    v_info = detect_corpus_attributes(corpus)
-    state = read_cj_state(corpus)
-    if "text_role" not in state:
-        if v_info.get("filtered") is not None:
-            state["text_role"] = "filtered"
-        elif v_info.get("tagged") is not None:
-            state["text_role"] = "tagged"
-        elif v_info.get("body") is not None or v_info.get("has_documents"):
-            state["text_role"] = "raw"
-    state["attributes"] = v_info
-    return state
 
 
 def detect_corpus_attributes(corpus) -> Dict[str, Any]:

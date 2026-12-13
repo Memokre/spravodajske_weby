@@ -74,7 +74,7 @@ class NERInferenceWorker(QThread):
             in_row_target_config = json.dumps({"active": sorted(self.enabled_cats), "engine": self.engine, "normalized": self.lemmatize_entities, "v": 2}, ensure_ascii=False, sort_keys=True)
 
             meta_names = [m.name for m in self.corpus.domain.metas]
-            text_var = resolve_text_variable(self.corpus)
+            text_var = resolve_text_variable(self.corpus, prefer_raw=True)
             title_idx = meta_names.index("title") if "title" in meta_names else -1
             url_idx = meta_names.index("url") if "url" in meta_names else -1
             cd_var = find_corpus_variable(list(self.corpus.domain.metas), [CONFIGDATA_META])
