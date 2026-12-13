@@ -50,12 +50,14 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
     ner_filter = Setting("ALL", schema_only=True)
     selected_by_target = Setting({}, schema_only=True)
 
-    class Error(OWWidget.Error):
+    class Error(CzechJournalsWidgetBase.Error):
         processing_error = Msg("Distribution computation failed: {}")
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsWidgetBase.Warning):
         target_substituted = Msg("Saved target '{}' is not in this corpus; switched to '{}'.")
         no_targets = Msg("No supported distribution features found (Topics, Sentiment, or NER).")
+
+    corpus_requirements = {}
 
     class Inputs:
         data = Input("Data (Corpus / Table)", Table, replaces=["Corpus", "Table"])
@@ -92,6 +94,18 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
         self.corpus = data
         self.article_list.clear()
         self.drawer.hide()
+        self.Warning.target_substituted.clear()
+        self.Warning.no_targets.clear()
+
+        if not self.validate_corpus():
+            self._last_segments = []
+            self._active_selection = []
+            self.scroll_area.hide()
+            self.lbl_empty.setText("Connect a Corpus to visualize distributions.")
+            self.lbl_empty.show()
+            self.update_subcontrols_visibility()
+            return
+
         self.v_info = detect_corpus_variables(self.corpus)
         self.available_targets = get_available_targets(self.v_info, self.corpus)
         from Addons.Czech_journals.utils.corpus import count_distinct_ner_entities
@@ -102,7 +116,6 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
         self.spin_top_n.blockSignals(False)
 
         self.combo_target.blockSignals(True)
-        self.Warning.clear()
         self.combo_target.clear()
         prev_target = self.target_type
         selected_idx = 0
@@ -116,16 +129,6 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
             if prev_target and prev_target != self.target_type:
                 self.Warning.target_substituted(prev_target, self.target_type)
         self.combo_target.blockSignals(False)
-
-        if not self.corpus or len(self.corpus) == 0:
-            self._last_segments = []
-            self._active_selection = []
-            self.scroll_area.hide()
-            self.lbl_empty.setText("Connect a Corpus to visualize distributions.")
-            self.lbl_empty.show()
-            self.update_subcontrols_visibility()
-            self._clear_outputs()
-            return
 
         if not self.available_targets:
             self.Warning.no_targets()

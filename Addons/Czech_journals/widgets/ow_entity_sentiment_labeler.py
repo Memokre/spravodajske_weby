@@ -43,6 +43,8 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
     class Warning(CzechJournalsBaseWidget.Warning):
         no_entities = Msg("Input lacks NER metadata or Entities Table. Add an NER Labeler widget or connect an Entities Table before this step.")
 
+    corpus_requirements = {"text": "required", "text_state": "raw"}
+
     class Inputs:
         corpus = Input("Corpus", Corpus)
         entities_table = Input("Named Entities (Table)", Table, replaces=["Entities Table"])
@@ -71,29 +73,31 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
     def _has_ner_metadata(self):
         if self.corpus is None or self.corpus.domain is None:
             return False
-        return any(m.name.startswith("NER_") for m in self.corpus.domain.metas)
+        from Addons.Czech_journals.utils.corpus_checks import corpus_capabilities
+        ner_cap = corpus_capabilities(self.corpus).get("features", {}).get("ner")
+        return ner_cap is not None and ner_cap.status in ("present", "partial")
 
     @Inputs.corpus
     def set_corpus(self, corpus):
         self.corpus = corpus
         self.Warning.no_entities.clear()
+        self.Error.worker_failed.clear()
         self.update_entity_source_ui()
         self.check_models_status()
-        if self.corpus is not None and len(self.corpus) > 0:
-            has_table = self.entities_table is not None and len(self.entities_table) > 0
-            has_ner = self._has_ner_metadata()
-            if not has_table and not has_ner:
-                self.Warning.no_entities()
-                self._clear_outputs()
-                self._set_applied()
-                return
-            if self.check_models_status():
-                self.commit()
-            else:
-                self.on_settings_changed()
-        else:
+        if not self.validate_corpus():
+            self._set_applied()
+            return
+        has_table = self.entities_table is not None and len(self.entities_table) > 0
+        has_ner = self._has_ner_metadata()
+        if not has_table and not has_ner:
+            self.Error.missing_upstream("Input lacks NER metadata or Entities Table. Add an NER Labeler widget or connect an Entities Table.")
             self._clear_outputs()
             self._set_applied()
+            return
+        if self.check_models_status():
+            self.commit()
+        else:
+            self.on_settings_changed()
 
     @Inputs.entities_table
     def set_entities_table(self, table):
@@ -270,13 +274,11 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
             self.Error.processing_error(f"Could not download model {model_key}.")
 
     def commit(self):
-        if self.corpus is None or len(self.corpus) == 0:
-            self.Warning.processing_warning("Connect a valid Corpus with article text.")
-            self._clear_outputs()
+        if not self.validate_corpus():
             return
         has_table = self.entities_table is not None and len(self.entities_table) > 0
         if not has_table and not self._has_ner_metadata():
-            self.Warning.no_entities()
+            self.Error.missing_upstream("Input lacks NER metadata or Entities Table. Add an NER Labeler widget or connect an Entities Table.")
             self._clear_outputs()
             return
         self.Warning.no_entities.clear()
@@ -340,8 +342,6 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
     def on_worker_error(self, message):
         self.progressBarFinished()
         self._set_apply_pending()
-        self.log_activity(f"ERROR: {message}")
-        self.Outputs.entity_sentiment_data.send(None)
-        self.Outputs.mentions_data.send(None)
-        self.Outputs.corpus.send(None)
-        self.Error.processing_error(f"Entity sentiment error: {message}")
+        self.log_activity(f"[C-15] ERROR: {message}")
+        self._clear_outputs()
+        self.Error.worker_failed(f"Entity sentiment error: {message}")

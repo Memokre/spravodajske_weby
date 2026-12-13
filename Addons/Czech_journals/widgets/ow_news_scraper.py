@@ -241,7 +241,10 @@ class OWNewsScraper(CzechJournalsBaseWidget):
     def on_scraping_error(self, err_msg):
         self.progressBarFinished()
         self.log_activity(f"<b><font color='red'>SCRAPING ERROR: {err_msg}</font></b>")
-        self.Error.processing_error(err_msg)
+        if not getattr(self, "freeze_outputs", False):
+            self._last_emitted_corpus = None
+            self._clear_outputs()
+        self.Error.worker_failed(f"Scraping failed: {err_msg}")
 
     def on_scraping_finished(self, finished_payload):
         if isinstance(finished_payload, tuple) and len(finished_payload) == 2:
@@ -253,37 +256,39 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         self._cleanup_thread()
         self.scraper_tab.on_finished(statuses)
         if all_results:
+            self.Warning.empty_corpus.clear()
             self.log_activity(f"Scraping finished. Collected {len(all_results)} articles total.")
             self.process_output(all_results)
         else:
             self.log_activity("Scraping finished. No new articles.")
             if not getattr(self, "freeze_outputs", False):
+                self.Warning.empty_corpus()
                 self._last_emitted_corpus = None
-                self.Outputs.corpus.send(None)
-                self.Outputs.data.send(None)
+                self._clear_outputs()
         self.db_tab.refresh_ui()
 
     def process_output(self, rows_or_df):
         if getattr(self, "freeze_outputs", False):
+            self.Information.info("Outputs are frozen — skipping update.")
             self.log_activity("Outputs are frozen — skipping update.")
             return
+        self.Information.info.clear()
+        self.Error.worker_failed.clear()
         if rows_or_df is None:
             self._last_emitted_corpus = None
-            self.Outputs.corpus.send(None)
-            self.Outputs.data.send(None)
+            self._clear_outputs()
             return
         data_list = rows_or_df.to_dict('records') if hasattr(rows_or_df, "to_dict") else rows_or_df
         if not data_list:
+            self.Warning.empty_corpus()
             self._last_emitted_corpus = None
-            self.Outputs.corpus.send(None)
-            self.Outputs.data.send(None)
+            self._clear_outputs()
             return
+        self.Warning.empty_corpus.clear()
         
         for row in data_list:
             if not row.get('date_published'):
                 row['date_published'] = row.get('date') or row.get('scraped_at') or row.get('created') or ''
-            if 'full_content' in row and 'body' not in row:
-                row['body'] = row['full_content']
             
             from Addons.Czech_journals.utils.funcs import to_unix_timestamp
             for key in list(row.keys()):
@@ -300,12 +305,11 @@ class OWNewsScraper(CzechJournalsBaseWidget):
                 self.Outputs.data.send(corpus)
             else:
                 self._last_emitted_corpus = None
-                self.Outputs.corpus.send(None)
-                self.Outputs.data.send(None)
+                self._clear_outputs()
         except Exception as e:
             self._last_emitted_corpus = None
-            self.Outputs.corpus.send(None)
-            self.Outputs.data.send(None)
+            self._clear_outputs()
+            self.Error.worker_failed(f"Output transform failed: {e}")
             self.log_activity(f"Orange Output Error: {e}")
             traceback.print_exc()
 

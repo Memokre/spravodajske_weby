@@ -1,4 +1,5 @@
 import json
+from Addons.Czech_journals.utils.corpus import read_configdata_section
 from .schema_detector import safe_float, normalize_entity_type, infer_category_from_url
 
 
@@ -6,34 +7,40 @@ def _extract_entities(schema, row):
     entities = {"PER": [], "ORG": [], "LOC": [], "MISC": []}
     all_entity_items = []
 
-    if schema.ner_json_var:
+    p = None
+    if getattr(schema, "configdata_var", None):
+        cd_ner = read_configdata_section(row, "ner", var=schema.configdata_var)
+        if isinstance(cd_ner, (dict, list)):
+            p = cd_ner
+    if p is None and schema.ner_json_var:
         ner_raw = schema.get_raw_value(row, schema.ner_json_var)
         if ner_raw:
             try:
                 p = json.loads(str(ner_raw))
-                if isinstance(p, dict):
-                    for c_type, items in p.items():
-                        norm_t = normalize_entity_type(c_type)
-                        if norm_t not in entities:
-                            entities[norm_t] = []
-                        if isinstance(items, list):
-                            for item in items:
-                                s_item = str(item).strip()
-                                if s_item and s_item not in entities[norm_t]:
-                                    entities[norm_t].append(s_item)
-                                    all_entity_items.append({"name": s_item, "type": norm_t})
-                elif isinstance(p, list):
-                    for item in p:
-                        if isinstance(item, dict):
-                            s_name = str(item.get("text", item.get("name", ""))).strip()
-                            s_type = normalize_entity_type(item.get("type", item.get("category", "MISC")))
-                            if s_type not in entities:
-                                entities[s_type] = []
-                            if s_name and s_name not in entities[s_type]:
-                                entities[s_type].append(s_name)
-                                all_entity_items.append({"name": s_name, "type": s_type})
             except Exception:
-                pass
+                p = None
+    if p is not None:
+        if isinstance(p, dict):
+            for c_type, items in p.items():
+                norm_t = normalize_entity_type(c_type)
+                if norm_t not in entities:
+                    entities[norm_t] = []
+                if isinstance(items, list):
+                    for item in items:
+                        s_item = str(item).strip()
+                        if s_item and s_item not in entities[norm_t]:
+                            entities[norm_t].append(s_item)
+                            all_entity_items.append({"name": s_item, "type": norm_t})
+        elif isinstance(p, list):
+            for item in p:
+                if isinstance(item, dict):
+                    s_name = str(item.get("text", item.get("name", ""))).strip()
+                    s_type = normalize_entity_type(item.get("type", item.get("category", "MISC")))
+                    if s_type not in entities:
+                        entities[s_type] = []
+                    if s_name and s_name not in entities[s_type]:
+                        entities[s_type].append(s_name)
+                        all_entity_items.append({"name": s_name, "type": s_type})
 
     for cat_key, col_var in [
         ("PER", schema.ner_per_var),
@@ -62,29 +69,34 @@ def _extract_sentiment(schema, row):
         "emotion_score": 0.0,
         "emotion_probs": {},
     }
-    if schema.sentiment_json_var:
+    p_sent = None
+    if getattr(schema, "configdata_var", None):
+        cd_sent = read_configdata_section(row, "sentiment", var=schema.configdata_var)
+        if isinstance(cd_sent, dict):
+            p_sent = cd_sent
+    if p_sent is None and schema.sentiment_json_var:
         s_raw = schema.get_raw_value(row, schema.sentiment_json_var)
         if s_raw:
             try:
                 p_sent = json.loads(str(s_raw))
-                if isinstance(p_sent, dict):
-                    pol = p_sent.get("polarity", {})
-                    if isinstance(pol, dict):
-                        sentiment["polarity"] = str(pol.get("label", ""))
-                        sentiment["polarity_score"] = safe_float(pol.get("score", 0.0))
-                        sentiment["polarity_probs"] = pol.get("probs", {})
-                    elif pol:
-                        sentiment["polarity"] = str(pol)
-
-                    emo = p_sent.get("emotion", {})
-                    if isinstance(emo, dict):
-                        sentiment["emotion"] = str(emo.get("label", ""))
-                        sentiment["emotion_score"] = safe_float(emo.get("score", 0.0))
-                        sentiment["emotion_probs"] = emo.get("probs", {})
-                    elif emo:
-                        sentiment["emotion"] = str(emo)
             except Exception:
-                pass
+                p_sent = None
+    if isinstance(p_sent, dict):
+        pol = p_sent.get("polarity", {})
+        if isinstance(pol, dict):
+            sentiment["polarity"] = str(pol.get("label", ""))
+            sentiment["polarity_score"] = safe_float(pol.get("score", 0.0))
+            sentiment["polarity_probs"] = pol.get("probs", {})
+        elif pol:
+            sentiment["polarity"] = str(pol)
+
+        emo = p_sent.get("emotion", {})
+        if isinstance(emo, dict):
+            sentiment["emotion"] = str(emo.get("label", ""))
+            sentiment["emotion_score"] = safe_float(emo.get("score", 0.0))
+            sentiment["emotion_probs"] = emo.get("probs", {})
+        elif emo:
+            sentiment["emotion"] = str(emo)
 
     if not sentiment["polarity"] and schema.polarity_var:
         pol_v = schema.get_raw_value(row, schema.polarity_var)
@@ -210,7 +222,11 @@ def extract_article_record(schema, corpus, idx):
     sentiment = _extract_sentiment(schema, row)
 
     entity_sentiment = {}
-    if schema.entity_sentiment_json_var:
+    if getattr(schema, "configdata_var", None):
+        cd_es = read_configdata_section(row, "entity_sentiment", var=schema.configdata_var)
+        if isinstance(cd_es, dict):
+            entity_sentiment = cd_es
+    if not entity_sentiment and schema.entity_sentiment_json_var:
         es_raw = schema.get_raw_value(row, schema.entity_sentiment_json_var)
         if es_raw:
             try:

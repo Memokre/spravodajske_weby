@@ -57,6 +57,8 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         no_text = Msg("Input lacks a recognized text column (e.g. 'full_content', 'filtered_content', 'body').")
         raw_text_warning = Msg("Corpus is not cleaned ('filtered_content' missing). Connect Corpus Cleaner for better topic quality.")
 
+    corpus_requirements = {"text": "required", "cleaned": "recommended", "lemmas": "optional", "text_state": "cleaned"}
+
     class Inputs:
         data = Input("Corpus", Corpus) if Corpus else None
 
@@ -242,42 +244,31 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         self.corpus = data
         self.Warning.no_text.clear()
         self.Warning.raw_text_warning.clear()
-        if self.corpus and len(self.corpus) > 0:
-            attrs = detect_corpus_attributes(self.corpus)
-            if attrs.get("body") is None and not attrs.get("has_documents"):
-                self.Warning.no_text()
-                self.log_activity("Input lacks a recognized text column.")
-                self.Outputs.corpus.send(None)
-                self.Outputs.topic_labels_data.send(None)
-                return
-            if attrs.get("filtered") is None:
-                self.Warning.raw_text_warning()
-            self.log_activity(f"Received {len(self.corpus)} articles.")
-            self.commit()
-        else:
-            self.log_activity("Data disconnected.")
-            self.Outputs.corpus.send(None)
-            self.Outputs.topic_labels_data.send(None)
-            self.Outputs.model_config.send(None)
+        self.Error.processing_error.clear()
+        self.Error.worker_failed.clear()
+        if not self.validate_corpus():
+            return
+        self.log_activity(f"Received {len(self.corpus)} articles.")
+        self.commit()
 
     def on_setting_changed(self):
         if self.corpus:
             self._set_apply_pending()
 
     def commit(self):
+        if not self.validate_corpus():
+            return
         selected_model = self.get_selected_model_name()
         if not selected_model:
-            self.Outputs.model_config.send(None)
-            self.Outputs.corpus.send(None)
-            self.Outputs.topic_labels_data.send(None)
-            self.log_activity("ERROR: No model selected.")
+            self._clear_outputs()
+            self.Error.missing_upstream("No topic model selected.")
+            self.log_activity("[C-14] ERROR: No model selected.")
             return
 
         if not is_model_downloaded(selected_model):
-            self.Outputs.model_config.send(None)
-            self.Outputs.corpus.send(None)
-            self.Outputs.topic_labels_data.send(None)
-            self.log_activity(f"Cannot run inference: {selected_model} is not downloaded locally.")
+            self._clear_outputs()
+            self.Error.missing_upstream(f"Topic model '{selected_model}' is not downloaded. Click Download Model first.")
+            self.log_activity(f"[C-14] Cannot run inference: {selected_model} is not downloaded locally.")
             return
 
         model_file = find_topic_model_file(selected_model)

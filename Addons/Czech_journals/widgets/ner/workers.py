@@ -14,6 +14,13 @@ try:
 except ImportError:
     Corpus = None
 
+from Addons.Czech_journals.utils.corpus import (
+    CONFIGDATA_META,
+    extract_row_text,
+    find_corpus_variable,
+    read_configdata_section,
+    resolve_text_variable,
+)
 from Addons.Czech_journals.utils.models import get_ner_model_path
 from Addons.Czech_journals.widgets.common.download_worker import SubprocessDownloadWorker
 from .output_builder import build_ner_output_corpus
@@ -67,9 +74,10 @@ class NERInferenceWorker(QThread):
             in_row_target_config = json.dumps({"active": sorted(self.enabled_cats), "engine": self.engine, "normalized": self.lemmatize_entities, "v": 2}, ensure_ascii=False, sort_keys=True)
 
             meta_names = [m.name for m in self.corpus.domain.metas]
-            full_idx = meta_names.index("full_content") if "full_content" in meta_names else (meta_names.index("filtered_content") if "filtered_content" in meta_names else -1)
+            text_var = resolve_text_variable(self.corpus)
             title_idx = meta_names.index("title") if "title" in meta_names else -1
             url_idx = meta_names.index("url") if "url" in meta_names else -1
+            cd_var = find_corpus_variable(list(self.corpus.domain.metas), [CONFIGDATA_META])
             cfg_idx = meta_names.index("NER_CONFIG") if "NER_CONFIG" in meta_names else -1
             per_idx = meta_names.index("NER_PER") if "NER_PER" in meta_names else -1
             org_idx = meta_names.index("NER_ORG") if "NER_ORG" in meta_names else -1
@@ -81,14 +89,13 @@ class NERInferenceWorker(QThread):
             cache_keys = []
             for i in range(total):
                 text_parts = []
-                if title_idx >= 0:
+                if title_idx >= 0 and (text_var is None or text_var.name != "title"):
                     t_val = self.corpus.metas[i, title_idx]
                     if t_val and not (isinstance(t_val, float) and np.isnan(t_val)):
                         text_parts.append(str(t_val))
-                if full_idx >= 0:
-                    f_val = self.corpus.metas[i, full_idx]
-                    if f_val and not (isinstance(f_val, float) and np.isnan(f_val)):
-                        text_parts.append(str(f_val))
+                body_part = extract_row_text(self.corpus, i, text_var=text_var)
+                if body_part:
+                    text_parts.append(body_part)
                 doc_text = " ".join(text_parts).strip()
                 doc_texts.append(doc_text)
                 cache_keys.append(database.make_cache_key(urls[i], doc_text))
@@ -111,7 +118,13 @@ class NERInferenceWorker(QThread):
 
                 ck = cache_keys[i]
                 db_row = db_cache.get(ck) if ck else None
-                in_row_config = str(self.corpus.metas[i, cfg_idx]) if cfg_idx >= 0 else ""
+                in_row_config = ""
+                if cd_var is not None:
+                    cd_cfg = read_configdata_section(self.corpus[i], "ner_config", var=cd_var)
+                    if cd_cfg:
+                        in_row_config = str(cd_cfg)
+                if not in_row_config and cfg_idx >= 0:
+                    in_row_config = str(self.corpus.metas[i, cfg_idx])
 
                 if in_row_config == in_row_target_config and per_idx >= 0:
                     cached_results[i] = {

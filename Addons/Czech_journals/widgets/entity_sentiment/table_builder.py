@@ -9,6 +9,11 @@ except ImportError:
     Corpus = None
 
 from .aggregation import aggregate_mentions_per_article
+from Addons.Czech_journals.utils.corpus import (
+    CONFIGDATA_META,
+    find_corpus_variable,
+    merge_configdata,
+)
 
 POLARITY_VALUES = ["positive", "neutral", "negative"]
 ROLE_VALUES = ["SOURCE", "TARGET", "BALANCED", "MENTION"]
@@ -239,24 +244,24 @@ def build_output_tables(aggregated_entities, mentions_records, corpus=None, ment
                         "source_avg": round(float(np.mean(source_scores)), 4) if source_scores else None,
                         "target_avg": round(float(np.mean(target_scores)), 4) if target_scores else None
                     }
-                doc_sentiment_json.append(json.dumps(doc_summary, ensure_ascii=False))
+                doc_sentiment_json.append(doc_summary)
 
-            var_json = StringVariable("ENTITY_SENTIMENT_JSON")
             curr_metas = list(corpus.domain.metas)
-            existing_names = [m.name for m in curr_metas]
-            if "ENTITY_SENTIMENT_JSON" in existing_names:
-                j_idx = existing_names.index("ENTITY_SENTIMENT_JSON")
+            cd_var = find_corpus_variable(curr_metas, [CONFIGDATA_META])
+            if cd_var is not None:
+                j_idx = curr_metas.index(cd_var)
                 new_metas = np.array(corpus.metas, copy=True)
                 for did in range(len(corpus)):
-                    new_metas[did, j_idx] = doc_sentiment_json[did]
+                    new_metas[did, j_idx] = merge_configdata(corpus.metas[did, j_idx], entity_sentiment=doc_sentiment_json[did])
                 enriched_corpus = Corpus.from_numpy(corpus.domain, corpus.X, corpus.Y, new_metas, text_features=corpus.text_features)
             else:
-                new_domain = Domain(corpus.domain.attributes, corpus.domain.class_vars, metas=curr_metas + [var_json])
+                var_cd = StringVariable(CONFIGDATA_META)
+                new_domain = Domain(corpus.domain.attributes, corpus.domain.class_vars, metas=curr_metas + [var_cd])
                 new_metas = np.empty((len(corpus), len(curr_metas) + 1), dtype=object)
                 for did in range(len(corpus)):
                     for mid in range(len(curr_metas)):
                         new_metas[did, mid] = corpus.metas[did, mid]
-                    new_metas[did, len(curr_metas)] = doc_sentiment_json[did]
+                    new_metas[did, len(curr_metas)] = merge_configdata(None, entity_sentiment=doc_sentiment_json[did])
                 enriched_corpus = Corpus.from_numpy(new_domain, corpus.X, corpus.Y, new_metas, text_features=corpus.text_features)
         except Exception:
             enriched_corpus = corpus

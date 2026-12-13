@@ -2,6 +2,7 @@ import json
 from collections import defaultdict
 import numpy as np
 from Orange.data import Table
+from Addons.Czech_journals.utils.corpus import CONFIGDATA_META, merge_configdata, read_configdata_section
 
 try:
     from orangecontrib.text.corpus import Corpus
@@ -20,8 +21,9 @@ def extract_corpus_entities(corpus, is_stopped_cb=None):
     loc_idx = meta_names.index("NER_LOC") if "NER_LOC" in meta_names else (meta_names.index("entities_loc") if "entities_loc" in meta_names else -1)
     misc_idx = meta_names.index("NER_MISC") if "NER_MISC" in meta_names else (meta_names.index("entities_misc") if "entities_misc" in meta_names else -1)
     ent_json_idx = meta_names.index("NER_JSON") if "NER_JSON" in meta_names else (meta_names.index("entities_json") if "entities_json" in meta_names else -1)
+    cd_idx = meta_names.index(CONFIGDATA_META) if CONFIGDATA_META in meta_names else -1
 
-    has_ner = not (per_idx == -1 and org_idx == -1 and loc_idx == -1 and misc_idx == -1 and ent_json_idx == -1)
+    has_ner = not (per_idx == -1 and org_idx == -1 and loc_idx == -1 and misc_idx == -1 and ent_json_idx == -1 and cd_idx == -1)
     if not has_ner:
         return [], [], {}, False
 
@@ -29,6 +31,23 @@ def extract_corpus_entities(corpus, is_stopped_cb=None):
     article_entity_sets = [set() for _ in range(num_articles)]
     entity_counts = defaultdict(int)
     entity_types = {}
+
+    if cd_idx >= 0:
+        cd_col = corpus.metas[:, cd_idx]
+        for row_idx, val in enumerate(cd_col):
+            if is_stopped_cb and is_stopped_cb():
+                return [], [], {}, False
+            parsed = read_configdata_section(val, "ner")
+            if isinstance(parsed, dict):
+                for cat, items in parsed.items():
+                    cat_upper = cat.upper()
+                    ctype = "PER" if "PER" in cat_upper else ("ORG" if "ORG" in cat_upper else ("LOC" if "LOC" in cat_upper else "MISC"))
+                    if isinstance(items, list):
+                        for item in items:
+                            c_name = str(item).strip()
+                            if c_name:
+                                article_entity_sets[row_idx].add(c_name)
+                                entity_types[c_name] = ctype
 
     if ent_json_idx >= 0:
         json_col = corpus.metas[:, ent_json_idx]
@@ -114,12 +133,15 @@ def prune_corpus_entity_lists(corpus, selected_entity_names):
             str_col_indices.append(idx)
 
     json_col_indices = []
+    cd_col_idx = -1
     for idx, m in enumerate(domain.metas):
         name_lower = m.name.lower()
         if name_lower in ("ner_json", "entities_json"):
             json_col_indices.append(idx)
+        elif m.name == CONFIGDATA_META:
+            cd_col_idx = idx
 
-    if not str_col_indices and not json_col_indices:
+    if not str_col_indices and not json_col_indices and cd_col_idx < 0:
         return corpus
 
     new_metas = np.copy(corpus.metas)
@@ -133,6 +155,18 @@ def prune_corpus_entity_lists(corpus, selected_entity_names):
                 if s_val and s_val != "nan":
                     kept = [p.strip() for p in s_val.split(",") if p.strip() in selected_set]
                     new_metas[row_idx, col_idx] = ", ".join(kept)
+
+        if cd_col_idx >= 0:
+            cd_val = new_metas[row_idx, cd_col_idx]
+            ner_sec = read_configdata_section(cd_val, "ner")
+            if isinstance(ner_sec, dict):
+                cleaned_ner = {}
+                for cat, items in ner_sec.items():
+                    if isinstance(items, list):
+                        cleaned_ner[cat] = [it for it in items if str(it).strip() in selected_set]
+                    else:
+                        cleaned_ner[cat] = items
+                new_metas[row_idx, cd_col_idx] = merge_configdata(cd_val, ner=cleaned_ner)
 
         for col_idx in json_col_indices:
             val = new_metas[row_idx, col_idx]

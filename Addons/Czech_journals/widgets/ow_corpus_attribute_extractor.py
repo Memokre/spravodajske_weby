@@ -36,12 +36,14 @@ class OWCorpusAttributeExtractor(CzechJournalsWidgetBase):
     class Outputs:
         table = Output("Data", Table, default=True)
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsWidgetBase.Warning):
         no_ner = Msg("Corpus lacks NER annotations. Add an NER Labeler widget before this step.")
         no_topics = Msg("Corpus lacks TOPICS annotations. Add a Topic Map Labeler widget before this step.")
 
-    class Error(OWWidget.Error):
+    class Error(CzechJournalsWidgetBase.Error):
         processing_error = Msg("Attribute extraction failed: {}")
+
+    corpus_requirements = {}
 
     granularity_mode = Setting(0, schema_only=True)
     selected_targets = Setting([], schema_only=True)
@@ -249,17 +251,17 @@ class OWCorpusAttributeExtractor(CzechJournalsWidgetBase):
         self.corpus = corpus
         self.Warning.no_ner.clear()
         self.Warning.no_topics.clear()
+        self.Error.processing_error.clear()
+        self.Error.worker_failed.clear()
 
-        if self.corpus is None or self.corpus.domain is None or len(self.corpus) == 0:
+        if not self.validate_corpus():
             self._parsed_data = None
             self._render_target_list()
             self._update_index_key_combo()
             self._update_column_list(reset_to_default=True)
             self.preview_model.set_table(None)
-            self.Outputs.table.send(None)
             return
 
-        self.Error.processing_error.clear()
         self._parse_worker = AttributeParseWorker(self.corpus)
         self._parse_worker.finished.connect(self._on_parse_finished)
         self._parse_worker.error.connect(self._on_worker_error)
@@ -267,23 +269,31 @@ class OWCorpusAttributeExtractor(CzechJournalsWidgetBase):
 
     def _on_worker_error(self, err_msg):
         self.preview_model.set_table(None)
-        self.Outputs.table.send(None)
+        self._clear_outputs()
         self._set_applied()
-        self.Error.processing_error(err_msg)
+        self.Error.worker_failed(f"Attribute extraction failed: {err_msg}")
 
     def _on_parse_finished(self, parsed_data):
         self._parsed_data = parsed_data
-        if not self._parsed_data["has_ner"]:
-            self.Warning.no_ner()
-        if not self._parsed_data["has_topics"]:
-            self.Warning.no_topics()
-
         avail = [t[0] for t in self._get_available_targets()]
         valid_selected = [t for t in self.selected_targets if t in avail]
         if not valid_selected:
             self.selected_targets = list(avail)
         else:
             self.selected_targets = valid_selected
+
+        target_req_map = {
+            "NER": "ner",
+            "TOPICS": "topics",
+            "SENTIMENT": "sentiment",
+        }
+        scoped_reqs = {
+            target_req_map[t]: "recommended"
+            for t in self.selected_targets
+            if t in target_req_map
+        }
+        if scoped_reqs:
+            self.validate_corpus(requirements=scoped_reqs, clear_on_error=False)
         self._render_target_list()
         self._update_index_key_combo()
         self._update_column_list(reset_to_default=False)

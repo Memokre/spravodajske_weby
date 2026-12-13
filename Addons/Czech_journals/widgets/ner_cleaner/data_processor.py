@@ -2,6 +2,7 @@ import json
 from collections import defaultdict
 import numpy as np
 from Orange.data import Table, StringVariable, Domain
+from Addons.Czech_journals.utils.corpus import CONFIGDATA_META, merge_configdata, read_configdata_section
 
 try:
     from orangecontrib.text.corpus import Corpus
@@ -39,10 +40,12 @@ def apply_cleaning_rules(corpus, mapping_rules, extracted_entities, min_freq=2, 
     col_indices = [corpus.domain.metas.index(m) for m in ner_cols]
 
     json_col_idx = None
+    cd_col_idx = None
     for m in corpus.domain.metas:
         if isinstance(m, StringVariable) and m.name in ("NER_JSON", "entities_json"):
             json_col_idx = corpus.domain.metas.index(m)
-            break
+        elif isinstance(m, StringVariable) and m.name == CONFIGDATA_META:
+            cd_col_idx = corpus.domain.metas.index(m)
 
     idx_to_cat = {}
     cat_to_idx = {}
@@ -98,6 +101,14 @@ def apply_cleaning_rules(corpus, mapping_rules, extracted_entities, min_freq=2, 
                 new_metas[row_idx, col_idx] = ", ".join(deduped)
                 cat_results[idx_to_cat[col_idx]] = deduped
 
+            if cd_col_idx is not None:
+                cd_ner_dict = {
+                    "PERSON": cat_results.get("PER", []),
+                    "ORGANIZATION": cat_results.get("ORG", []),
+                    "LOCATION": cat_results.get("LOC", []),
+                    "MISC": cat_results.get("MISC", []),
+                }
+                new_metas[row_idx, cd_col_idx] = merge_configdata(new_metas[row_idx, cd_col_idx], ner=cd_ner_dict)
             if json_col_idx is not None:
                 json_dict = {
                     "PERSON": cat_results.get("PER", []),
@@ -106,6 +117,41 @@ def apply_cleaning_rules(corpus, mapping_rules, extracted_entities, min_freq=2, 
                     "MISC": cat_results.get("MISC", [])
                 }
                 new_metas[row_idx, json_col_idx] = json.dumps(json_dict, ensure_ascii=False)
+        elif cd_col_idx is not None:
+            parsed_cd = read_configdata_section(new_metas[row_idx, cd_col_idx], "ner")
+            if isinstance(parsed_cd, dict):
+                cat_buckets = {"PER": [], "ORG": [], "LOC": [], "MISC": []}
+                for k_cat, items in parsed_cd.items():
+                    cu = str(k_cat).upper()
+                    cat = "PER" if "PER" in cu else ("ORG" if "ORG" in cu else ("LOC" if "LOC" in cu else "MISC"))
+                    if not isinstance(items, list):
+                        continue
+                    for p in items:
+                        p_s = str(p).strip()
+                        if not p_s:
+                            continue
+                        unique_id = f"{p_s} [{cat}]"
+                        if unique_id in flat_mapping:
+                            rule = flat_mapping[unique_id]
+                            if rule["ignore"]:
+                                continue
+                            target_cat = rule["override"]
+                            dest_cat = target_cat if target_cat in cat_buckets else cat
+                            cat_buckets[dest_cat].append(rule["main_name"])
+                        else:
+                            if global_freqs.get(unique_id, 0) >= min_freq:
+                                cat_buckets[cat].append(p_s)
+                for ck in cat_buckets:
+                    cat_buckets[ck] = list(dict.fromkeys(cat_buckets[ck]))
+                new_metas[row_idx, cd_col_idx] = merge_configdata(
+                    new_metas[row_idx, cd_col_idx],
+                    ner={
+                        "PERSON": cat_buckets["PER"],
+                        "ORGANIZATION": cat_buckets["ORG"],
+                        "LOCATION": cat_buckets["LOC"],
+                        "MISC": cat_buckets["MISC"],
+                    },
+                )
         elif json_col_idx is not None:
             raw_j = new_metas[row_idx, json_col_idx]
             if raw_j and not (isinstance(raw_j, float) and np.isnan(raw_j)):

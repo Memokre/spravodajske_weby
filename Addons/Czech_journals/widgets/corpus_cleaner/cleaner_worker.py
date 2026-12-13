@@ -9,9 +9,9 @@ from Addons.Czech_journals.utils.corpus import (
     resolve_text_variable,
     extract_row_text,
     rebuild_corpus_preserving_schema,
-    read_cj_state,
-    merge_cj_state,
-    CJ_STATE_META,
+    find_corpus_variable,
+    merge_configdata,
+    CONFIGDATA_META,
 )
 
 def extract_pos_tags_from_corpus(corpus, is_stopped_cb=None):
@@ -122,13 +122,12 @@ class CleanerWorker(QThread):
             max_len = self.settings.get("max_len", 999) if self.settings.get("use_max_len") else 999
 
             text_var = resolve_text_variable(self.corpus)
-            existing_state = read_cj_state(self.corpus)
-            cleaned_state_json = merge_cj_state(
-                existing_state,
-                text_role="filtered",
-                processing_state="cleaned",
-                producer="corpus_cleaner",
-            )
+            cd_var = find_corpus_variable(list(self.corpus.domain.metas), [CONFIGDATA_META])
+            cleaned_state = {
+                "text_role": "filtered",
+                "processing_state": "cleaned",
+                "producer": "corpus_cleaner",
+            }
 
             updated_rows = []
             total = len(self.corpus)
@@ -196,9 +195,10 @@ class CleanerWorker(QThread):
                         final_words = res
 
                 filtered_text = " ".join(final_words)
+                cd_json = merge_configdata(example, var=cd_var, state=cleaned_state)
                 upd = {
                     "filtered_content": filtered_text,
-                    CJ_STATE_META: cleaned_state_json,
+                    CONFIGDATA_META: cd_json,
                 }
                 updated_rows.append(upd)
                 if not self.is_stopped:

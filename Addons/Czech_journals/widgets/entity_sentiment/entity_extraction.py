@@ -1,5 +1,6 @@
 import json
 from collections import defaultdict
+from Addons.Czech_journals.utils.corpus import CONFIGDATA_META, read_configdata_section
 
 def extract_entity_list(corpus, entities_table=None, selected_names=None, min_freq=1, target_col=None):
     entity_dict = {}
@@ -107,6 +108,7 @@ def extract_entity_list(corpus, entities_table=None, selected_names=None, min_fr
     meta_names = [m.name for m in dom.metas]
     meta_dict = {m.name: m for m in dom.metas}
 
+    cd_var = meta_dict.get(CONFIGDATA_META)
     json_var = None
     for name in ("NER_JSON", "ner_json"):
         if name in meta_dict:
@@ -116,7 +118,21 @@ def extract_entity_list(corpus, entities_table=None, selected_names=None, min_fr
     counts = defaultdict(int)
     types = {}
 
-    if json_var is not None:
+    if cd_var is not None:
+        for row in corpus:
+            data = read_configdata_section(row, "ner", var=cd_var)
+            if isinstance(data, dict):
+                for etype, elist in data.items():
+                    cat_u = etype.replace("NER_", "").upper()
+                    norm_type = "PER" if "PER" in cat_u else ("ORG" if "ORG" in cat_u else ("LOC" if "LOC" in cat_u else "MISC"))
+                    if isinstance(elist, list):
+                        for ename in elist:
+                            ename_str = str(ename).strip()
+                            if ename_str:
+                                counts[ename_str] += 1
+                                types[ename_str] = norm_type
+
+    if not counts and json_var is not None:
         for row in corpus:
             raw = str(row[json_var]).strip()
             if not raw or raw.lower() == "nan":

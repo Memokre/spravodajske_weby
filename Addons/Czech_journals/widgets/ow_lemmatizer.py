@@ -184,37 +184,40 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
     class Information(CzechJournalsBaseWidget.Information):
         already_tagged = Msg("Input corpus already has 'tagged_content'. Existing tokens will be reused.")
 
+    corpus_requirements = {"text": "required"}
+
     @Inputs.corpus
     def set_corpus(self, corpus):
         self.corpus = require_corpus(corpus)
         self.Warning.no_text.clear()
         self.Information.already_tagged.clear()
-        if self.corpus is not None:
-            state = corpus_state(self.corpus)
-            attrs = state.get("attributes", {})
-            if attrs.get("body") is None and not attrs.get("has_documents"):
-                self.Warning.no_text()
-                self.log_activity("Input lacks a recognized text column.")
-                self.Outputs.corpus.send(None)
-                self.apply_btn.setEnabled(False)
-                return
-            if attrs.get("tagged") is not None:
-                self.Information.already_tagged()
-            self.log_activity(f"Received {len(self.corpus)} articles. Starting...")
-            self.commit()
-        else:
-            self.log_activity("Data disconnected.")
-            self.Outputs.corpus.send(None)
+        self.Error.processing_error.clear()
+        if not self.validate_corpus():
             self.apply_btn.setEnabled(False)
             self.apply_btn.setText("START PROCESSING")
+            return
+
+        from Addons.Czech_journals.utils.corpus_checks import corpus_capabilities
+        caps = corpus_capabilities(self.corpus)
+        lemmas_cap = caps.get("features", {}).get("lemmas")
+        if lemmas_cap is not None and lemmas_cap.status in ("present", "partial"):
+            self.Information.already_tagged()
+
+        if not self._is_stanza_ready():
+            self.Error.missing_upstream("Stanza Czech model is not downloaded. Click Download Model first.")
+            self._clear_outputs()
+            self.apply_btn.setEnabled(False)
+            return
+
+        self.log_activity(f"Received {len(self.corpus)} articles. Starting...")
+        self.commit()
 
     def commit(self):
-        if not self.corpus:
+        if not self.validate_corpus():
             return
-        attrs = detect_corpus_attributes(self.corpus)
-        if attrs.get("body") is None and not attrs.get("has_documents"):
-            self.Warning.no_text()
-            self.Outputs.corpus.send(None)
+        if not self._is_stanza_ready():
+            self.Error.missing_upstream("Stanza Czech model is not downloaded. Click Download Model first.")
+            self._clear_outputs()
             return
 
         if self.worker and self.worker.isRunning():

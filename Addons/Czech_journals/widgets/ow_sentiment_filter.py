@@ -90,11 +90,13 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
         opposite_corpus = Output("Unmatched Filter (Corpus)", Corpus)
         opposite_table = Output("Unmatched Filter (Table)", Table)
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsWidgetBase.Warning):
         no_sentiment = Msg("Input lacks Sentiment metadata ('Polarity', 'Emotion', or 'sentiment_json'). Add a Sentiment Labeler widget before this step.")
 
-    class Error(OWWidget.Error):
+    class Error(CzechJournalsWidgetBase.Error):
         processing_error = Msg("Sentiment filtering failed: {}")
+
+    corpus_requirements = {"sentiment": "required"}
 
     want_main_area = False
     resizing_enabled = True
@@ -287,16 +289,17 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
         self._stop_workers()
         self.corpus = corpus
         self.Warning.no_sentiment.clear()
+        self.Error.processing_error.clear()
+        self.Error.worker_failed.clear()
 
-        if not self.corpus or len(self.corpus) == 0:
+        if not self.validate_corpus():
             self.records = []
             self.corpus_stats = {}
-            self.lbl_summary.setText("No corpus connected.")
+            self.lbl_summary.setText("Connect a Corpus enriched by Sentiment Labeler." if corpus is None else "Invalid or empty Sentiment metadata.")
             self.rebuild_ui()
-            self._clear_outputs()
+            self._set_applied()
             return
 
-        self.Error.processing_error.clear()
         self._extract_worker = SentimentExtractWorker(self.corpus)
         self._extract_worker.finished.connect(self._on_extract_finished)
         self._extract_worker.error.connect(self._on_worker_error)
@@ -305,7 +308,7 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
     def _on_worker_error(self, err_msg):
         self._clear_outputs()
         self._set_applied()
-        self.Error.processing_error(err_msg)
+        self.Error.worker_failed(f"Sentiment filtering failed: {err_msg}")
 
     def _on_extract_finished(self, res):
         records, stats = res
@@ -316,11 +319,14 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
         has_emo = self.corpus_stats.get("has_emotion_data", False)
 
         if not has_pol and not has_emo:
-            self.Warning.no_sentiment()
+            self.Error.missing_upstream("Corpus has Sentiment columns, but no valid Polarity or Emotion values were found.")
+            self.records = []
             self.lbl_summary.setText("Missing Sentiment metadata. Add Sentiment Labeler before this step.")
+            self.rebuild_ui()
+            self._set_applied()
             self._clear_outputs()
             return
-        self.Warning.clear()
+        self.Warning.no_sentiment.clear()
 
         pol_stats = stats.get("polarity", {})
         for k in POLARITY_KEYS:
@@ -414,6 +420,13 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
         rules_table = build_selected_sentiment_table(self.polarity_rules, self.emotion_rules, self.corpus_stats)
         self.Outputs.selected_rules.send(rules_table)
         self._set_applied()
+
+        has_active_pol = any(r.get("rule", "none") != "none" for r in self.polarity_rules.values())
+        has_active_emo = any(r.get("rule", "none") != "none" for r in self.emotion_rules.values())
+        if not has_active_pol and not has_active_emo and not self.exclude_unlabeled:
+            self.Warning.missing_upstream("No active sentiment rules; all articles pass as unmatched.")
+        else:
+            self.Warning.missing_upstream.clear()
 
 if __name__ == "__main__":
     from AnyQt.QtWidgets import QApplication

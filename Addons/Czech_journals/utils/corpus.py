@@ -134,11 +134,71 @@ def require_corpus(data, allow_table=False):
 
 
 CJ_STATE_META = "_cj_state"
+CONFIGDATA_META = "configdata"
+
+
+def read_configdata(row_or_val: Any, var: Any = None) -> Dict[str, Any]:
+    if row_or_val is None:
+        return {}
+    if isinstance(row_or_val, dict):
+        return row_or_val
+    val = row_or_val
+    if var is not None:
+        try:
+            val = row_or_val[var]
+        except Exception:
+            val = None
+    elif hasattr(row_or_val, "domain"):
+        cd_var = find_corpus_variable(list(getattr(row_or_val.domain, "metas", ())), [CONFIGDATA_META])
+        if cd_var is None:
+            return {}
+        try:
+            val = row_or_val[cd_var]
+        except Exception:
+            val = None
+    if hasattr(val, "value"):
+        val = val.value
+    if not val:
+        return {}
+    s = str(val).strip()
+    if s in ("?", "nan", "None", "null", ""):
+        return {}
+    try:
+        parsed = json.loads(s)
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:
+        return {}
+
+
+def read_configdata_section(row_or_val: Any, section: str, var: Any = None, default: Any = None) -> Any:
+    data = read_configdata(row_or_val, var=var)
+    return data.get(section, default)
+
+
+def merge_configdata(existing: Any, var: Any = None, **updates) -> str:
+    base = dict(read_configdata(existing, var=var))
+    for k, v in updates.items():
+        if v is None:
+            continue
+        if k == "state" and isinstance(v, dict):
+            prev_state = base.get("state")
+            merged_state = dict(prev_state) if isinstance(prev_state, dict) else {}
+            merged_state.update({sk: sv for sk, sv in v.items() if sv is not None})
+            base["state"] = merged_state
+        else:
+            base[k] = v
+    return json.dumps(base, ensure_ascii=False, separators=(",", ":"))
 
 
 def read_cj_state(corpus) -> Dict[str, Any]:
     if corpus is None or not hasattr(corpus, "domain") or len(corpus) == 0:
         return {}
+    cd_var = find_corpus_variable(list(corpus.domain.metas), [CONFIGDATA_META])
+    if cd_var is not None:
+        cd = read_configdata(corpus[0], var=cd_var)
+        state = cd.get("state")
+        if isinstance(state, dict) and state:
+            return state
     var = find_corpus_variable(list(corpus.domain.metas), [CJ_STATE_META])
     if var is None:
         return {}
@@ -233,6 +293,13 @@ def detect_corpus_attributes(corpus) -> Dict[str, Any]:
     v_info["strength_ratio"] = find_corpus_variable(all_vars, ['strength_ratio'])
     v_info["main_mentions"] = find_corpus_variable(all_vars, ['main_mentions'])
     v_info["partial_mentions"] = find_corpus_variable(all_vars, ['partial_mentions'])
+    v_info["configdata"] = find_corpus_variable(all_vars, [CONFIGDATA_META])
+    if v_info["configdata"] is not None and len(corpus) > 0:
+        cd0 = read_configdata(corpus[0], var=v_info["configdata"])
+        if v_info["sentiment_json"] is None and isinstance(cd0.get("sentiment"), dict) and cd0.get("sentiment"):
+            v_info["sentiment_json"] = v_info["configdata"]
+        if v_info["ner_json"] is None and isinstance(cd0.get("ner"), (dict, list)) and cd0.get("ner"):
+            v_info["ner_json"] = v_info["configdata"]
     v_info["unique_sources"] = find_corpus_variable(all_vars, ['unique_sources'])
     return v_info
 
@@ -247,6 +314,7 @@ _UNUSABLE_COL_NAMES = {
     "tagged_content", "tokens_json", "lemmatized_content",
     "topics", "topics_json",
     "ner_json", "entities_json", "sentiment_json", "entity_sentiment_json",
+    "configdata", "_cj_state",
 }
 
 
@@ -595,7 +663,8 @@ def count_distinct_ner_entities(corpus, v_info=None):
     ]
     ner_vars = [v for v in ner_vars if v is not None]
     json_var = v_info.get("ner_json")
-    if not ner_vars and json_var is None:
+    cd_var = v_info.get("configdata")
+    if not ner_vars and json_var is None and cd_var is None:
         return 10000
     seen = set()
     for row in corpus:
@@ -606,6 +675,15 @@ def count_distinct_ner_entities(corpus, v_info=None):
                     s = part.strip()
                     if s and s not in ("?", "nan", "None"):
                         seen.add(s)
+        if not ner_vars and cd_var is not None:
+            ner_sec = read_configdata_section(row, "ner", var=cd_var)
+            if isinstance(ner_sec, dict):
+                for items in ner_sec.values():
+                    if isinstance(items, list):
+                        for it in items:
+                            s = str(it).strip()
+                            if s:
+                                seen.add(s)
         if not ner_vars and json_var is not None:
             raw = row[json_var]
             if raw is not None and str(raw).strip() not in ("", "?", "nan", "None"):
@@ -627,10 +705,17 @@ def count_distinct_ner_entities(corpus, v_info=None):
     return max(3, len(seen)) if seen else 10000
 
 
-def parse_sentiment_json(inst, var_sentiment_json):
+def parse_sentiment_json(inst, var_sentiment_json=None):
+    if var_sentiment_json is not None and getattr(var_sentiment_json, "name", None) == CONFIGDATA_META:
+        sec = read_configdata_section(inst, "sentiment", var=var_sentiment_json)
+        return sec if isinstance(sec, dict) else None
+    if var_sentiment_json is None:
+        sec = read_configdata_section(inst, "sentiment")
+        return sec if isinstance(sec, dict) else None
     val = get_instance_value(inst, var_sentiment_json)
     if not val:
-        return None
+        sec = read_configdata_section(inst, "sentiment")
+        return sec if isinstance(sec, dict) else None
     try:
         return json.loads(str(val))
     except Exception:

@@ -98,11 +98,12 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             parts = info.split(" - ")
             author = author or parts[0].strip()
 
+        from .base_scraper import merge_perex_body
         snippet_text = _extract_text(soup.select_one("p.big"))
         content_block = soup.select_one("#articlebody")
         body_text = _extract_text(content_block)
         
-        full_content = f"{snippet_text}\n\n{body_text}".strip() if snippet_text else body_text
+        full_content = merge_perex_body(snippet_text, body_text)
         
         if not full_content:
             return None

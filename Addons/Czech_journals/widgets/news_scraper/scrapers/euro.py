@@ -59,7 +59,8 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             if text.strip():
                 content_texts.append(text.strip())
         
-        full_content = perex + "\n\n" + "\n".join(content_texts)
+        from .base_scraper import merge_perex_body
+        full_content = merge_perex_body(perex, "\n".join(content_texts))
         
         # Date
         date = ""

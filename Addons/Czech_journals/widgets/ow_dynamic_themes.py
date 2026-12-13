@@ -88,11 +88,19 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         theme_timeline = Output("Theme Timeline", Table)
         selected_corpus = Output("Selected Corpus", Corpus) if Corpus else None
 
-    class Error(OWWidget.Error):
+    class Error(CzechJournalsWidgetBase.Error):
         processing_error = Msg("Dynamic themes computation failed: {}")
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsWidgetBase.Warning):
         no_baseline = Msg("No Baseline Corpus connected: novelty scores are unavailable.")
+
+    corpus_requirements = {
+        "text": "required",
+        "ner": "recommended",
+        "source": "recommended",
+        "date": "recommended",
+        "text_state": "cleaned",
+    }
 
     def __init__(self):
         super().__init__()
@@ -220,6 +228,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
     def set_target_corpus(self, data):
         self._stop_worker()
         self.Error.clear()
+        self.Warning.clear()
         self.target_corpus = data
         self._themes = []
         self._assignments = {}
@@ -229,9 +238,8 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         self.drawer.hide()
 
         self._populate_column_controls()
-        if self.target_corpus is None or len(self.target_corpus) == 0:
+        if not self.validate_corpus(corpus=self.target_corpus):
             self.theme_tree.clear()
-            self._clear_outputs()
             return
 
         self._start_worker()
@@ -247,14 +255,20 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
             self._start_worker()
 
     def _start_worker(self):
-        if self.target_corpus is None or len(self.target_corpus) == 0:
+        if not self.validate_corpus(corpus=self.target_corpus):
             return
         self._stop_worker()
-        self.Error.clear()
-        self.Warning.clear()
+        self.Error.worker_failed.clear()
+        self.Warning.no_baseline.clear()
 
         if self.baseline_corpus is None or len(self.baseline_corpus) == 0:
             self.Warning.no_baseline()
+        else:
+            from Addons.Czech_journals.utils.corpus_checks import corpus_capabilities
+            t_role = corpus_capabilities(self.target_corpus).get("text_role")
+            b_role = corpus_capabilities(self.baseline_corpus).get("text_role")
+            if t_role and b_role and t_role != b_role:
+                self.Warning.state_mismatch(f"Target ({t_role}) and Baseline ({b_role}) text states differ; results may be skewed.")
 
         sig = (
             id(self.baseline_corpus),
@@ -309,7 +323,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
     def _on_worker_error(self, err_msg):
         self.progressBarFinished()
         self._clear_outputs()
-        self.Error.processing_error(err_msg)
+        self.Error.worker_failed(f"Dynamic themes computation failed: {err_msg}")
 
     def _sync_controls_to_state(self):
         self.slider_cluster.blockSignals(True)

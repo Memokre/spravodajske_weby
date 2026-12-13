@@ -50,6 +50,8 @@ class OWCzechNER(CzechJournalsBaseWidget):
     class Warning(CzechJournalsBaseWidget.Warning):
         no_text = Msg("Input lacks a recognized text column (e.g. 'full_content', 'filtered_content', 'body').")
 
+    corpus_requirements = {"text": "required", "text_state": "raw"}
+
     class Inputs:
         data = Input("Corpus", Corpus) if Corpus else None
 
@@ -225,32 +227,17 @@ class OWCzechNER(CzechJournalsBaseWidget):
     def set_data(self, data):
         self.corpus = data
         self.Warning.no_text.clear()
-        if self.corpus is not None:
-            if detect_corpus_attributes(self.corpus).get("body") is None:
-                self.Warning.no_text()
-                self.log_activity("Input lacks a recognized text column.")
-                self.Outputs.corpus.send(None)
-                self.Outputs.named_entities_data.send(None)
-                self.apply_btn.setEnabled(False)
-                return
-            self.log_activity(f"Received {len(self.corpus)} articles for NER. Starting...")
-            self.commit()
-        else:
-            self.log_activity("Data disconnected.")
-            self.Outputs.corpus.send(None)
-            self.Outputs.named_entities_data.send(None)
+        self.Error.processing_error.clear()
+        self.Error.worker_failed.clear()
+        if not self.validate_corpus():
             self.apply_btn.setEnabled(False)
             self.apply_btn.setText("EXTRACT ENTITIES")
+            return
+        self.log_activity(f"Received {len(self.corpus)} articles for NER. Starting...")
+        self.commit()
 
     def commit(self):
-        if self.corpus is None:
-            self.Outputs.corpus.send(None)
-            self.Outputs.named_entities_data.send(None)
-            return
-        if detect_corpus_attributes(self.corpus).get("body") is None:
-            self.Warning.no_text()
-            self.Outputs.corpus.send(None)
-            self.Outputs.named_entities_data.send(None)
+        if not self.validate_corpus():
             return
 
         engine = self.engine_keys[self.model_idx]
@@ -258,9 +245,9 @@ class OWCzechNER(CzechJournalsBaseWidget):
         checker_script = os.path.join(WIDGETS_DIR, "ner", "ner_model_checker.py")
         res = subprocess.run([sys.executable, checker_script, "check", engine], capture_output=True, text=True)
         if "EXISTS" not in res.stdout:
-            self.log_activity(f"Selected model '{engine}' is not ready. Please download first.")
-            self.Outputs.corpus.send(None)
-            self.Outputs.named_entities_data.send(None)
+            self.Error.missing_upstream(f"Selected NER model '{engine}' is not downloaded. Click Download Model first.")
+            self.log_activity(f"[C-14] Selected model '{engine}' is not ready. Please download first.")
+            self._clear_outputs()
             return
 
         enabled_cats = []
@@ -274,9 +261,9 @@ class OWCzechNER(CzechJournalsBaseWidget):
             enabled_cats.append("MISC")
 
         if not enabled_cats:
-            self.log_activity("No entity categories selected.")
-            self.Outputs.corpus.send(None)
-            self.Outputs.named_entities_data.send(None)
+            self.Warning.missing_upstream("No entity categories selected; select at least one category.")
+            self.log_activity("[C-12] No entity categories selected.")
+            self._clear_outputs()
             return
 
         self._last_applied_settings = self.get_current_settings()

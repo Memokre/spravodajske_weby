@@ -48,11 +48,13 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
         deduplicated_corpus = Output("Deduplicated Corpus", Corpus) if Corpus else None
         clusters_table = Output("Clusters Table", Table)
 
-    class Error(OWWidget.Error):
+    class Error(CzechJournalsWidgetBase.Error):
         processing_error = Msg("Similarity computation failed: {}")
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsWidgetBase.Warning):
         no_text = Msg("Input Corpus lacks title/body text columns.")
+
+    corpus_requirements = {"text": "required"}
 
     def __init__(self):
         super().__init__()
@@ -82,7 +84,7 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
     def set_data(self, data):
         self._stop_worker()
         self.Error.clear()
-        self.Warning.clear()
+        self.Warning.no_text.clear()
         self.corpus = data
         self._records = []
         self._clusters = []
@@ -90,12 +92,11 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
         self._cluster_meta = {}
         self.drawer.hide()
 
-        if self.corpus is None or len(self.corpus) == 0:
+        if not self.validate_corpus():
             self.fields_dropdown.blockSignals(True)
             self.fields_dropdown.set_options([], [])
             self.fields_dropdown.blockSignals(False)
             self.folder_tree.clear()
-            self._clear_outputs()
             return
 
         self._attr_vars = detect_corpus_attributes(self.corpus)
@@ -164,7 +165,7 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
     def _on_worker_error(self, err_msg):
         self.progressBarFinished()
         self._clear_outputs()
-        self.Error.processing_error(err_msg)
+        self.Error.worker_failed(f"Similarity computation failed: {err_msg}")
 
     def _recluster_cached(self):
         if not self._records:

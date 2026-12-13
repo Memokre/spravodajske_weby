@@ -43,6 +43,8 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         corpus = Output("Corpus", Corpus, default=True) if Corpus else None
         sentiment_data = Output("Sentiment Data", Table)
 
+    corpus_requirements = {"text": "required", "text_state": "raw"}
+
     def __init__(self):
         super().__init__()
         self.corpus = None
@@ -143,19 +145,18 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
     @Inputs.corpus
     def set_corpus(self, corpus):
         self.corpus = corpus
-        if self.corpus is not None:
-            self.log_activity(f"Received {len(self.corpus)} articles for sentiment analysis. Starting...")
-            self.on_settings_changed()
-            if self.check_models_status() and (self.analyze_polarity or self.analyze_emotion):
-                self.commit()
-        else:
-            self.log_activity("Corpus cleared.")
-            self.Outputs.corpus.send(None)
-            self.Outputs.sentiment_data.send(None)
+        self.Error.worker_failed.clear()
+        self.Error.processing_error.clear()
+        if not self.validate_corpus():
             self.progressBarFinished()
             self.apply_btn.setEnabled(False)
             self.apply_btn.setText("START SENTIMENT ANALYSIS")
             self.on_settings_changed()
+            return
+        self.log_activity(f"Received {len(self.corpus)} articles for sentiment analysis. Starting...")
+        self.on_settings_changed()
+        if self.check_models_status() and (self.analyze_polarity or self.analyze_emotion):
+            self.commit()
 
     def get_current_settings(self):
         return {
@@ -258,8 +259,9 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
         self.apply_btn.setText("START SENTIMENT ANALYSIS")
-        self.log_activity(f"ERROR: {err_msg}")
-        self.Error.processing_error(f"Sentiment inference error: {err_msg}")
+        self._clear_outputs()
+        self.log_activity(f"[C-15] ERROR: {err_msg}")
+        self.Error.worker_failed(f"Sentiment inference error: {err_msg}")
 
     def closeEvent(self, event):
         if hasattr(self, "settingsHandler") and self.settingsHandler:

@@ -2,6 +2,12 @@ import json
 import numpy as np
 from Orange.data import StringVariable, Domain, Table
 
+from Addons.Czech_journals.utils.corpus import (
+    CONFIGDATA_META,
+    find_corpus_variable,
+    merge_configdata,
+)
+
 try:
     from orangecontrib.text.corpus import Corpus
 except ImportError:
@@ -14,8 +20,8 @@ def build_ner_output_corpus(corpus, cached_results, results_map, enabled_cats, i
     var_org = StringVariable("NER_ORG")
     var_loc = StringVariable("NER_LOC")
     var_misc = StringVariable("NER_MISC")
-    var_config = StringVariable("NER_CONFIG")
-    var_json = StringVariable("NER_JSON")
+    existing_cd_var = find_corpus_variable(list(corpus.domain.metas), [CONFIGDATA_META])
+    var_configdata = existing_cd_var if existing_cd_var is not None else StringVariable(CONFIGDATA_META)
 
     existing_metas = list(corpus.domain.metas)
     existing_metas = [
@@ -23,11 +29,11 @@ def build_ner_output_corpus(corpus, cached_results, results_map, enabled_cats, i
         if m.name not in (
             "entities_person", "entities_org", "entities_loc", "entities_misc",
             "entities_json", "ner_per", "ner_org", "ner_loc", "ner_misc",
-            "ner_config", "ner_json", "NER_JSON"
+            "ner_config", "ner_json", "NER_JSON", "NER_CONFIG",
         )
     ]
 
-    for v in [var_person, var_org, var_loc, var_misc, var_config, var_json]:
+    for v in [var_person, var_org, var_loc, var_misc, var_configdata]:
         if v not in existing_metas:
             existing_metas.append(v)
 
@@ -47,8 +53,7 @@ def build_ner_output_corpus(corpus, cached_results, results_map, enabled_cats, i
     idx_org = new_domain.metas.index(var_org)
     idx_loc = new_domain.metas.index(var_loc)
     idx_misc = new_domain.metas.index(var_misc)
-    idx_config = new_domain.metas.index(var_config)
-    idx_json = new_domain.metas.index(var_json)
+    idx_configdata = new_domain.metas.index(var_configdata)
 
     for i in range(total):
         if i in cached_results:
@@ -72,8 +77,12 @@ def build_ner_output_corpus(corpus, cached_results, results_map, enabled_cats, i
         new_metas[i, idx_org] = ", ".join(o_list)
         new_metas[i, idx_loc] = ", ".join(l_list)
         new_metas[i, idx_misc] = ", ".join(m_list)
-        new_metas[i, idx_json] = json.dumps(ner_dict, ensure_ascii=False)
-        new_metas[i, idx_config] = in_row_target_config
+        old_cd = corpus.metas[i, corpus.domain.metas.index(existing_cd_var)] if existing_cd_var is not None else None
+        new_metas[i, idx_configdata] = merge_configdata(
+            old_cd,
+            ner=ner_dict,
+            ner_config=in_row_target_config,
+        )
 
     new_corpus = Table.from_numpy(
         new_domain,

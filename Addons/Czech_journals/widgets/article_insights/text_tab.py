@@ -6,7 +6,6 @@ from AnyQt.QtWidgets import (
 from AnyQt.QtCore import QUrl
 from AnyQt.QtGui import QDesktopServices, QIcon, QTextDocument
 
-from .missing_help import show_missing_feature_dialog
 from .html_renderer import render_article_html
 
 

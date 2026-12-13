@@ -6,6 +6,11 @@ import numpy as np
 from Orange.data import StringVariable, DiscreteVariable, ContinuousVariable, Domain, Table
 
 from Addons.Czech_journals.utils.signals import Corpus
+from Addons.Czech_journals.utils.corpus import (
+    CONFIGDATA_META,
+    find_corpus_variable,
+    merge_configdata,
+)
 
 from Addons.Czech_journals.utils import database
 
@@ -127,8 +132,8 @@ def build_sentiment_meta_variables(analyze_polarity, analyze_emotion):
         "all_vars": []
     }
 
-    var_sentiment_json = StringVariable("SENTIMENT_JSON")
-    vars_dict["var_sentiment_json"] = var_sentiment_json
+    var_configdata = StringVariable(CONFIGDATA_META)
+    vars_dict["var_configdata"] = var_configdata
 
     if analyze_polarity:
         var_pol = DiscreteVariable("Polarity", values=["positive", "neutral", "negative"])
@@ -168,7 +173,7 @@ def build_sentiment_meta_variables(analyze_polarity, analyze_emotion):
         vars_dict["corpus_vars"].extend([var_emo, var_emo_score])
         vars_dict["detail_vars"].extend([var_emo, var_emo_score, var_p_joy, var_p_sad, var_p_ang, var_p_fear, var_p_disg, var_p_neu_emo])
 
-    vars_dict["corpus_vars"].append(var_sentiment_json)
+    vars_dict["corpus_vars"].append(var_configdata)
     vars_dict["all_vars"] = vars_dict["corpus_vars"]
     return vars_dict
 
@@ -182,9 +187,10 @@ def build_output_tables(corpus, urls, title_idx, cached_results, results_map, an
     excluded_names = set(new_meta_names) | {
         "P_positive", "P_neutral", "P_negative",
         "P_joy", "P_sadness", "P_anger", "P_fear", "P_disgust", "P_neutral_emotion",
-        "SENTIMENT_JSON", "sentiment_json"
+        "SENTIMENT_JSON", "sentiment_json", CONFIGDATA_META,
     }
 
+    existing_cd_var = find_corpus_variable(list(corpus.domain.metas), [CONFIGDATA_META])
     existing_metas = [m for m in list(corpus.domain.metas) if m.name not in excluded_names]
     final_metas = existing_metas + new_meta_vars
 
@@ -204,8 +210,9 @@ def build_output_tables(corpus, urls, title_idx, cached_results, results_map, an
 
     pol_vars = vars_dict.get("polarity", {})
     emo_vars = vars_dict.get("emotion", {})
-    var_sentiment_json = vars_dict["var_sentiment_json"]
-    idx_sentiment_json = new_domain.metas.index(var_sentiment_json)
+    var_configdata = vars_dict["var_configdata"]
+    idx_configdata = new_domain.metas.index(var_configdata)
+    old_cd_idx = list(corpus.domain.metas).index(existing_cd_var) if existing_cd_var is not None else -1
 
     for i in range(total):
         if i in cached_results:
@@ -285,7 +292,8 @@ def build_output_tables(corpus, urls, title_idx, cached_results, results_map, an
             row_detail["P_disgust"] = emo_probs.get("disgust", 0.0)
             row_detail["P_neutral_emotion"] = emo_probs.get("neutral", 0.0)
 
-        new_meta_matrix[i, idx_sentiment_json] = json.dumps(json_record, ensure_ascii=False)
+        old_cd = corpus.metas[i, old_cd_idx] if old_cd_idx >= 0 else None
+        new_meta_matrix[i, idx_configdata] = merge_configdata(old_cd, sentiment=json_record)
         details_rows.append(row_detail)
 
     result_corpus = Table.from_numpy(

@@ -48,11 +48,13 @@ class OWUniversalMatrix(CzechJournalsWidgetBase):
     min_cell_count = Setting(1, schema_only=True)
     selected_by_axes = Setting({}, schema_only=True)
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsWidgetBase.Warning):
         insufficient_data = Msg("No valid co-occurrences found for selected axes.")
 
-    class Error(OWWidget.Error):
+    class Error(CzechJournalsWidgetBase.Error):
         processing_error = Msg("Matrix computation failed: {}")
+
+    corpus_requirements = {}
 
     class Inputs:
         data = Input("Data (Corpus / Table)", Table, replaces=["Corpus", "Table"])
@@ -204,17 +206,18 @@ class OWUniversalMatrix(CzechJournalsWidgetBase):
 
     def recompute_matrix(self):
         self._stop_workers()
-        self.Warning.clear()
+        self.Warning.insufficient_data.clear()
         self.Error.processing_error.clear()
-        if not self.corpus or len(self.corpus) == 0:
+        self.Error.worker_failed.clear()
+        if not self.validate_corpus():
             self.webview.hide()
             self.lbl_empty.setText("Connect a Corpus to build cross-tabulation matrix.")
             self.lbl_empty.show()
             self._current_payload = None
-            self._clear_outputs()
             return
 
         if not self.available_axes or len(self.available_axes) < 1:
+            self.Warning.missing_upstream("No supported matrix dimensions found in corpus.")
             self.webview.hide()
             self.lbl_empty.setText("No supported matrix dimensions found in corpus.")
             self.lbl_empty.show()
@@ -243,7 +246,7 @@ class OWUniversalMatrix(CzechJournalsWidgetBase):
 
     def _on_worker_error(self, err_msg):
         self._clear_outputs()
-        self.Error.processing_error(err_msg)
+        self.Error.worker_failed(f"Matrix computation failed: {err_msg}")
 
     def _axes_key(self):
         return f"{self.row_axis}|{self.col_axis}"

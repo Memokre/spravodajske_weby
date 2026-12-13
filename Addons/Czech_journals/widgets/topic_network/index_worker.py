@@ -160,38 +160,46 @@ class RelationshipIndexWorker(QThread):
                                 if tok:
                                     _add_item(tok, n_type)
 
-                if v_info.get("ner_json"):
+                ner_parsed = None
+                if v_info.get("configdata"):
+                    from Addons.Czech_journals.utils.corpus import read_configdata_section
+                    cd_ner = read_configdata_section(item, "ner", var=v_info["configdata"])
+                    if isinstance(cd_ner, (dict, list)):
+                        ner_parsed = cd_ner
+                if ner_parsed is None and v_info.get("ner_json"):
                     val = get_instance_value(item, v_info["ner_json"])
                     if val and str(val) not in ("[]", "{}", "nan", ""):
                         try:
-                            parsed = json.loads(str(val))
-                            if isinstance(parsed, list):
-                                for ent in parsed:
-                                    if isinstance(ent, dict):
-                                        e_name = str(ent.get("name", "")).strip()
-                                        e_type = str(ent.get("type", "Entity")).strip().capitalize()
-                                        if e_name:
-                                            _add_item(e_name, e_type)
-                            elif isinstance(parsed, dict):
-                                cat_map = {
-                                    "PERSON": "Person",
-                                    "PER": "Person",
-                                    "ORGANIZATION": "Organization",
-                                    "ORG": "Organization",
-                                    "LOCATION": "Location",
-                                    "LOC": "Location",
-                                    "MISC": "Misc",
-                                }
-                                for raw_cat, ent_list in parsed.items():
-                                    if not isinstance(ent_list, list):
-                                        continue
-                                    e_type = cat_map.get(str(raw_cat).strip().upper(), "Misc")
-                                    for ent_name in ent_list:
-                                        e_name = str(ent_name).strip()
-                                        if e_name:
-                                            _add_item(e_name, e_type)
+                            ner_parsed = json.loads(str(val))
                         except Exception:
-                            pass
+                            ner_parsed = None
+                if ner_parsed is not None:
+                    parsed = ner_parsed
+                    if isinstance(parsed, list):
+                        for ent in parsed:
+                            if isinstance(ent, dict):
+                                e_name = str(ent.get("name", "")).strip()
+                                e_type = str(ent.get("type", "Entity")).strip().capitalize()
+                                if e_name:
+                                    _add_item(e_name, e_type)
+                    elif isinstance(parsed, dict):
+                        cat_map = {
+                            "PERSON": "Person",
+                            "PER": "Person",
+                            "ORGANIZATION": "Organization",
+                            "ORG": "Organization",
+                            "LOCATION": "Location",
+                            "LOC": "Location",
+                            "MISC": "Misc",
+                        }
+                        for raw_cat, ent_list in parsed.items():
+                            if not isinstance(ent_list, list):
+                                continue
+                            e_type = cat_map.get(str(raw_cat).strip().upper(), "Misc")
+                            for ent_name in ent_list:
+                                e_name = str(ent_name).strip()
+                                if e_name:
+                                    _add_item(e_name, e_type)
 
                 unique_items = current_items
                 if len(unique_items) > self.max_items_per_article:

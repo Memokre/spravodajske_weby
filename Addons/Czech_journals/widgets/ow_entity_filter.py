@@ -55,11 +55,13 @@ class OWEntityFilter(CzechJournalsWidgetBase):
         opposite_corpus = Output("Unmatched Filter (Corpus)", Corpus)
         opposite_table = Output("Unmatched Filter (Table)", Table)
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsWidgetBase.Warning):
         no_ner = Msg("Input lacks NER metadata ('NER_PER', 'NER_ORG', etc.). Add an NER Labeler widget before this step.")
 
-    class Error(OWWidget.Error):
+    class Error(CzechJournalsWidgetBase.Error):
         processing_error = Msg("Entity filtering failed: {}")
+
+    corpus_requirements = {"ner": "required"}
 
     want_main_area = False
     resizing_enabled = True
@@ -170,29 +172,35 @@ class OWEntityFilter(CzechJournalsWidgetBase):
         self._stop_workers()
         self.corpus = corpus
         self.Warning.no_ner.clear()
+        self.Error.processing_error.clear()
+        self.Error.worker_failed.clear()
 
-        if not self.corpus or len(self.corpus) == 0:
+        if not self.validate_corpus():
             self.entities_data = []
             self.article_entity_sets = []
             self._entity_type_map = {}
             self.selected_entity_names = []
             self.ner_selector.set_entities([])
             self.selected_panel.update_selected([], {})
-            self._clear_outputs()
+            self._set_applied()
             return
 
         self._extract_worker = EntityExtractWorker(self.corpus)
         self._extract_worker.finished.connect(self._on_extract_finished)
+        self._extract_worker.error.connect(self._on_worker_error)
         self._extract_worker.start()
 
     def _on_extract_finished(self, res):
         entities_list, article_entity_sets, entity_type_map, has_ner = res
-        if not has_ner:
-            self.Warning.no_ner()
+        if not has_ner or not entities_list:
+            self.Error.missing_upstream("Corpus has NER metadata, but no valid entities were extracted.")
             self.entities_data = []
             self.article_entity_sets = []
             self._entity_type_map = {}
+            self.ner_selector.set_entities([])
+            self.selected_panel.update_selected([], {})
             self._clear_outputs()
+            self._set_applied()
             return
 
         self.entities_data = entities_list
@@ -206,13 +214,11 @@ class OWEntityFilter(CzechJournalsWidgetBase):
         self.ner_selector.set_selected_names(self.selected_entity_names)
         self.selected_panel.update_selected(self.selected_entity_names, self._entity_type_map)
         if self.selected_entity_names:
+            self.Warning.missing_upstream.clear()
             self._do_commit()
         else:
-            self.Outputs.matching_corpus.send(None)
-            self.Outputs.matching_table.send(None)
-            self.Outputs.opposite_corpus.send(None)
-            self.Outputs.opposite_table.send(None)
-            self.Outputs.selected_rules.send(None)
+            self.Warning.missing_upstream("No entities selected; select at least one entity to filter.")
+            self._clear_outputs()
             self._set_applied()
 
     def _sync_entity_memory(self):
@@ -250,6 +256,14 @@ class OWEntityFilter(CzechJournalsWidgetBase):
             self._clear_outputs()
             return
 
+        if not self.selected_entity_names:
+            self.Warning.missing_upstream("No entities selected; select at least one entity to filter.")
+            self._clear_outputs()
+            self._set_applied()
+            return
+
+        self.Warning.missing_upstream.clear()
+
         if self._filter_worker and self._filter_worker.isRunning():
             self._filter_worker.stop()
             if not self._filter_worker.wait(300):
@@ -273,7 +287,7 @@ class OWEntityFilter(CzechJournalsWidgetBase):
     def _on_worker_error(self, err_msg):
         self._clear_outputs()
         self._set_applied()
-        self.Error.processing_error(err_msg)
+        self.Error.worker_failed(f"Entity filtering failed: {err_msg}")
 
     def _on_filter_finished(self, res):
         matching_corpus, opposite_corpus = res

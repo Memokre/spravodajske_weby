@@ -54,6 +54,8 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
     class Warning(CzechJournalsBaseWidget.Warning):
         no_lemmas = Msg("Input Corpus lacks POS tags ('tagged_content'). Please connect a Lemmatizer with POS TAGGING enabled before cleaning.")
 
+    corpus_requirements = {"lemmas": "required", "text_state": "tagged"}
+
     def __init__(self):
         super().__init__()
         self.corpus = None
@@ -118,32 +120,38 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
         self._stop_workers()
         self.corpus = data
         self.Warning.no_lemmas.clear()
-        if self.corpus:
-            self.log_activity(f"Received {len(self.corpus)} articles.")
-            self.pos_worker = PosTagDiscoveryWorker(self.corpus)
-            self.pos_worker.finished.connect(self._on_pos_tags_discovered)
-            self.pos_worker.error.connect(self._on_pos_tags_error)
-            self.pos_worker.start()
-        else:
-            self.log_activity("Data disconnected.")
-            self.Outputs.corpus.send(None)
+        self.Error.processing_error.clear()
+        self.Error.worker_failed.clear()
+        if not self.validate_corpus():
+            self.apply_btn.setEnabled(False)
+            return
+
+        self.log_activity(f"Received {len(self.corpus)} articles.")
+        self.pos_worker = PosTagDiscoveryWorker(self.corpus)
+        self.pos_worker.finished.connect(self._on_pos_tags_discovered)
+        self.pos_worker.error.connect(self._on_pos_tags_error)
+        self.pos_worker.start()
 
     def _on_pos_tags_discovered(self, tags):
         if tags:
             self.Warning.no_lemmas.clear()
+            self.Error.missing_upstream.clear()
             self.available_pos_tags = tags
             self.dropdown_pos.set_available_tags(tags)
             self.selected_pos_tags = list(self.dropdown_pos.selected)
             self.log_activity(f"Loaded {len(tags)} POS tags from corpus: {', '.join(tags)}")
             self.commit()
         else:
-            self.Warning.no_lemmas()
-            self.log_activity("No POS tags detected in corpus. Add Lemmatizer with POS TAGGING enabled before cleaning.")
-            self.Outputs.corpus.send(None)
+            self.Error.missing_upstream("Corpus has tagged_content, but no valid POS tags were found. Re-run Lemmatizer with POS TAGGING enabled.")
+            self.log_activity("[C-07] No POS tags detected in corpus. Add Lemmatizer with POS TAGGING enabled before cleaning.")
+            self._clear_outputs()
+            self.apply_btn.setEnabled(False)
 
     def _on_pos_tags_error(self, message):
-        self.log_activity(f"POS tag discovery error: {message}")
-        self.commit()
+        self.log_activity(f"[C-15] POS tag discovery error: {message}")
+        self._clear_outputs()
+        self.apply_btn.setEnabled(False)
+        self.Error.worker_failed(f"POS tag discovery failed: {message}")
 
     def on_settings_changed(self):
         if not self.corpus:
@@ -170,8 +178,7 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
         }
 
     def commit(self):
-        if self.corpus is None:
-            self.Outputs.corpus.send(None)
+        if not self.validate_corpus():
             return
 
         self._last_applied_settings = self.get_current_settings()
@@ -206,11 +213,20 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
 
     def on_cleaning_finished(self, cleaned_corpus):
         self.Error.processing_error.clear()
+        self.Error.worker_failed.clear()
         self.progressBarFinished()
+        if cleaned_corpus is not None and len(cleaned_corpus) > 0:
+            from Addons.Czech_journals.utils.corpus_checks import corpus_capabilities
+            cleaned_cap = corpus_capabilities(cleaned_corpus).get("features", {}).get("cleaned")
+            if cleaned_cap is not None and cleaned_cap.sample_size > 0 and cleaned_cap.non_empty_count == 0:
+                self.Warning.missing_upstream("Cleaning produced empty 'filtered_content' for all sampled articles; loosen POS or length filters.")
+            elif cleaned_cap is not None and cleaned_cap.sample_size > 0 and cleaned_cap.non_empty_count < cleaned_cap.sample_size:
+                empty_n = cleaned_cap.sample_size - cleaned_cap.non_empty_count
+                self.Warning.missing_upstream(f"{empty_n} of {cleaned_cap.sample_size} sampled articles have empty 'filtered_content' after cleaning.")
         self.Outputs.corpus.send(cleaned_corpus)
 
     def on_cleaning_error(self, message):
         self.progressBarFinished()
-        self.log_activity(f"ERROR: {message}")
-        self.Outputs.corpus.send(None)
-        self.Error.processing_error(f"Cleaning error: {message}")
+        self.log_activity(f"[C-15] ERROR: {message}")
+        self._clear_outputs()
+        self.Error.worker_failed(f"Corpus cleaning failed: {message}")

@@ -39,6 +39,14 @@ class OWArticleInsights(CzechJournalsWidgetBase):
     class Warning(CzechJournalsWidgetBase.Warning):
         missing_features = Msg('Add "{}" to get missing data.')
 
+    corpus_requirements = {
+        "lemmas": "optional",
+        "cleaned": "optional",
+        "ner": "optional",
+        "sentiment": "optional",
+        "topics": "optional",
+    }
+
     def __init__(self):
         super().__init__()
         self.corpus = None

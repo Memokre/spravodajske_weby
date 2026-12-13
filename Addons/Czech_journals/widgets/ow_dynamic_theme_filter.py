@@ -94,8 +94,10 @@ class OWDynamicThemeFilter(CzechJournalsWidgetBase):
         opposite_corpus = Output("Unmatched Filter (Corpus)", Corpus)
         opposite_table = Output("Unmatched Filter (Table)", Table)
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsWidgetBase.Warning):
         no_themes = Msg("Input lacks 'theme_label' or 'theme_status'. Add a Dynamic Themes widget before this step.")
+
+    corpus_requirements = {"themes": "required"}
 
     def __init__(self):
         super().__init__()
@@ -124,25 +126,31 @@ class OWDynamicThemeFilter(CzechJournalsWidgetBase):
 
     @Inputs.data
     def set_data(self, data):
-        self.Warning.clear()
+        self.Warning.no_themes.clear()
+        self.Error.worker_failed.clear()
         self.corpus = data
         self._records = []
         self._themes_info = []
 
-        if self.corpus is None or len(self.corpus) == 0:
+        if not self.validate_corpus(corpus=self.corpus):
             self.themes_table.setRowCount(0)
             self._update_status_counts({})
-            self.lbl_summary.setText("Connect a Corpus from Dynamic Themes.")
-            self._clear_outputs()
+            self.lbl_summary.setText(
+                "Connect a Corpus from Dynamic Themes."
+                if self.corpus is None
+                else "Missing required theme columns."
+            )
+            self._set_applied_state()
             return
 
         records, themes_info, has_cols = extract_theme_records(self.corpus)
         if not has_cols:
-            self.Warning.no_themes()
+            self.Error.missing_upstream("Input lacks 'theme_label' or 'theme_status'. Add a Dynamic Themes widget before this step.")
             self.themes_table.setRowCount(0)
             self._update_status_counts({})
             self.lbl_summary.setText("Missing theme columns.")
             self._clear_outputs()
+            self._set_applied_state()
             return
 
         self._records = records
@@ -297,27 +305,31 @@ class OWDynamicThemeFilter(CzechJournalsWidgetBase):
             self._clear_outputs()
             return
 
-        matched_idx, opposite_idx = evaluate_theme_filter(
-            self._records,
-            self.selected_statuses,
-            self.selected_themes,
-            min_novelty=self.min_novelty,
-        )
+        try:
+            matched_idx, opposite_idx = evaluate_theme_filter(
+                self._records,
+                self.selected_statuses,
+                self.selected_themes,
+                min_novelty=self.min_novelty,
+            )
 
-        m_corpus, m_table = to_corpus_and_table(self.corpus, matched_idx)
-        o_corpus, o_table = to_corpus_and_table(self.corpus, opposite_idx)
-        self.Outputs.matches_corpus.send(m_corpus)
-        self.Outputs.matches_table.send(m_table)
-        self.Outputs.opposite_corpus.send(o_corpus)
-        self.Outputs.opposite_table.send(o_table)
-        self.Outputs.selected_rules.send(
-            build_selected_themes_table(self._themes_info, self.selected_themes, self.selected_statuses)
-        )
+            m_corpus, m_table = to_corpus_and_table(self.corpus, matched_idx)
+            o_corpus, o_table = to_corpus_and_table(self.corpus, opposite_idx)
+            self.Outputs.matches_corpus.send(m_corpus)
+            self.Outputs.matches_table.send(m_table)
+            self.Outputs.opposite_corpus.send(o_corpus)
+            self.Outputs.opposite_table.send(o_table)
+            self.Outputs.selected_rules.send(
+                build_selected_themes_table(self._themes_info, self.selected_themes, self.selected_statuses)
+            )
 
-        self.lbl_summary.setText(
-            f"Matched: {len(matched_idx):,} / {len(self._records):,} articles"
-        )
-        self._set_applied_state()
+            self.lbl_summary.setText(
+                f"Matched: {len(matched_idx):,} / {len(self._records):,} articles"
+            )
+            self._set_applied_state()
+        except Exception as exc:
+            self._clear_outputs()
+            self.Error.worker_failed(f"Dynamic theme filtering failed: {exc}")
 
     def send_report(self):
         self.report_items("Dynamic Theme Filter", [

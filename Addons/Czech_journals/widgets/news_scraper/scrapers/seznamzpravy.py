@@ -151,7 +151,8 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         body_text = "\n\n".join(parts)
 
         # Merge Perex into full_content
-        full_content = f"{perex_text}\n\n{body_text}".strip() if perex_text else body_text
+        from .base_scraper import merge_perex_body
+        full_content = merge_perex_body(perex_text, body_text)
 
         # Fallback for JS-rendered content
         if len(full_content) < 200:

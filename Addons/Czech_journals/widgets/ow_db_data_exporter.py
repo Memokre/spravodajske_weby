@@ -145,25 +145,26 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
 
     def process_output(self, rows_or_df):
         if getattr(self, "freeze_outputs", False):
+            self.Information.info("Outputs are frozen — skipping export update.")
             self.log_activity("Outputs are frozen — skipping export update.")
             return
+        self.Information.info.clear()
+        self.Error.worker_failed.clear()
         if rows_or_df is None:
             self._last_emitted_corpus = None
-            self.Outputs.corpus.send(None)
-            self.Outputs.data.send(None)
+            self._clear_outputs()
             return
         data_list = rows_or_df.to_dict('records') if hasattr(rows_or_df, "to_dict") else rows_or_df
         if not data_list:
+            self.Warning.empty_corpus()
             self._last_emitted_corpus = None
-            self.Outputs.corpus.send(None)
-            self.Outputs.data.send(None)
+            self._clear_outputs()
             return
+        self.Warning.empty_corpus.clear()
 
         for row in data_list:
             if 'date' in row and 'date_published' not in row:
                 row['date_published'] = row['date']
-            if 'full_content' in row and 'body' not in row:
-                row['body'] = row['full_content']
             for key in list(row.keys()):
                 if key in ('date', 'date_published', 'scraped_at'):
                     row[key] = funcs.to_unix_timestamp(row[key])
@@ -177,12 +178,11 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
                 self.Outputs.data.send(corpus)
             else:
                 self._last_emitted_corpus = None
-                self.Outputs.corpus.send(None)
-                self.Outputs.data.send(None)
+                self._clear_outputs()
         except Exception as e:
             self._last_emitted_corpus = None
-            self.Outputs.corpus.send(None)
-            self.Outputs.data.send(None)
+            self._clear_outputs()
+            self.Error.worker_failed(f"Output transform failed: {e}")
             self.log_activity(f"Orange Output Error: {e}")
 
     def onDeleteWidget(self):

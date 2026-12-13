@@ -66,14 +66,16 @@ class OWTopicFilter(CzechJournalsWidgetBase):
         opposite_corpus = Output("Unmatched Filter (Corpus)", Corpus)
         opposite_table = Output("Unmatched Filter (Table)", Table)
 
-    class Information(OWWidget.Information):
-        new_topics = Msg("New topics discovered. Filter rules were set to default.")
+    class Information(CzechJournalsWidgetBase.Information):
+        new_topics = Msg("New topics discovered; saved filter rules were restored.")
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsWidgetBase.Warning):
         no_topics = Msg("Input lacks 'TOPICS' metadata. Add a Topic Map Labeler widget before this step.")
 
-    class Error(OWWidget.Error):
+    class Error(CzechJournalsWidgetBase.Error):
         processing_error = Msg("Topic filtering failed: {}")
+
+    corpus_requirements = {"topics": "required"}
 
     # Settings
     topic_settings = Setting({}, schema_only=True)  # { topic_name: {"rule": "none"|"top"|"ratio", "top_x": int, "ratio": float, "avg": float} }
@@ -203,13 +205,14 @@ class OWTopicFilter(CzechJournalsWidgetBase):
     def set_corpus(self, corpus):
         self._stop_workers()
         self.corpus = corpus
-        if not self.corpus:
+        self.Warning.no_topics.clear()
+        self.Error.processing_error.clear()
+        self.Information.new_topics.clear()
+        if not self.validate_corpus():
             self.topic_settings = {}
             self.rebuild_topics_ui()
-            self._clear_outputs()
             return
 
-        self.Error.processing_error.clear()
         self._extract_worker = TopicExtractWorker(self.corpus, self.topic_settings, self.topic_memory)
         self._extract_worker.finished.connect(self._on_extract_finished)
         self._extract_worker.error.connect(self._on_worker_error)
@@ -217,16 +220,17 @@ class OWTopicFilter(CzechJournalsWidgetBase):
 
     def _on_worker_error(self, err_msg):
         self._clear_outputs()
-        self.Error.processing_error(err_msg)
+        self.Error.worker_failed(f"Topic filtering failed: {err_msg}")
 
     def _on_extract_finished(self, res):
         updated_settings, updated_memory, is_changed, has_topics = res
         if not has_topics:
-            self.Warning.no_topics()
+            self.Error.missing_upstream("Corpus has TOPICS metadata, but no valid topics could be parsed.")
+            self.topic_settings = {}
+            self.rebuild_topics_ui()
             self._clear_outputs()
             return
-        else:
-            self.Warning.clear()
+        self.Warning.no_topics.clear()
 
         self.topic_settings = updated_settings
         self.topic_memory = updated_memory
@@ -308,6 +312,11 @@ class OWTopicFilter(CzechJournalsWidgetBase):
             elif t in active_rules:
                 del active_rules[t]
 
+        if not active_rules and not self.exclude_topicless:
+            self.Warning.missing_upstream("No active topic rules; all articles pass as unmatched.")
+        else:
+            self.Warning.missing_upstream.clear()
+
         self._filter_worker = TopicFilterWorker(
             self.corpus,
             active_rules,
@@ -331,6 +340,11 @@ class OWTopicFilter(CzechJournalsWidgetBase):
                 active_rules[t] = data
             elif t in active_rules:
                 del active_rules[t]
+
+        if not active_rules and not self.exclude_topicless:
+            self.Warning.missing_upstream("No active topic rules; all articles pass as unmatched.")
+        else:
+            self.Warning.missing_upstream.clear()
         rules_table = build_selected_topics_table(active_rules, self.topic_settings)
         self.Outputs.selected_rules.send(rules_table)
 

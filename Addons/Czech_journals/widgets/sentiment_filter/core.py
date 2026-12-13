@@ -79,13 +79,8 @@ def extract_sentiment_records(corpus, is_stopped_cb=None):
             "emotion_probs": {k: 0.0 for k in EMOTION_KEYS}
         }
 
-        parsed_json = None
-        json_val = get_row_value(row, v_info.get("sentiment_json"))
-        if json_val:
-            try:
-                parsed_json = json.loads(str(json_val))
-            except Exception:
-                parsed_json = None
+        from Addons.Czech_journals.utils.corpus import parse_sentiment_json
+        parsed_json = parse_sentiment_json(row, v_info.get("sentiment_json"))
 
         if parsed_json and isinstance(parsed_json, dict):
             if "polarity" in parsed_json and isinstance(parsed_json["polarity"], dict):

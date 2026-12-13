@@ -37,6 +37,8 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
     class Error(CzechJournalsWidgetBase.Error):
         processing_error = Msg("NER cleaning failed: {}")
 
+    corpus_requirements = {"ner": "required"}
+
     mapping_rules = settings.Setting({}, schema_only=True)
     active_type_filters = settings.Setting(["PER", "ORG", "LOC", "MISC"], schema_only=True)
     min_freq = settings.Setting(2, schema_only=True)
@@ -159,36 +161,34 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
         self.corpus = data
         self.extracted_entities = []
         self.Warning.no_ner.clear()
+        self.Error.processing_error.clear()
+        self.Error.worker_failed.clear()
 
-        if self.corpus is not None:
-            self.Error.processing_error.clear()
-            self._extract_worker = NERCleanExtractWorker(self.corpus)
-            self._extract_worker.finished.connect(self._on_extract_finished)
-            self._extract_worker.error.connect(self._on_worker_error)
-            self._extract_worker.start()
-        else:
+        if not self.validate_corpus():
             self.ner_selector.set_entities([])
             if hasattr(self, "mapping_editor"):
                 self.mapping_editor.set_suggester(None)
-            self.Outputs.corpus.send(None)
-            self.Outputs.mapping.send(None)
+            return
+
+        self._extract_worker = NERCleanExtractWorker(self.corpus)
+        self._extract_worker.finished.connect(self._on_extract_finished)
+        self._extract_worker.error.connect(self._on_worker_error)
+        self._extract_worker.start()
 
     def _on_worker_error(self, err_msg):
         self.progressBarFinished()
-        self.Outputs.corpus.send(None)
-        self.Outputs.mapping.send(None)
+        self._clear_outputs()
         if hasattr(self, "mapping_editor"):
             self.mapping_editor.set_applied()
-        self.Error.processing_error(err_msg)
+        self.Error.worker_failed(f"NER cleaning failed: {err_msg}")
 
     def _on_extract_finished(self, res):
         entities_list, _, _, has_ner = res
         self.extracted_entities = entities_list
-        if not has_ner:
-            self.Warning.no_ner()
+        if not has_ner or not entities_list:
+            self.Error.missing_upstream("Corpus has NER metadata, but no valid entities were extracted.")
             self.ner_selector.set_entities([])
-            self.Outputs.corpus.send(None)
-            self.Outputs.mapping.send(None)
+            self._clear_outputs()
             return
         self.suggester = EntitySuggester(self.extracted_entities)
         self.mapping_editor.set_suggester(self.suggester)

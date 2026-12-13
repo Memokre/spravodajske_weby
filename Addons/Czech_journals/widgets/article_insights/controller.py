@@ -1,5 +1,5 @@
 import random
-from AnyQt.QtCore import Qt, QUrl
+from AnyQt.QtCore import Qt, QUrl, QThread, pyqtSignal
 from AnyQt.QtGui import QDesktopServices
 from AnyQt.QtWidgets import QListWidgetItem
 from .parser import CorpusSchemaHelper
@@ -14,62 +14,111 @@ from .popups import (
 
 from .table_flattener import build_flattened_table
 
+
+class _FlattenTableWorker(QThread):
+    finished = pyqtSignal(object)
+
+    def __init__(self, corpus, schema_helper, articles_cache):
+        super().__init__()
+        self.corpus = corpus
+        self.schema_helper = schema_helper
+        self.articles_cache = articles_cache
+        self._stopped = False
+
+    def stop(self):
+        self._stopped = True
+
+    def run(self):
+        try:
+            n = len(self.corpus)
+            records = []
+            for i in range(n):
+                if self._stopped:
+                    return
+                art = self.articles_cache[i] if i < len(self.articles_cache) else None
+                if art is None:
+                    art = self.schema_helper.extract_article(self.corpus, i)
+                    if i < len(self.articles_cache):
+                        self.articles_cache[i] = art
+                records.append(art)
+            if self._stopped:
+                return
+            tbl = build_flattened_table(self.corpus, records)
+            if not self._stopped:
+                self.finished.emit(tbl)
+        except Exception:
+            if not self._stopped:
+                self.finished.emit(None)
+
+
+def _get_article(widget, idx):
+    if not widget.corpus or idx < 0 or idx >= len(widget.corpus):
+        return {}
+    if idx < len(widget.articles_cache) and widget.articles_cache[idx] is not None:
+        return widget.articles_cache[idx]
+    art = widget.schema_helper.extract_article(widget.corpus, idx)
+    if idx < len(widget.articles_cache):
+        widget.articles_cache[idx] = art
+    return art
+
+
 def handle_set_corpus(widget, corpus):
-    widget.Warning.clear()
+    if hasattr(widget, "stop_worker"):
+        widget.stop_worker("_flatten_worker")
+    widget.Warning.missing_features.clear()
     widget.corpus = corpus
     widget.article_list.clear()
     widget.articles_cache = []
+    widget._last_selection_key = None
     widget.article_view.clear()
     widget.btn_random.setEnabled(False)
 
-    if not corpus or len(corpus) == 0:
-        if hasattr(widget.Outputs, "corpus") and widget.Outputs.corpus:
-            widget.Outputs.corpus.send(None)
-        if hasattr(widget.Outputs, "flattened_table") and widget.Outputs.flattened_table:
-            widget.Outputs.flattened_table.send(None)
+    if not widget.validate_corpus():
         return
 
     widget.schema_helper = CorpusSchemaHelper(corpus.domain)
-    caps = widget.schema_helper.check_capabilities()
-    widget_names = {
-        "lemmas": "Lemmatizer",
-        "cleaner": "Corpus Cleaner",
-        "ner": "NER Labeler",
-        "sentiment": "Sentiment Labeler",
-        "topics": "Topic Map Labeler",
-    }
-    missing = [widget_names[k] for k in ("lemmas", "cleaner", "ner", "sentiment", "topics") if not caps.get(k)]
-    if missing:
-        widget.Warning.missing_features(", ".join(missing))
-    widget.articles_cache = [
-        widget.schema_helper.extract_article(corpus, i)
-        for i in range(len(corpus))
-    ]
 
-    for i, art in enumerate(widget.articles_cache):
-        title = art.get("title", "").strip() or f"Article {i + 1}"
-        item = QListWidgetItem(title)
-        item.setData(Qt.UserRole, i)
-        widget.article_list.addItem(item)
+    n_rows = len(corpus)
+    widget.articles_cache = [None] * n_rows
+    title_var = widget.schema_helper.title_var
+
+    widget.article_list.blockSignals(True)
+    widget.article_list.setUpdatesEnabled(False)
+    widget.article_list.setUniformItemSizes(True)
+    try:
+        for i in range(n_rows):
+            raw_t = corpus[i, title_var] if title_var is not None else None
+            title = str(raw_t).strip() if raw_t is not None else ""
+            if not title or title in ("?", "nan", "None"):
+                title = f"Article {i + 1}"
+            item = QListWidgetItem(title)
+            item.setData(Qt.UserRole, i)
+            widget.article_list.addItem(item)
+    finally:
+        widget.article_list.setUpdatesEnabled(True)
+        widget.article_list.blockSignals(False)
 
     widget.btn_random.setEnabled(True)
+    widget._last_selection_key = "all"
 
     if hasattr(widget.Outputs, "corpus") and widget.Outputs.corpus:
         widget.Outputs.corpus.send(corpus)
     if hasattr(widget.Outputs, "flattened_table") and widget.Outputs.flattened_table:
-        flat_table = build_flattened_table(corpus, widget.articles_cache)
-        widget.Outputs.flattened_table.send(flat_table)
+        worker = _FlattenTableWorker(corpus, widget.schema_helper, widget.articles_cache)
+        widget._flatten_worker = worker
+        worker.finished.connect(lambda tbl, w=worker: widget.Outputs.flattened_table.send(tbl) if getattr(widget, "_flatten_worker", None) is w else None)
+        worker.start()
 
-    target = min(widget.selected_index, len(widget.articles_cache) - 1)
+    target = min(widget.selected_index, n_rows - 1)
     widget.article_list.setCurrentRow(target)
 
 def handle_article_selected(widget, row):
-    if row < 0 or row >= len(widget.articles_cache):
+    if not widget.corpus or row < 0 or row >= len(widget.corpus):
         widget.article_view.clear()
         return
 
     widget.selected_index = row
-    art = widget.articles_cache[row]
+    art = _get_article(widget, row)
     register_html_resources(widget.article_view.document())
     widget.article_view.setHtml(render_article_html(art, view_mode="article"))
 
@@ -79,24 +128,34 @@ def handle_selection_changed(widget):
         return
     selected_items = widget.article_list.selectedItems()
     if len(selected_items) > 1:
-        indices = sorted({
+        indices = tuple(sorted({
             item.data(Qt.UserRole)
             for item in selected_items
             if item.data(Qt.UserRole) is not None and 0 <= item.data(Qt.UserRole) < len(widget.corpus)
-        })
+        }))
         if indices:
-            sub_corpus = widget.corpus[indices]
-            sub_cache = [widget.articles_cache[i] for i in indices if i < len(widget.articles_cache)]
+            if getattr(widget, "_last_selection_key", None) == indices:
+                return
+            widget._last_selection_key = indices
+            idx_list = list(indices)
+            sub_corpus = widget.corpus[idx_list]
+            sub_cache = [_get_article(widget, i) for i in idx_list]
             if hasattr(widget.Outputs, "corpus") and widget.Outputs.corpus:
                 widget.Outputs.corpus.send(sub_corpus)
             if hasattr(widget.Outputs, "flattened_table") and widget.Outputs.flattened_table:
                 widget.Outputs.flattened_table.send(build_flattened_table(sub_corpus, sub_cache))
             return
 
+    if getattr(widget, "_last_selection_key", None) == "all":
+        return
+    widget._last_selection_key = "all"
     if hasattr(widget.Outputs, "corpus") and widget.Outputs.corpus:
         widget.Outputs.corpus.send(widget.corpus)
     if hasattr(widget.Outputs, "flattened_table") and widget.Outputs.flattened_table:
-        widget.Outputs.flattened_table.send(build_flattened_table(widget.corpus, widget.articles_cache))
+        worker = _FlattenTableWorker(widget.corpus, widget.schema_helper, widget.articles_cache)
+        widget._flatten_worker = worker
+        worker.finished.connect(lambda tbl, w=worker: widget.Outputs.flattened_table.send(tbl) if getattr(widget, "_flatten_worker", None) is w else None)
+        worker.start()
 
 def handle_select_random(widget):
     if widget.article_list.count() > 0:
@@ -109,9 +168,7 @@ def handle_link_clicked(widget, url):
     url_str = url.toString()
     if url_str.startswith("action:"):
         action = url_str.split(":", 1)[1]
-        art = {}
-        if widget.articles_cache and 0 <= widget.selected_index < len(widget.articles_cache):
-            art = widget.articles_cache[widget.selected_index]
+        art = _get_article(widget, widget.selected_index) if widget.corpus else {}
         if action == "topics":
             show_topics_popup(widget, art)
         elif action.startswith("ner"):

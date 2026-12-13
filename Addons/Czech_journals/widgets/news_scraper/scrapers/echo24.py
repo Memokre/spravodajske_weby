@@ -105,8 +105,9 @@ async def scrape_article(page, url: str) -> Optional[Dict]:
             text = text.replace('\xa0', ' ')
             if text: body_list.append(text)
         
+        from .base_scraper import merge_perex_body
         body_text = "\n\n".join(body_list)
-        full_content = f"{perex_text}\n\n{body_text}".strip() if perex_text else body_text
+        full_content = merge_perex_body(perex_text, body_text)
         
         if not full_content: return None
 

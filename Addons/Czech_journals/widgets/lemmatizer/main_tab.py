@@ -12,9 +12,9 @@ from Addons.Czech_journals.utils.corpus import (
     resolve_text_variable,
     extract_row_text,
     rebuild_corpus_preserving_schema,
-    read_cj_state,
-    merge_cj_state,
-    CJ_STATE_META,
+    find_corpus_variable,
+    merge_configdata,
+    CONFIGDATA_META,
 )
 from Addons.Czech_journals.widgets.lemmatizer.lemmatizer_worker import init_worker, process_line
 
@@ -286,21 +286,22 @@ class LemmatizerLogic:
         else:
             progress_cb(100.0)
 
-        existing_state = read_cj_state(corpus)
-        lem_state_json = merge_cj_state(
-            existing_state,
-            text_role="tagged",
-            processing_state="lemmatized" if do_lemma else "pos_tagged",
-            producer="lemmatizer",
-        )
+        lem_state = {
+            "text_role": "tagged",
+            "processing_state": "lemmatized" if do_lemma else "pos_tagged",
+            "producer": "lemmatizer",
+        }
+        cd_var = find_corpus_variable(list(corpus.domain.metas), [CONFIGDATA_META])
         updated_rows = []
-        for d in new_data_list:
+        for idx, d in enumerate(new_data_list):
+            existing_cd = corpus[idx, cd_var] if cd_var is not None else None
+            cd_json = merge_configdata(existing_cd, state=lem_state)
             if isinstance(d, dict):
                 updated_rows.append({
                     "tagged_content": d.get("tagged_content", "[]"),
-                    CJ_STATE_META: lem_state_json,
+                    CONFIGDATA_META: cd_json,
                 })
             else:
-                updated_rows.append({"tagged_content": "[]", CJ_STATE_META: lem_state_json})
+                updated_rows.append({"tagged_content": "[]", CONFIGDATA_META: cd_json})
         self.logger("Processing complete. Preserving schema and updating corpus...")
         return rebuild_corpus_preserving_schema(corpus, updated_rows)

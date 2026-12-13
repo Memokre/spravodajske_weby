@@ -52,9 +52,11 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
     selected_offsets_daily = Setting([], schema_only=True)
     selected_offsets_weekly = Setting([], schema_only=True)
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsWidgetBase.Warning):
         no_date = Msg("Input Corpus lacks a recognized date column (e.g. 'date_published', 'date').")
         no_data = Msg("No valid data available for selected target over time.")
+
+    corpus_requirements = {"date": "required"}
 
     class Inputs:
         data = Input("Data (Corpus / Table)", Table, replaces=["Corpus", "Table"])
@@ -195,14 +197,10 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
 
     def _reprocess_data(self):
         self._stop_workers()
-        self.Warning.clear()
-        if not self.corpus:
-            self.chart_data = {"topics": [], "daily": [], "weekly": []}
-            self._update_chart()
-            return
-
-        if not self.v_info.get("date"):
-            self.Warning.no_date()
+        self.Warning.no_date.clear()
+        self.Warning.no_data.clear()
+        self.Error.worker_failed.clear()
+        if not self.validate_corpus():
             self.chart_data = {"topics": [], "daily": [], "weekly": []}
             self._update_chart()
             return
@@ -230,11 +228,10 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
         self.worker.start()
 
     def _on_timeline_error(self, err_msg):
-        self.Warning.no_data()
+        self.Error.worker_failed(f"Timeline computation failed: {err_msg}")
         self.chart_data = {"topics": [], "daily": [], "weekly": []}
         self._update_chart()
-        self.Outputs.selected_corpus.send(None)
-        self.Outputs.timeline_table.send(None)
+        self._clear_outputs()
 
     def _on_timeline_computed(self, chart_data):
         self.chart_data = chart_data

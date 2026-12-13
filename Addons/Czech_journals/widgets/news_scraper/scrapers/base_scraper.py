@@ -1,4 +1,5 @@
 import asyncio
+import re
 from typing import Optional, Dict, Set, Any, List
 from abc import ABC, abstractmethod
 from urllib.parse import urlparse
@@ -13,6 +14,22 @@ BLOCKED_RESOURCE_TYPES = [
     "image", "media", "texttrack",
     "object", "beacon", "csp_report", "imageset"
 ]
+
+
+def merge_perex_body(perex: str, body: str) -> str:
+    p = (perex or "").strip()
+    b = (body or "").strip()
+    if not p:
+        return b
+    if not b:
+        return p
+    p_norm = re.sub(r"\s+", " ", p)
+    b_norm = re.sub(r"\s+", " ", b)
+    first_para = re.split(r"\n\s*\n", b, maxsplit=1)[0].strip()
+    first_para_norm = re.sub(r"\s+", " ", first_para)
+    if b_norm.startswith(p_norm) or first_para_norm == p_norm:
+        return b
+    return f"{p}\n\n{b}"
 
 class AbstractScraper(ABC):
     """
@@ -153,7 +170,7 @@ class AbstractScraper(ABC):
                     perex = await perex_elem.inner_text() or ""
 
             body_text = await AbstractScraper.extract_clean_page_paragraphs(page, content_selectors)
-            full_content = (perex.strip() + "\n\n" + body_text).strip() if perex.strip() else body_text
+            full_content = merge_perex_body(perex, body_text)
 
             date = ""
             date_elem = await page.query_selector(date_selector)

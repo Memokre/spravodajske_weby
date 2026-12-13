@@ -56,11 +56,13 @@ class OWTopicInsights(CzechJournalsWidgetBase):
         term_topic_matrix = Output("Term-Topic Matrix", Table)
         topic_summary = Output("Topic Summary", Table)
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsWidgetBase.Warning):
         no_topics = Msg("Input Corpus lacks 'TOPICS' metadata. Please connect a Topic Map Labeler.")
 
-    class Error(OWWidget.Error):
+    class Error(CzechJournalsWidgetBase.Error):
         extraction_error = Msg("Topic extraction failed: {}")
+
+    corpus_requirements = {"topics": "required", "text": "recommended"}
 
     def __init__(self):
         super().__init__()
@@ -98,9 +100,14 @@ class OWTopicInsights(CzechJournalsWidgetBase):
         else:
             self.info.set_input_summary("")
 
-        if self.corpus and len(self.corpus) > 0 and has_model:
+        if self.corpus is not None and has_model:
+            if not self.validate_corpus():
+                self.render_empty("Input Corpus lacks required topic annotations.")
+                return
             self.fetch_global_topics()
         else:
+            if self.corpus is not None:
+                self.validate_corpus()
             self._raw_topics = []
             self._stored_n = 0
             self.global_topics = []
@@ -219,6 +226,7 @@ class OWTopicInsights(CzechJournalsWidgetBase):
 
     def _on_match_worker_error(self, err):
         self.progressBarFinished()
+        self.Error.worker_failed(f"Topic matching failed: {err}")
         self.matched_topics = self.global_topics
         self.render_anatomy()
         self.send_output_data()

@@ -154,12 +154,10 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         if not author:
             author = SCRAPER_CONFIG.get("name", "Neznámý").replace(".cz", "")
 
+        from .base_scraper import merge_perex_body
         perex_text = data['perex'].strip()
         body_text = data['fullContent'].strip()
-        if perex_text:
-            full_content = f"{perex_text}\n\n{body_text}".strip()
-        else:
-            full_content = body_text
+        full_content = merge_perex_body(perex_text, body_text)
 
         now = datetime.now()
         date_str = now.strftime("%Y-%m-%dT%H:%M:%S")

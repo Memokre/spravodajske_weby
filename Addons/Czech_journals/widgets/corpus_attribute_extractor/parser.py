@@ -47,6 +47,7 @@ def parse_corpus(corpus, is_stopped_cb=None):
     pol_score_var = next((v for v in all_vars if v.name == "Polarity_Score"), None)
     emo_var = next((v for v in all_vars if v.name == "Emotion"), None)
     emo_score_var = next((v for v in all_vars if v.name == "Emotion_Score"), None)
+    cd_var = next((v for v in all_vars if v.name == "configdata"), None)
 
     for v in string_vars:
         v_lower = v.name.lower()
@@ -134,6 +135,20 @@ def parse_corpus(corpus, is_stopped_cb=None):
 
         doc_ents = {}
         raw_ent_str = ""
+        if cd_var is not None:
+            from Addons.Czech_journals.utils.corpus import read_configdata
+            cd_data = read_configdata(inst, var=cd_var)
+            cd_ner = cd_data.get("ner")
+            if isinstance(cd_ner, dict):
+                for c_type, items in cd_ner.items():
+                    norm_t = normalize_entity_type(c_type)
+                    detected_entity_types.add(norm_t)
+                    if isinstance(items, list):
+                        for item in items:
+                            c_name = str(item).strip()
+                            if c_name:
+                                doc_ents[c_name] = norm_t
+
         for v in entity_json_vars:
             raw = inst[v]
             s = str(raw).strip() if raw is not None else ""
@@ -226,6 +241,28 @@ def parse_corpus(corpus, is_stopped_cb=None):
             "emotion_probs": {}
         }
         raw_sent_str = ""
+        if cd_var is not None:
+            from Addons.Czech_journals.utils.corpus import read_configdata_section
+            cd_sent = read_configdata_section(inst, "sentiment", var=cd_var)
+            if isinstance(cd_sent, dict) and cd_sent:
+                raw_sent_str = json.dumps(cd_sent, ensure_ascii=False)
+                if "polarity" in cd_sent:
+                    p_pol = cd_sent["polarity"]
+                    if isinstance(p_pol, dict):
+                        doc_sent["polarity"] = str(p_pol.get("label", ""))
+                        doc_sent["polarity_score"] = safe_float(p_pol.get("score", 0.0))
+                        doc_sent["polarity_probs"] = p_pol.get("probs", {})
+                    else:
+                        doc_sent["polarity"] = str(p_pol)
+                if "emotion" in cd_sent:
+                    p_emo = cd_sent["emotion"]
+                    if isinstance(p_emo, dict):
+                        doc_sent["emotion"] = str(p_emo.get("label", ""))
+                        doc_sent["emotion_score"] = safe_float(p_emo.get("score", 0.0))
+                        doc_sent["emotion_probs"] = p_emo.get("probs", {})
+                    else:
+                        doc_sent["emotion"] = str(p_emo)
+
         for v in sentiment_json_vars:
             raw = inst[v]
             s = str(raw).strip() if raw is not None else ""

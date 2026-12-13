@@ -57,11 +57,13 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
         visualizer_table = Output("Visualizer Table", Table)
         results_table = Output("Results Table", Table)
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsWidgetBase.Warning):
         no_data = Msg("No valid entities or topics found in the Corpus.")
         no_topics = Msg("Input Corpus lacks 'TOPICS' metadata. Please connect a Topic Map Labeler.")
         no_path = Msg("No connecting path found between selected nodes.")
         no_node = Msg("Selected start node is not present in the graph.")
+
+    corpus_requirements = {"any_of": ("topics", "ner")}
 
     def __init__(self):
         super().__init__()
@@ -189,9 +191,13 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
     @Inputs.data
     def set_data(self, corpus):
         self.corpus = corpus
-        self.Warning.clear()
+        self.Warning.no_data.clear()
+        self.Warning.no_topics.clear()
+        self.Warning.no_path.clear()
+        self.Warning.no_node.clear()
+        self.Error.worker_failed.clear()
 
-        if corpus is None or len(corpus) == 0:
+        if not self.validate_corpus():
             self._cancel_workers()
             self.graph = None
             self.node_catalog = {}
@@ -200,9 +206,6 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
             self.lbl_status.setText("Connect a Corpus enriched by Topic Map Labeler or NER Labeler.")
             self._update_button_labels()
             self._clear_pending()
-            self.Outputs.visualizer_table.send(None)
-            self.Outputs.results_table.send(None)
-            self.Outputs.selected_corpus.send(None)
             return
 
         self._reindex_data()
@@ -237,7 +240,9 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
 
     def _on_index_error(self, err_msg):
         self.progress_bar.hide()
+        self._clear_outputs()
         self.lbl_status.setText(f"Indexing error: {err_msg}")
+        self.Error.worker_failed(f"Relationship indexing failed: {err_msg}")
 
     def _on_index_finished(self, graph, node_catalog, corpus):
         self.progress_bar.hide()

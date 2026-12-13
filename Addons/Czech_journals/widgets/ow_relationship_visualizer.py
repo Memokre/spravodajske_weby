@@ -53,9 +53,11 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
         selected_nodes = Output("Selected Nodes", Table, default=True)
         selected_edges = Output("Selected Edges", Table)
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsWidgetBase.Warning):
         no_data = Msg("No relationship edges found in input table.")
         wrong_schema = Msg("Input Table lacks relationship columns. Connect from Relationship Explorer.")
+
+    corpus_requirements = {"relationships": "required"}
 
     def __init__(self):
         super().__init__()
@@ -222,25 +224,10 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
         self._recalculate_graph()
 
     def _rebuild_graph(self):
-        self.Warning.clear()
-        self.Outputs.selected_nodes.send(None)
-        self.Outputs.selected_edges.send(None)
-        if self.rel_table is None or len(self.rel_table) == 0:
-            self.full_graph = nx.DiGraph()
-            self.active_graph = nx.DiGraph()
-            self.positions = {}
-            self.canvas.set_graph_data(None, {})
-            self._rebuild_nodes_list()
-            self.btn_generate.setEnabled(False)
-            return
-
-        col_names = {v.name.lower() for v in (list(self.rel_table.domain.variables) + list(self.rel_table.domain.metas))}
-        if not (
-            {"source", "target"}.issubset(col_names)
-            or {"node", "top connected to"}.issubset(col_names)
-            or "target_node" in col_names
-        ):
-            self.Warning.wrong_schema()
+        self.Warning.no_data.clear()
+        self.Warning.wrong_schema.clear()
+        self._clear_outputs()
+        if not self.validate_corpus(corpus=self.rel_table):
             self.full_graph = nx.DiGraph()
             self.active_graph = nx.DiGraph()
             self.positions = {}

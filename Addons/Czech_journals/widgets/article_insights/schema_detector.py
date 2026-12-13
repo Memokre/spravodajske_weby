@@ -155,6 +155,7 @@ class CorpusSchemaHelper:
         self.emotion_score_var = find_variable(self.all_vars, ["Emotion_Score", "emotion_score"])
 
         self.entity_sentiment_json_var = find_variable(self.all_vars, ["ENTITY_SENTIMENT_JSON", "entity_sentiment_json"])
+        self.configdata_var = find_variable(self.all_vars, ["configdata"])
 
         self.topics_var = find_variable(self.all_vars, ["TOPICS", "topics", "topics_json"])
         self.primary_topic_var = find_variable(self.all_vars, ["Primary_Topic", "primary_topic", "maintopic"])
@@ -162,9 +163,9 @@ class CorpusSchemaHelper:
 
     def check_capabilities(self):
         return {
-            "ner": bool(self.ner_json_var or self.ner_per_var or self.ner_org_var or self.ner_loc_var),
-            "sentiment": bool(self.sentiment_json_var or self.polarity_var or self.emotion_var),
-            "entity_sentiment": bool(self.entity_sentiment_json_var),
+            "ner": bool(self.configdata_var or self.ner_json_var or self.ner_per_var or self.ner_org_var or self.ner_loc_var),
+            "sentiment": bool(self.configdata_var or self.sentiment_json_var or self.polarity_var or self.emotion_var),
+            "entity_sentiment": bool(self.configdata_var or self.entity_sentiment_json_var),
             "topics": bool(self.topics_var or self.primary_topic_var),
             "cleaner": bool(self.filtered_var),
             "lemmas": bool(self.tagged_var or self.filtered_var),

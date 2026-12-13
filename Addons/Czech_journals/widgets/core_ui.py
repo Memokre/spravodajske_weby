@@ -12,9 +12,76 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
 
     class Error(OWWidget.Error):
         worker_failed = Msg("{}")
+        missing_upstream = Msg("{}")
 
     class Information(OWWidget.Information):
         info = Msg("{}")
+
+    corpus_requirements = {}
+
+    def _clear_outputs(self):
+        outputs_obj = getattr(self, "Outputs", None)
+        if outputs_obj is None:
+            return
+        for attr_name in dir(outputs_obj):
+            if attr_name.startswith("_"):
+                continue
+            signal = getattr(outputs_obj, attr_name, None)
+            if signal is not None and hasattr(signal, "send"):
+                signal.send(None)
+
+    def _clear_validation_messages(self):
+        self.Warning.empty_corpus.clear()
+        self.Warning.missing_upstream.clear()
+        self.Warning.state_mismatch.clear()
+        self.Error.missing_upstream.clear()
+        self.Information.info.clear()
+
+    def validate_corpus(self, corpus=None, requirements=None, clear_on_error=True):
+        from Addons.Czech_journals.utils.corpus_checks import check_corpus
+
+        target = getattr(self, "corpus", None) if corpus is None else corpus
+        reqs = getattr(self, "corpus_requirements", {}) if requirements is None else requirements
+        self._clear_validation_messages()
+
+        if target is None:
+            if clear_on_error:
+                self._clear_outputs()
+            return False
+
+        if len(target) == 0:
+            self.Warning.empty_corpus()
+            if hasattr(self, "log_activity"):
+                self.log_activity("[C-02] Input corpus is empty (0 rows).")
+            if clear_on_error:
+                self._clear_outputs()
+            return False
+
+        issues = check_corpus(target, reqs)
+        errors = [w for w in issues if w.severity == "error"]
+        state_warnings = [w for w in issues if w.severity == "warning" and w.check_id == "C-09"]
+        other_warnings = [w for w in issues if w.severity == "warning" and w.check_id != "C-09"]
+        infos = [w for w in issues if w.severity == "info"]
+
+        if errors:
+            self.Error.missing_upstream("; ".join(w.message for w in errors))
+        if state_warnings:
+            self.Warning.state_mismatch("; ".join(w.message for w in state_warnings))
+        if other_warnings:
+            self.Warning.missing_upstream("; ".join(w.message for w in other_warnings))
+        if infos:
+            self.Information.info("; ".join(w.message for w in infos))
+
+        if hasattr(self, "log_activity"):
+            for w in issues:
+                self.log_activity(f"[{w.check_id}] {w.message}")
+
+        if errors:
+            if clear_on_error:
+                self._clear_outputs()
+            return False
+
+        return True
 
     def progressBarSet(self, value, *args, **kwargs):
         if getattr(self, "processingState", 0) == 1:
@@ -105,10 +172,10 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
 class CzechJournalsBaseWidget(CzechJournalsWidgetBase, openclass=True):
     want_main_area = False
 
-    class Error(OWWidget.Error):
+    class Error(CzechJournalsWidgetBase.Error):
         processing_error = Msg("{}")
 
-    class Warning(OWWidget.Warning):
+    class Warning(CzechJournalsWidgetBase.Warning):
         processing_warning = Msg("{}")
 
     _log_signal = pyqtSignal(str)

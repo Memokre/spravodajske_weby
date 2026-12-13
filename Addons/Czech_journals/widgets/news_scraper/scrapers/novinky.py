@@ -71,7 +71,8 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             else:
                 body_text = _clean_text(rich_content.get_text(separator='\n'))
 
-        full_content = f"{perex_text}\n\n{body_text}".strip() if perex_text else body_text
+        from .base_scraper import merge_perex_body
+        full_content = merge_perex_body(perex_text, body_text)
 
         # Metadata & Date
         author = "Novinky"
