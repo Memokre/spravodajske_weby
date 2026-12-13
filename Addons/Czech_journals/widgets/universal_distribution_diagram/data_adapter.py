@@ -11,6 +11,7 @@ from Addons.Czech_journals.utils.corpus import (
     get_instance_value as get_inst_val,
     split_ner_tokens as split_ner_items,
 )
+from Addons.Czech_journals.widgets.common.style import P
 
 
 def get_available_targets(v_info, corpus=None):
@@ -418,7 +419,7 @@ def extract_ner(corpus, v_info, mode, ner_mode, top_n=10, ner_filter="ALL", inst
         entry = {
             "name": "Other",
             "value": remainder / total,
-            "color": "#94A3B8",
+            "color": P.SLATE_300,
             "count": remainder,
         }
         if mode != "ARTICLE":

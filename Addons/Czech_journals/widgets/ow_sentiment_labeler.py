@@ -12,6 +12,7 @@ from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.widgets.sentiment.main_panel import setup_sentiment_ui
 from Addons.Czech_journals.widgets.sentiment.workers import SentimentDownloadWorker, SentimentInferenceWorker
 from Addons.Czech_journals.utils.models import is_sentiment_model_available
+from Addons.Czech_journals.widgets.common.style import P
 
 WIDGETS_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -81,7 +82,7 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         if missing:
             if hasattr(self, "status_lbl"):
                 self.status_lbl.setText(f"Missing models: {', '.join(missing)}")
-                self.status_lbl.setStyleSheet("color: #d9534f; font-weight: bold;")
+                self.status_lbl.setStyleSheet(f"color: {P.DANGER}; font-weight: bold;")
             if hasattr(self, "download_btn"):
                 self.download_btn.setVisible(True)
                 self.download_btn.setEnabled(True)
@@ -89,7 +90,7 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         else:
             if hasattr(self, "status_lbl"):
                 self.status_lbl.setText("Selected models ready for inference.")
-                self.status_lbl.setStyleSheet("color: #3c763d; font-weight: bold;")
+                self.status_lbl.setStyleSheet(f"color: {P.GREEN_700}; font-weight: bold;")
             if hasattr(self, "download_btn"):
                 self.download_btn.setVisible(False)
             return True

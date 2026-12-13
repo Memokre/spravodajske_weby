@@ -15,6 +15,7 @@ from Addons.Czech_journals.widgets.news_scraper.stats_tab import (
     StatsWorker,
     NumericTableWidgetItem,
 )
+from Addons.Czech_journals.widgets.common.style import P
 
 
 class ArticleMaintenanceTab(QWidget):
@@ -35,7 +36,7 @@ class ArticleMaintenanceTab(QWidget):
         self.lbl_articles_total = QLabel("Total Articles: 0")
         self.lbl_articles_total.setStyleSheet("font-size: 13px; font-weight: bold;")
         self.lbl_articles_cached = QLabel("Cached: 0 (0.0%)")
-        self.lbl_articles_cached.setStyleSheet("font-size: 13px; font-weight: bold; color: #2e7d32;")
+        self.lbl_articles_cached.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {P.GREEN_700};")
         self.btn_refresh = QPushButton("REFRESH")
         self.btn_refresh.setFixedHeight(28)
         self.btn_refresh.clicked.connect(self.refresh_all)
@@ -142,8 +143,8 @@ class ArticleMaintenanceTab(QWidget):
         self.btn_delete = QPushButton("DELETE SELECTED")
         self.btn_delete.setFixedHeight(40)
         self.btn_delete.setStyleSheet(
-            "QPushButton { font-weight: bold; background-color: #f44336; color: white; border-radius: 4px; font-size: 13px; } "
-            "QPushButton:hover { background-color: #d32f2f; }"
+            f"QPushButton {{ font-weight: bold; background-color: {P.DANGER}; color: white; border-radius: 4px; font-size: 13px; }} "
+            f"QPushButton:hover {{ background-color: {P.DANGER}; }}"
         )
         self.btn_delete.clicked.connect(self.delete_selected_data)
         box_del.layout().addWidget(self.btn_delete)

@@ -1,6 +1,7 @@
 import numpy as np
 from AnyQt.QtCore import Qt, QAbstractTableModel, QModelIndex
 from AnyQt.QtWidgets import QWidget, QHBoxLayout, QLabel, QCheckBox
+from Addons.Czech_journals.widgets.common.style import P
 
 class FastTablePreviewModel(QAbstractTableModel):
     def __init__(self, parent=None):
@@ -66,24 +67,24 @@ class FeatureBadgeItemWidget(QWidget):
         layout.addWidget(self.chk)
 
         colors = {
-            "S": ("#e0f2fe", "#0369a1"),
-            "N": ("#dcfce7", "#15803d"),
-            "T": ("#ede9fe", "#6d28d9"),
-            "C": ("#fef3c7", "#b45309")
+            "S": (P.BLUE_100, P.INDIGO_800),
+            "N": (P.TAG_ORG_BG, P.GREEN_700),
+            "T": (P.PURPLE_100, P.INDIGO_800),
+            "C": (P.WARNING_BG, P.AMBER_700)
         }
-        bg, fg = colors.get(var_type_code, ("#f1f5f9", "#475569"))
+        bg, fg = colors.get(var_type_code, (P.SLATE_100, P.SLATE_500))
 
         lbl_badge = QLabel(f" {var_type_code} ")
         lbl_badge.setStyleSheet(f"font-size: 10px; font-weight: bold; background: {bg}; color: {fg}; border-radius: 3px; padding: 1px 3px;")
         layout.addWidget(lbl_badge)
 
         self.lbl_name = QLabel(var_name)
-        self.lbl_name.setStyleSheet("font-size: 11px; color: #1e293b; font-weight: 500;")
+        self.lbl_name.setStyleSheet(f"font-size: 11px; color: {P.SLATE_800}; font-weight: 500;")
         layout.addWidget(self.lbl_name)
 
         if group_tag:
             lbl_group = QLabel(f"[{group_tag}]")
-            lbl_group.setStyleSheet("font-size: 9px; color: #94a3b8; padding-left: 2px;")
+            lbl_group.setStyleSheet(f"font-size: 9px; color: {P.SLATE_300}; padding-left: 2px;")
             layout.addWidget(lbl_group)
 
         layout.addStretch()

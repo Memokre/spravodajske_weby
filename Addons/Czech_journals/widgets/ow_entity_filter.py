@@ -19,6 +19,7 @@ from Addons.Czech_journals.widgets.entity_filter.workers import (
     EntityExtractWorker,
     EntityFilterWorker
 )
+from Addons.Czech_journals.widgets.common.style import P
 
 def build_selected_entities_table(selected_names, entity_type_map, entities_data):
     if not selected_names:
@@ -91,13 +92,13 @@ class OWEntityFilter(CzechJournalsWidgetBase):
 
         left_frame = QFrame()
         left_frame.setFrameShape(QFrame.StyledPanel)
-        left_frame.setStyleSheet("QFrame { border: 1px solid #e2e8f0; border-radius: 6px; background: white; }")
+        left_frame.setStyleSheet(f"QFrame {{ border: 1px solid {P.SLATE_200}; border-radius: 6px; background: white; }}")
         left_layout = QVBoxLayout(left_frame)
         left_layout.setContentsMargins(6, 6, 6, 6)
         left_layout.setSpacing(4)
 
         header_lbl = QLabel("Named Entities (NER)")
-        header_lbl.setStyleSheet("font-weight: bold; font-size: 12px; color: #1e293b; border: none;")
+        header_lbl.setStyleSheet(f"font-weight: bold; font-size: 12px; color: {P.SLATE_800}; border: none;")
         left_layout.addWidget(header_lbl)
 
         self.ner_selector = NERSelectorWidget(
@@ -113,7 +114,7 @@ class OWEntityFilter(CzechJournalsWidgetBase):
         filter_mode_row = QHBoxLayout()
         self.cb_filter_entity_lists = QCheckBox("Also filter entity lists (cleanup unselected)")
         self.cb_filter_entity_lists.setChecked(self.filter_entity_lists)
-        self.cb_filter_entity_lists.setStyleSheet("font-size: 10px; color: #475569;")
+        self.cb_filter_entity_lists.setStyleSheet(f"font-size: 10px; color: {P.SLATE_500};")
         self.cb_filter_entity_lists.setToolTip("When checked, unselected entities are removed from metadata columns and JSON in matching articles.")
         self.cb_filter_entity_lists.toggled.connect(self._on_filter_entity_lists_toggled)
         filter_mode_row.addWidget(self.cb_filter_entity_lists, 1)

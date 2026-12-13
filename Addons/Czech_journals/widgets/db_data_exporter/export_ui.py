@@ -7,7 +7,7 @@ from AnyQt.QtWidgets import (
 from AnyQt.QtCore import QDate, Qt, pyqtSignal
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.db_data_exporter.toggle_dropdown import ToggleDropdown
-from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_info, style_button_utility
+from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_info, style_button_utility, P
 
 
 class SearchableChecklist(QWidget):
@@ -26,7 +26,7 @@ class SearchableChecklist(QWidget):
         hdr.setSpacing(4)
         self.lbl_title = QLabel(f"<b>{title}</b>")
         self.lbl_count = QLabel("0 / 0")
-        self.lbl_count.setStyleSheet("color: #64748B; font-size: 11px;")
+        self.lbl_count.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px;")
         self.btn_all = QPushButton("All")
         self.btn_all.setFixedHeight(20)
         self.btn_all.clicked.connect(lambda: self._set_all(True))

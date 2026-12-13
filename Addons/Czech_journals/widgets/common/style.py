@@ -2,9 +2,57 @@ import hashlib
 from AnyQt.QtWidgets import QPushButton, QListWidget, QLabel
 
 
+def _mix_hex(hex_a: str, hex_b: str, t: float) -> str:
+    a = hex_a.lstrip("#")
+    b = hex_b.lstrip("#")
+    r1, g1, b1 = int(a[0:2], 16), int(a[2:4], 16), int(a[4:6], 16)
+    r2, g2, b2 = int(b[0:2], 16), int(b[2:4], 16), int(b[4:6], 16)
+    r = round(r1 + (r2 - r1) * t)
+    g = round(g1 + (g2 - g1) * t)
+    bl = round(b1 + (b2 - b1) * t)
+    return f"#{r:02x}{g:02x}{bl:02x}"
+
+
+def color_branch(core_hex: str) -> dict:
+    return {
+        "tint": _mix_hex(core_hex, "#ffffff", 0.88),
+        "soft": _mix_hex(core_hex, "#ffffff", 0.72),
+        "base": core_hex,
+        "dark": _mix_hex(core_hex, "#0f172a", 0.42),
+    }
+
+
+CORE_GROUP_COLORS = {
+    "blue": "#3b82f6",
+    "emerald": "#10b981",
+    "amber": "#f59e0b",
+    "red": "#ef4444",
+    "violet": "#8b5cf6",
+    "pink": "#ec4899",
+    "cyan": "#06b6d4",
+    "orange": "#f97316",
+    "teal": "#14b8a6",
+    "indigo": "#6366f1",
+    "lime": "#84cc16",
+    "rose": "#e11d48",
+    "sky": "#0284c7",
+    "purple": "#a855f7",
+    "fuchsia": "#c026d3",
+    "slate": "#64748b",
+}
+
+GROUP_BRANCHES = {name: color_branch(hx) for name, hx in CORE_GROUP_COLORS.items()}
+GROUP_COLORS = [b["base"] for b in GROUP_BRANCHES.values()]
+
+
+def get_group_color(index: int, shade: str = "base") -> str:
+    names = list(GROUP_BRANCHES.keys())
+    branch = GROUP_BRANCHES[names[index % len(names)]]
+    return branch.get(shade, branch["base"])
+
+
 class _Palette:
     ACCENT = "#ea580c"
-    ACCENT_HOVER = "#c2410c"
     ACCENT_LIGHT = "palette(highlight)"
     ACCENT_LIGHT_HOVER = "palette(midlight)"
 
@@ -13,7 +61,6 @@ class _Palette:
     BG_MUTED = "palette(button)"
 
     BORDER = "palette(mid)"
-    BORDER_LIGHT = "palette(midlight)"
     BORDER_ROW = "palette(midlight)"
 
     TEXT_STRONG = "palette(window-text)"
@@ -23,43 +70,66 @@ class _Palette:
     TEXT_DISABLED = "palette(mid)"
 
     DANGER = "#ef4444"
-    DANGER_HOVER = "#dc2626"
-    DANGER_LIGHT = "#fee2e2"
     INFO = "#2563eb"
-    INFO_HOVER = "#1d4ed8"
     WARNING_BG = "#fff7ed"
-    UTILITY = "#475569"
-    UTILITY_HOVER = "#334155"
 
     IGNORE_ICON = "palette(mid)"
 
-    TAG_PER_BG = "#e0e7ff"
-    TAG_PER_FG = "#4338ca"
-    TAG_ORG_BG = "#d1fae5"
-    TAG_ORG_FG = "#065f46"
-    TAG_LOC_BG = "#fef3c7"
-    TAG_LOC_FG = "#92400e"
-    TAG_MISC_BG = "#f1f5f9"
-    TAG_MISC_FG = "#475569"
+    TAG_PER_BG = GROUP_BRANCHES["indigo"]["tint"]
+    TAG_ORG_BG = GROUP_BRANCHES["emerald"]["tint"]
 
     DISABLED_BG = "palette(midlight)"
     DISABLED_FG = "palette(mid)"
+
+    WHITE = "#ffffff"
+    SLATE_100 = "#f1f5f9"
+    SLATE_200 = "#e2e8f0"
+    SLATE_300 = "#cbd5e1"
+    SLATE_500 = "#64748b"
+    SLATE_800 = "#1e293b"
+
+    BLUE_100 = GROUP_BRANCHES["blue"]["tint"]
+    BLUE_200 = GROUP_BRANCHES["blue"]["soft"]
+
+    SKY_600 = CORE_GROUP_COLORS["sky"]
+
+    TEAL_500 = CORE_GROUP_COLORS["teal"]
+
+    INDIGO_500 = CORE_GROUP_COLORS["indigo"]
+    INDIGO_800 = GROUP_BRANCHES["indigo"]["dark"]
+
+    PURPLE_100 = GROUP_BRANCHES["purple"]["tint"]
+    PURPLE_200 = GROUP_BRANCHES["purple"]["soft"]
+    PURPLE_500 = CORE_GROUP_COLORS["purple"]
+
+    FUCHSIA_800 = GROUP_BRANCHES["fuchsia"]["dark"]
+
+    PINK_500 = CORE_GROUP_COLORS["pink"]
+
+    RED_50 = GROUP_BRANCHES["red"]["tint"]
+    RED_200 = GROUP_BRANCHES["red"]["soft"]
+    RED_700 = GROUP_BRANCHES["red"]["dark"]
+
+    AMBER_500 = CORE_GROUP_COLORS["amber"]
+    AMBER_700 = GROUP_BRANCHES["amber"]["dark"]
+    LIME_500 = CORE_GROUP_COLORS["lime"]
+
+    EMERALD_500 = CORE_GROUP_COLORS["emerald"]
+
+    GREEN_700 = GROUP_BRANCHES["emerald"]["dark"]
 
 
 P = _Palette()
 
 TAG_COLORS = {
-    "PER": (P.TAG_PER_BG, P.TAG_PER_FG),
-    "ORG": (P.TAG_ORG_BG, P.TAG_ORG_FG),
-    "LOC": (P.TAG_LOC_BG, P.TAG_LOC_FG),
-    "MISC": (P.TAG_MISC_BG, P.TAG_MISC_FG),
+    "PER": (P.TAG_PER_BG, P.INDIGO_800),
+    "ORG": (P.TAG_ORG_BG, P.GREEN_700),
+    "LOC": (P.WARNING_BG, P.AMBER_700),
+    "MISC": (P.SLATE_100, P.SLATE_500),
 }
 
 TOPIC_COLORS = [
-    "#fecaca", "#fed7aa", "#fde68a", "#d9f99d",
-    "#bbf7d0", "#a7f3d0", "#99f6e4", "#a5f3fc",
-    "#bae6fd", "#bfdbfe", "#c7d2fe", "#ddd6fe",
-    "#e9d5ff", "#fbcfe8", "#fecdd3", "#fef08a",
+    b["soft"] for name, b in GROUP_BRANCHES.items() if name != "slate"
 ]
 
 
@@ -181,7 +251,7 @@ def style_button_primary(btn: QPushButton, font_size: int = 14) -> None:
             border: none;
         }}
         QPushButton:hover {{
-            background-color: {P.ACCENT_HOVER};
+            background-color: {P.ACCENT};
         }}
         QPushButton:disabled {{
             background-color: {P.DISABLED_BG};
@@ -232,7 +302,7 @@ def style_button_icon_add(btn: QPushButton) -> None:
             border: none;
         }}
         QPushButton:hover {{
-            background: {P.ACCENT_HOVER};
+            background: {P.ACCENT};
         }}
     """)
 
@@ -283,7 +353,7 @@ def style_button_delete(btn: QPushButton) -> None:
             padding-bottom: 3px;
         }}
         QPushButton:hover {{
-            background: {P.DANGER_LIGHT};
+            background: {P.RED_50};
             border-radius: 10px;
         }}
     """)
@@ -300,14 +370,14 @@ def label_style_caption(lbl: QLabel) -> None:
 def style_button_info(btn: QPushButton, font_size: int = 13) -> None:
     btn.setStyleSheet(
         f"QPushButton {{ font-weight: bold; background-color: {P.INFO}; color: white; border-radius: 4px; font-size: {font_size}px; }} "
-        f"QPushButton:hover {{ background-color: {P.INFO_HOVER}; }}"
+        f"QPushButton:hover {{ background-color: {P.INFO}; }}"
     )
 
 
 def style_button_danger(btn: QPushButton, font_size: int = 12) -> None:
     btn.setStyleSheet(
         f"QPushButton {{ font-weight: bold; background-color: {P.DANGER}; color: white; border-radius: 4px; font-size: {font_size}px; }} "
-        f"QPushButton:hover {{ background-color: {P.DANGER_HOVER}; }}"
+        f"QPushButton:hover {{ background-color: {P.DANGER}; }}"
     )
 
 
@@ -321,6 +391,6 @@ def style_button_outline_warning(btn: QPushButton) -> None:
 
 def style_button_utility(btn: QPushButton, font_size: int = 18) -> None:
     btn.setStyleSheet(
-        f"QPushButton {{ background-color: {P.UTILITY}; color: white; border-radius: 4px; font-size: {font_size}px; }} "
-        f"QPushButton:hover {{ background-color: {P.UTILITY_HOVER}; }}"
+        f"QPushButton {{ background-color: {P.SLATE_500}; color: white; border-radius: 4px; font-size: {font_size}px; }} "
+        f"QPushButton:hover {{ background-color: {P.SLATE_500}; }}"
     )

@@ -7,6 +7,7 @@ from AnyQt.QtCore import QUrl
 from AnyQt.QtGui import QDesktopServices, QIcon, QTextDocument
 
 from .html_renderer import render_article_html
+from Addons.Czech_journals.widgets.common.style import P
 
 
 class BaseInspectorTab(QWidget):
@@ -34,7 +35,7 @@ class BaseInspectorTab(QWidget):
 
         header_row = QHBoxLayout()
         icon_lbl = QLabel("!")
-        icon_lbl.setStyleSheet("font-size: 20px; font-weight: bold; color: #b45309; background: transparent; border: none;")
+        icon_lbl.setStyleSheet(f"font-size: 20px; font-weight: bold; color: {P.AMBER_700}; background: transparent; border: none;")
         header_row.addWidget(icon_lbl)
 
         txt_col = QVBoxLayout()
@@ -115,7 +116,7 @@ class ArticleTextTab(BaseInspectorTab):
         self.current_article = article_data
         self.corpus_caps = corpus_caps
         if not article_data:
-            self.browser.setHtml("<p style='padding: 20px; color: #94a3b8;'>No article selected.</p>")
+            self.browser.setHtml(f"<p style='padding: 20px; color: {P.SLATE_300};'>No article selected.</p>")
             return
 
         mode = "entities"

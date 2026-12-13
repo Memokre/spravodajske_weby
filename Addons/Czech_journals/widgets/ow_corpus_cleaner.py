@@ -18,6 +18,7 @@ from Addons.Czech_journals.utils.signals import Corpus
 
 from Addons.Czech_journals.widgets.corpus_cleaner.cleaner_worker import CleanerWorker, PosTagDiscoveryWorker
 from Addons.Czech_journals.widgets.corpus_cleaner.pos_dropdown import PosTagDropdown
+from Addons.Czech_journals.widgets.common.style import P
 
 class OWCorpusCleaner(CzechJournalsBaseWidget):
     name = "Corpus Cleaner"
@@ -70,7 +71,7 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
         gui.checkBox(box_filter, self, "apply_bigrams", "Apply Known Bigrams", callback=self.on_settings_changed)
 
         lbl_pos = QLabel("Allowed POS Tags:")
-        lbl_pos.setStyleSheet("font-size: 11px; color: #334155; font-weight: bold; margin-top: 6px;")
+        lbl_pos.setStyleSheet(f"font-size: 11px; color: {P.SLATE_500}; font-weight: bold; margin-top: 6px;")
         box_filter.layout().addWidget(lbl_pos)
 
         self.dropdown_pos = PosTagDropdown(

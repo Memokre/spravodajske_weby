@@ -3,7 +3,7 @@ from AnyQt.QtWidgets import (
 )
 from AnyQt.QtCore import Qt
 from Orange.widgets import gui
-from Addons.Czech_journals.widgets.common.style import style_button_danger
+from Addons.Czech_journals.widgets.common.style import style_button_danger, P
 
 class OnStartTab(QWidget):
     def __init__(self, parent_tab, main_widget):
@@ -74,7 +74,7 @@ class OnStartTab(QWidget):
                     timeframe = f"{s_str} to {e_str}"
                 else:
                     timeframe = "All Data"
-            self.lbl_timeframe.setText(f"<b>Timeframe:</b> <span style='font-size: 13px; font-weight: bold; color: #1565C0;'>📅 {timeframe}</span>")
+            self.lbl_timeframe.setText(f"<b>Timeframe:</b> <span style='font-size: 13px; font-weight: bold; color: {P.INDIGO_800};'>📅 {timeframe}</span>")
             self.lbl_timeframe.setVisible(True)
 
             limit = settings.get("limit", 100)

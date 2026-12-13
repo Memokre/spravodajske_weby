@@ -164,7 +164,7 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
     def build_action_button(self, text: str, color_hex: str = None) -> QPushButton:
         btn = QPushButton(text)
         bg = color_hex or P.ACCENT
-        hover = P.ACCENT_HOVER if not color_hex else bg
+        hover = P.ACCENT if not color_hex else bg
         style = f"""
             QPushButton {{
                 background-color: {bg};

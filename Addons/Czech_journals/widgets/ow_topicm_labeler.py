@@ -24,6 +24,7 @@ from Addons.Czech_journals.utils.models import (
     discover_topic_models,
     is_model_downloaded
 )
+from Addons.Czech_journals.widgets.common.style import P
 
 WIDGETS_DIR = os.path.dirname(__file__)
 ADDON_ROOT = os.path.abspath(os.path.join(WIDGETS_DIR, '..'))
@@ -92,7 +93,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         box.layout().addWidget(self.status_lbl)
 
         self.download_btn = QPushButton("Download Model")
-        self.download_btn.setStyleSheet("background-color: #2b5797; color: white; padding: 6px; border-radius: 4px; font-weight: bold;")
+        self.download_btn.setStyleSheet(f"background-color: {P.INFO}; color: white; padding: 6px; border-radius: 4px; font-weight: bold;")
         self.download_btn.clicked.connect(self.start_model_download)
         self.download_btn.setVisible(False)
         box.layout().addWidget(self.download_btn)
@@ -175,12 +176,12 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
 
         downloaded = is_model_downloaded(selected_name)
         if downloaded:
-            self.status_lbl.setText('<span style="color: #4CAF50; font-size: 13px;">●</span> Model ready locally')
+            self.status_lbl.setText(f'<span style="color: {P.EMERALD_500}; font-size: 13px;">●</span> Model ready locally')
             self.status_lbl.setStyleSheet("font-size: 11px; font-weight: 500; padding: 4px 0;")
             self.download_btn.setVisible(False)
             self.apply_btn.setEnabled(True)
         else:
-            self.status_lbl.setText('<span style="color: #F44336; font-size: 13px;">●</span> Model not downloaded')
+            self.status_lbl.setText(f'<span style="color: {P.DANGER}; font-size: 13px;">●</span> Model not downloaded')
             self.status_lbl.setStyleSheet("font-size: 11px; font-weight: 500; padding: 4px 0;")
             self.download_btn.setText(f"Download {selected_name}")
             self.download_btn.setVisible(True)
@@ -201,7 +202,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         self.download_btn.setEnabled(False)
         self.download_progress.setVisible(True)
         self.download_progress.setValue(0)
-        self.status_lbl.setText(f'<span style="color: #2196F3; font-size: 13px;">●</span> Downloading {model_name} from Hugging Face...')
+        self.status_lbl.setText(f'<span style="color: {P.INFO}; font-size: 13px;">●</span> Downloading {model_name} from Hugging Face...')
 
         self.downloader = TopicModelDownloadWorker(model_name, hf_repo, hf_folder)
         self.downloader.progress.connect(self.download_progress.setValue)

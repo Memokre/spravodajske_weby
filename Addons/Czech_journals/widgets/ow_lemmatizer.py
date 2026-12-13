@@ -12,6 +12,7 @@ from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.widgets.common.download_worker import SubprocessDownloadWorker
 from Addons.Czech_journals.widgets.lemmatizer.main_tab import LemmatizerLogic
 from Addons.Czech_journals.utils.models.stanza_utils import clear_stanza_locks
+from Addons.Czech_journals.widgets.common.style import P
 
 class LemmatizerWorker(QThread):
     finished = pyqtSignal(object)
@@ -99,7 +100,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
 
         self.download_btn = QPushButton("Download Stanza Czech Model")
         self.download_btn.setStyleSheet(
-            "background-color: #2b5797; color: white; padding: 6px; border-radius: 4px; font-weight: bold;"
+            f"background-color: {P.INFO}; color: white; padding: 6px; border-radius: 4px; font-weight: bold;"
         )
         self.download_btn.clicked.connect(self.start_manual_download)
         self.download_btn.setVisible(False)
@@ -126,12 +127,12 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
 
     def update_model_status_ui(self):
         if self._is_stanza_ready():
-            self.status_lbl.setText('<span style="color: #4CAF50; font-size: 13px;">●</span> Stanza Czech model ready locally')
+            self.status_lbl.setText(f'<span style="color: {P.EMERALD_500}; font-size: 13px;">●</span> Stanza Czech model ready locally')
             self.download_btn.setVisible(False)
             if self.corpus is not None:
                 self.apply_btn.setEnabled(True)
         else:
-            self.status_lbl.setText('<span style="color: #F44336; font-size: 13px;">●</span> Stanza Czech model not downloaded')
+            self.status_lbl.setText(f'<span style="color: {P.DANGER}; font-size: 13px;">●</span> Stanza Czech model not downloaded')
             self.download_btn.setVisible(True)
             self.apply_btn.setEnabled(False)
 
@@ -139,7 +140,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         self.download_btn.setEnabled(False)
         self.download_progress.setVisible(True)
         self.download_progress.setValue(0)
-        self.status_lbl.setText('<span style="color: #2196F3; font-size: 13px;">●</span> Downloading Stanza Czech model...')
+        self.status_lbl.setText(f'<span style="color: {P.INFO}; font-size: 13px;">●</span> Downloading Stanza Czech model...')
         checker_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lemmatizer", "stanza_checker.py")
         self.downloader = SubprocessDownloadWorker("cs", checker_script)
         self.downloader.progress.connect(self.download_progress.setValue)

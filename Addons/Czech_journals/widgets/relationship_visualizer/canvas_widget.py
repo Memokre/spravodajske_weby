@@ -10,6 +10,7 @@ from AnyQt.QtCore import (
 )
 
 from .svg_generator import NODE_COLORS, PATH_COLORS
+from Addons.Czech_journals.widgets.common.style import P
 
 class InteractiveGraphCanvas(QWidget):
     nodeClicked = pyqtSignal(str)
@@ -192,11 +193,11 @@ class InteractiveGraphCanvas(QWidget):
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setRenderHint(QPainter.TextAntialiasing)
 
-        bg_color = QColor("#0f172a" if self.dark_mode else "#ffffff")
+        bg_color = QColor(P.SLATE_800 if self.dark_mode else P.WHITE)
         painter.fillRect(self.rect(), bg_color)
 
         if not self.graph or not self.positions:
-            painter.setPen(QColor("#94a3b8"))
+            painter.setPen(QColor(P.SLATE_300))
             painter.setFont(QFont("Arial", 12))
             painter.drawText(self.rect(), Qt.AlignCenter, "Connect Relationships or Nodes to visualize graph")
             return
@@ -209,8 +210,8 @@ class InteractiveGraphCanvas(QWidget):
         painter.scale(self.zoom, self.zoom)
         painter.translate(-600.0, -400.0)
 
-        edge_color = QColor("#475569" if self.dark_mode else "#cbd5e1")
-        active_edge_color = QColor("#38bdf8" if self.dark_mode else "#0284c7")
+        edge_color = QColor(P.SLATE_500 if self.dark_mode else P.SLATE_300)
+        active_edge_color = QColor(P.SKY_600 if self.dark_mode else P.SKY_600)
 
         selected_set = set(self.selected_nodes)
         has_focus = bool(selected_set or self.hovered_node)
@@ -272,7 +273,7 @@ class InteractiveGraphCanvas(QWidget):
         degrees = dict(self.graph.degree())
         max_deg = max(degrees.values()) if degrees else 1
 
-        label_pen = QColor("#f8fafc" if self.dark_mode else "#0f172a")
+        label_pen = QColor(P.SLATE_100 if self.dark_mode else P.SLATE_800)
         font_label = QFont("Arial", 9, QFont.Bold)
         painter.setFont(font_label)
         fm = QFontMetrics(font_label)
@@ -305,22 +306,22 @@ class InteractiveGraphCanvas(QWidget):
                 painter.setPen(QPen(QColor(16, 185, 129, 90), 8.0))
                 painter.setBrush(Qt.NoBrush)
                 painter.drawEllipse(QPointF(x, y), r + 4, r + 4)
-                painter.setPen(QPen(QColor("#10b981"), 3.5))
+                painter.setPen(QPen(QColor(P.EMERALD_500), 3.5))
                 painter.setBrush(QBrush(node_color))
                 painter.drawEllipse(QPointF(x, y), r + 2, r + 2)
             elif is_finish:
                 painter.setPen(QPen(QColor(239, 68, 68, 90), 8.0))
                 painter.setBrush(Qt.NoBrush)
                 painter.drawEllipse(QPointF(x, y), r + 4, r + 4)
-                painter.setPen(QPen(QColor("#ef4444"), 3.5))
+                painter.setPen(QPen(QColor(P.DANGER), 3.5))
                 painter.setBrush(QBrush(node_color))
                 painter.drawEllipse(QPointF(x, y), r + 2, r + 2)
             elif is_focus:
-                painter.setPen(QPen(QColor("#f59e0b"), 3.5))
+                painter.setPen(QPen(QColor(P.AMBER_500), 3.5))
                 painter.setBrush(QBrush(node_color))
                 painter.drawEllipse(QPointF(x, y), r + 3, r + 3)
             elif is_neighbor:
-                painter.setPen(QPen(QColor("#38bdf8"), 2.5))
+                painter.setPen(QPen(QColor(P.SKY_600), 2.5))
                 painter.setBrush(QBrush(node_color))
                 painter.drawEllipse(QPointF(x, y), r + 1, r + 1)
             elif not is_type_highlighted:

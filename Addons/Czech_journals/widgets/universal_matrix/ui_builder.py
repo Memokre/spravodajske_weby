@@ -6,6 +6,7 @@ from AnyQt.QtCore import Qt
 from AnyQt.QtWebEngineWidgets import QWebEngineView
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.common.web_utils import BridgeWebPage
+from Addons.Czech_journals.widgets.common.style import P
 
 
 def build_matrix_ui(widget):
@@ -25,7 +26,7 @@ def build_matrix_ui(widget):
     box_axes = gui.widgetBox(widget.sidebar, "Matrix Dimensions")
 
     lbl_row = QLabel("Row Dimension (Y):")
-    lbl_row.setStyleSheet("font-weight: bold; color: #1e293b; margin-top: 4px;")
+    lbl_row.setStyleSheet(f"font-weight: bold; color: {P.SLATE_800}; margin-top: 4px;")
     box_axes.layout().addWidget(lbl_row)
 
     widget.combo_row = QComboBox()
@@ -34,7 +35,7 @@ def build_matrix_ui(widget):
     box_axes.layout().addWidget(widget.combo_row)
 
     lbl_col = QLabel("Column Dimension (X):")
-    lbl_col.setStyleSheet("font-weight: bold; color: #1e293b; margin-top: 8px;")
+    lbl_col.setStyleSheet(f"font-weight: bold; color: {P.SLATE_800}; margin-top: 8px;")
     box_axes.layout().addWidget(lbl_col)
 
     widget.combo_col = QComboBox()
@@ -45,7 +46,7 @@ def build_matrix_ui(widget):
     box_metric = gui.widgetBox(widget.sidebar, "Metric")
 
     lbl_metric = QLabel("Cell Value:")
-    lbl_metric.setStyleSheet("font-size: 11px; color: #475569;")
+    lbl_metric.setStyleSheet(f"font-size: 11px; color: {P.SLATE_500};")
     box_metric.layout().addWidget(lbl_metric)
 
     widget.combo_metric = QComboBox()
@@ -64,7 +65,7 @@ def build_matrix_ui(widget):
     sym_layout = QHBoxLayout(widget.container_sym_size)
     sym_layout.setContentsMargins(0, 0, 0, 0)
     lbl_size = QLabel("Matrix Size:")
-    lbl_size.setStyleSheet("font-size: 11px; color: #475569;")
+    lbl_size.setStyleSheet(f"font-size: 11px; color: {P.SLATE_500};")
     widget.spin_matrix_size = QSpinBox()
     widget.spin_matrix_size.setRange(3, 10000)
     widget.spin_matrix_size.setValue(widget.matrix_size)
@@ -80,7 +81,7 @@ def build_matrix_ui(widget):
 
     hbox_row_size = QHBoxLayout()
     lbl_row_size = QLabel("Row Size (Y):")
-    lbl_row_size.setStyleSheet("font-size: 11px; color: #475569;")
+    lbl_row_size.setStyleSheet(f"font-size: 11px; color: {P.SLATE_500};")
     widget.spin_row_size = QSpinBox()
     widget.spin_row_size.setRange(3, 10000)
     widget.spin_row_size.setValue(widget.row_size)
@@ -91,7 +92,7 @@ def build_matrix_ui(widget):
 
     hbox_col_size = QHBoxLayout()
     lbl_col_size = QLabel("Col Size (X):")
-    lbl_col_size.setStyleSheet("font-size: 11px; color: #475569;")
+    lbl_col_size.setStyleSheet(f"font-size: 11px; color: {P.SLATE_500};")
     widget.spin_col_size = QSpinBox()
     widget.spin_col_size.setRange(3, 10000)
     widget.spin_col_size.setValue(widget.col_size)
@@ -104,7 +105,7 @@ def build_matrix_ui(widget):
 
     hbox_min = QHBoxLayout()
     lbl_min = QLabel("Min Cell Count:")
-    lbl_min.setStyleSheet("font-size: 11px; color: #475569;")
+    lbl_min.setStyleSheet(f"font-size: 11px; color: {P.SLATE_500};")
     widget.spin_min = QSpinBox()
     widget.spin_min.setRange(1, 1000)
     widget.spin_min.setValue(widget.min_cell_count)
@@ -135,7 +136,7 @@ def build_matrix_ui(widget):
 
     widget.lbl_empty = QLabel("Connect a Corpus to build cross-tabulation matrix.")
     widget.lbl_empty.setAlignment(Qt.AlignCenter)
-    widget.lbl_empty.setStyleSheet("color: #94a3b8; font-size: 14pt;")
+    widget.lbl_empty.setStyleSheet(f"color: {P.SLATE_300}; font-size: 14pt;")
     widget.vis_layout.addWidget(widget.lbl_empty)
 
     widget.main_h_layout.addWidget(widget.vis_area, stretch=1)

@@ -1,5 +1,6 @@
 from AnyQt.QtWidgets import QPushButton, QProgressBar, QLabel
 from Orange.widgets import gui
+from Addons.Czech_journals.widgets.common.style import P
 
 
 def build_tasks_box(widget):
@@ -34,12 +35,12 @@ def build_tasks_box(widget):
 def build_model_status_box(widget):
     box_model_status = gui.widgetBox(widget.controls_panel, "Model Status & Download")
     widget.status_lbl = QLabel("Checking model status...")
-    widget.status_lbl.setStyleSheet("color: #555; font-size: 11px; padding: 4px 0;")
+    widget.status_lbl.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px; padding: 4px 0;")
     box_model_status.layout().addWidget(widget.status_lbl)
 
     widget.download_btn = QPushButton("Download Missing Models")
     widget.download_btn.setStyleSheet(
-        "background-color: #2b5797; color: white; padding: 6px; border-radius: 4px; font-weight: bold;"
+        f"background-color: {P.INFO}; color: white; padding: 6px; border-radius: 4px; font-weight: bold;"
     )
     widget.download_btn.clicked.connect(widget.start_manual_download)
     widget.download_btn.setVisible(False)

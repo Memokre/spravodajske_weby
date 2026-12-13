@@ -5,7 +5,7 @@ from AnyQt.QtWidgets import (
 from AnyQt.QtCore import QThread, pyqtSignal
 from Orange.widgets import gui
 from Addons.Czech_journals.utils import database
-from Addons.Czech_journals.widgets.common.style import style_button_outline_warning
+from Addons.Czech_journals.widgets.common.style import style_button_outline_warning, P
 
 
 class VacuumWorker(QThread):
@@ -35,11 +35,11 @@ class MaintenanceTab(QWidget):
 
         box_size = gui.widgetBox(self, "Database Storage")
         self.lbl_file_size = QLabel("Current Database File Size: Calculating...")
-        self.lbl_file_size.setStyleSheet("font-size: 13px; font-weight: bold; color: #333;")
+        self.lbl_file_size.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {P.SLATE_800};")
         box_size.layout().addWidget(self.lbl_file_size)
 
         self.lbl_cache_stats = QLabel("Stanza Word Cache: ... | Model Cache: ...")
-        self.lbl_cache_stats.setStyleSheet("font-size: 12px; color: #555;")
+        self.lbl_cache_stats.setStyleSheet(f"font-size: 12px; color: {P.SLATE_500};")
         box_size.layout().addWidget(self.lbl_cache_stats)
         layout.addWidget(box_size)
 
@@ -49,49 +49,49 @@ class MaintenanceTab(QWidget):
 
         self.btn_clear_stanza = QPushButton("Clear Stanza Word Cache")
         self.btn_clear_stanza.setFixedHeight(28)
-        self.btn_clear_stanza.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
+        self.btn_clear_stanza.setStyleSheet(f"background-color: {P.SLATE_100}; border: 1px solid {P.SLATE_300}; border-radius: 4px; font-weight: 500;")
         self.btn_clear_stanza.clicked.connect(lambda: self.confirm_cache_clear("stanza"))
         btn_grid.addWidget(self.btn_clear_stanza, 0, 0, 1, 2)
 
         self.btn_clear_ner = QPushButton("Clear NER Predictions")
         self.btn_clear_ner.setFixedHeight(28)
-        self.btn_clear_ner.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
+        self.btn_clear_ner.setStyleSheet(f"background-color: {P.SLATE_100}; border: 1px solid {P.SLATE_300}; border-radius: 4px; font-weight: 500;")
         self.btn_clear_ner.clicked.connect(lambda: self.confirm_cache_clear("ner"))
         btn_grid.addWidget(self.btn_clear_ner, 1, 0)
 
         self.btn_clear_sentiment = QPushButton("Clear Sentiment Predictions")
         self.btn_clear_sentiment.setFixedHeight(28)
-        self.btn_clear_sentiment.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
+        self.btn_clear_sentiment.setStyleSheet(f"background-color: {P.SLATE_100}; border: 1px solid {P.SLATE_300}; border-radius: 4px; font-weight: 500;")
         self.btn_clear_sentiment.clicked.connect(lambda: self.confirm_cache_clear("sentiment"))
         btn_grid.addWidget(self.btn_clear_sentiment, 1, 1)
 
         self.btn_clear_topics = QPushButton("Clear Topic Predictions")
         self.btn_clear_topics.setFixedHeight(28)
-        self.btn_clear_topics.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
+        self.btn_clear_topics.setStyleSheet(f"background-color: {P.SLATE_100}; border: 1px solid {P.SLATE_300}; border-radius: 4px; font-weight: 500;")
         self.btn_clear_topics.clicked.connect(lambda: self.confirm_cache_clear("topic"))
         btn_grid.addWidget(self.btn_clear_topics, 2, 0)
 
         self.btn_clear_insights = QPushButton("Clear Topic Insights Cache")
         self.btn_clear_insights.setFixedHeight(28)
-        self.btn_clear_insights.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
+        self.btn_clear_insights.setStyleSheet(f"background-color: {P.SLATE_100}; border: 1px solid {P.SLATE_300}; border-radius: 4px; font-weight: 500;")
         self.btn_clear_insights.clicked.connect(lambda: self.confirm_cache_clear("insights"))
         btn_grid.addWidget(self.btn_clear_insights, 2, 1)
 
         self.btn_clear_entity_sentiment = QPushButton("Clear Entity Sentiment Cache")
         self.btn_clear_entity_sentiment.setFixedHeight(28)
-        self.btn_clear_entity_sentiment.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
+        self.btn_clear_entity_sentiment.setStyleSheet(f"background-color: {P.SLATE_100}; border: 1px solid {P.SLATE_300}; border-radius: 4px; font-weight: 500;")
         self.btn_clear_entity_sentiment.clicked.connect(lambda: self.confirm_cache_clear("entity_sentiment"))
         btn_grid.addWidget(self.btn_clear_entity_sentiment, 3, 0)
 
         self.btn_clear_ner_rules = QPushButton("Clear NER Cleaner Rules")
         self.btn_clear_ner_rules.setFixedHeight(28)
-        self.btn_clear_ner_rules.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
+        self.btn_clear_ner_rules.setStyleSheet(f"background-color: {P.SLATE_100}; border: 1px solid {P.SLATE_300}; border-radius: 4px; font-weight: 500;")
         self.btn_clear_ner_rules.clicked.connect(lambda: self.confirm_cache_clear("ner_rules"))
         btn_grid.addWidget(self.btn_clear_ner_rules, 3, 1)
 
         self.btn_clear_themes = QPushButton("Clear Theme Cache")
         self.btn_clear_themes.setFixedHeight(28)
-        self.btn_clear_themes.setStyleSheet("background-color: #f5f5f5; border: 1px solid #ccc; border-radius: 4px; font-weight: 500;")
+        self.btn_clear_themes.setStyleSheet(f"background-color: {P.SLATE_100}; border: 1px solid {P.SLATE_300}; border-radius: 4px; font-weight: 500;")
         self.btn_clear_themes.clicked.connect(lambda: self.confirm_cache_clear("themes"))
         btn_grid.addWidget(self.btn_clear_themes, 4, 0, 1, 2)
 
@@ -121,7 +121,7 @@ class MaintenanceTab(QWidget):
             row.addWidget(btn)
             box_age.layout().addLayout(row)
             count_lbl = QLabel("Select a timeframe to see how many entries qualify.")
-            count_lbl.setStyleSheet("font-size: 11px; color: #555; padding: 0;")
+            count_lbl.setStyleSheet(f"font-size: 11px; color: {P.SLATE_500}; padding: 0;")
             box_age.layout().addWidget(count_lbl)
             spin.valueChanged.connect(refresh_cb)
             return spin, btn, count_lbl
@@ -189,7 +189,7 @@ class MaintenanceTab(QWidget):
         self.btn_limits_apply = QPushButton("Apply")
         self.btn_limits_apply.setEnabled(False)
         self.btn_limits_apply.setStyleSheet(
-            "background-color: #1976d2; color: white; border-radius: 4px; "
+            f"background-color: {P.INFO}; color: white; border-radius: 4px; "
             "font-weight: 500; padding: 4px 14px;"
         )
         self.btn_limits_apply.clicked.connect(self.apply_cache_limits)

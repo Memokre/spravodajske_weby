@@ -7,6 +7,7 @@ from AnyQt.QtCore import Qt
 from AnyQt.QtWebEngineWidgets import QWebEngineView
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.common.web_utils import BridgeWebPage
+from Addons.Czech_journals.widgets.common.style import P
 
 
 def build_overtime_ui(widget):
@@ -25,15 +26,15 @@ def build_overtime_ui(widget):
 
     box_target = gui.widgetBox(widget.sidebar, "Timeline Metric")
     widget.combo_target = QComboBox()
-    widget.combo_target.setStyleSheet("""
-        QComboBox {
+    widget.combo_target.setStyleSheet(f"""
+        QComboBox {{
             padding: 6px;
-            border: 1px solid #cbd5e1;
+            border: 1px solid {P.SLATE_300};
             border-radius: 4px;
             background: white;
             font-weight: bold;
-            color: #1e293b;
-        }
+            color: {P.SLATE_800};
+        }}
     """)
     widget.combo_target.currentIndexChanged.connect(widget._on_target_changed)
     box_target.layout().addWidget(widget.combo_target)
@@ -88,7 +89,7 @@ def build_overtime_ui(widget):
 
     hbox_top_n = QHBoxLayout()
     lbl_top_n = QLabel("Top Entities:")
-    lbl_top_n.setStyleSheet("font-size: 11px; color: #475569;")
+    lbl_top_n.setStyleSheet(f"font-size: 11px; color: {P.SLATE_500};")
     widget.spin_top_n = QSpinBox()
     widget.spin_top_n.setRange(3, 10000)
     widget.spin_top_n.setValue(widget.ner_top_n)
@@ -99,7 +100,7 @@ def build_overtime_ui(widget):
 
     hbox_filter = QHBoxLayout()
     lbl_filter = QLabel("Entity Filter:")
-    lbl_filter.setStyleSheet("font-size: 11px; color: #475569;")
+    lbl_filter.setStyleSheet(f"font-size: 11px; color: {P.SLATE_500};")
     widget.combo_ner_filter = QComboBox()
     widget.combo_ner_filter.addItem("All Categories", "ALL")
     widget.combo_ner_filter.addItem("Persons (PER)", "Person")

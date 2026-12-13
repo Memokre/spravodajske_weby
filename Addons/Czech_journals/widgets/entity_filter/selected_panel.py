@@ -3,6 +3,7 @@ from AnyQt.QtWidgets import (QFrame, QVBoxLayout, QHBoxLayout, QLabel,
                              QPushButton, QListWidget, QListWidgetItem,
                              QAbstractItemView)
 from Addons.Czech_journals.widgets.entity_filter.custom_widgets import SelectedEntityRowWidget
+from Addons.Czech_journals.widgets.common.style import P
 
 class SelectedEntitiesPanel(QFrame):
     entity_removed = pyqtSignal(str)
@@ -13,7 +14,7 @@ class SelectedEntitiesPanel(QFrame):
         self.setMinimumWidth(220)
         self.setMaximumWidth(300)
         self.setFrameShape(QFrame.StyledPanel)
-        self.setStyleSheet("SelectedEntitiesPanel { border: 1px solid #e2e8f0; border-radius: 6px; background: white; }")
+        self.setStyleSheet(f"SelectedEntitiesPanel {{ border: 1px solid {P.SLATE_200}; border-radius: 6px; background: white; }}")
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
@@ -21,25 +22,25 @@ class SelectedEntitiesPanel(QFrame):
 
         header_row = QHBoxLayout()
         hdr = QLabel("Selected Entities")
-        hdr.setStyleSheet("font-weight: bold; font-size: 12px; color: #1e293b; border: none;")
+        hdr.setStyleSheet(f"font-weight: bold; font-size: 12px; color: {P.SLATE_800}; border: none;")
         header_row.addWidget(hdr, 1)
 
         btn_clear = QPushButton("Clear All")
-        btn_clear.setStyleSheet("font-size: 9px; padding: 2px 6px; border: 1px solid #e2e8f0; border-radius: 3px; background: #fef2f2; color: #ef4444;")
+        btn_clear.setStyleSheet(f"font-size: 9px; padding: 2px 6px; border: 1px solid {P.SLATE_200}; border-radius: 3px; background: {P.RED_50}; color: {P.DANGER};")
         btn_clear.clicked.connect(self.cleared.emit)
         header_row.addWidget(btn_clear)
         layout.addLayout(header_row)
 
         self.selected_list = QListWidget()
         self.selected_list.setSelectionMode(QAbstractItemView.NoSelection)
-        self.selected_list.setStyleSheet("""
-            QListWidget { border: 1px solid #e2e8f0; border-radius: 6px; background-color: #fafafa; }
-            QListWidget::item { border-bottom: 1px solid #f1f5f9; padding: 2px; }
+        self.selected_list.setStyleSheet(f"""
+            QListWidget {{ border: 1px solid {P.SLATE_200}; border-radius: 6px; background-color: {P.SLATE_100}; }}
+            QListWidget::item {{ border-bottom: 1px solid {P.SLATE_100}; padding: 2px; }}
         """)
         layout.addWidget(self.selected_list, 1)
 
         self.lbl_sel_count = QLabel("0 entities selected")
-        self.lbl_sel_count.setStyleSheet("font-size: 10px; color: #64748b; border: none;")
+        self.lbl_sel_count.setStyleSheet(f"font-size: 10px; color: {P.SLATE_500}; border: none;")
         self.lbl_sel_count.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.lbl_sel_count)
 

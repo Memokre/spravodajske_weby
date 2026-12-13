@@ -1,5 +1,6 @@
 from AnyQt.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QTextBrowser, QFrame
 from AnyQt.QtCore import Qt
+from Addons.Czech_journals.widgets.common.style import P
 
 class UniversalDrawer(QFrame):
     def __init__(self, parent_vis_area):
@@ -16,45 +17,45 @@ class UniversalDrawer(QFrame):
         self.btn_drawer_toggle = QPushButton("S\nH\nO\nW\n \nA\nR\nT\nI\nC\nL\nE")
         self.btn_drawer_toggle.setFixedWidth(self.collapsed_width)
         self.btn_drawer_toggle.setCursor(Qt.PointingHandCursor)
-        self.btn_drawer_toggle.setStyleSheet("""
-            QPushButton {
+        self.btn_drawer_toggle.setStyleSheet(f"""
+            QPushButton {{
                 background-color: transparent;
                 border: none;
-                border-left: 1px solid #cbd5e1;
+                border-left: 1px solid {P.SLATE_300};
                 font-weight: bold;
-                color: #475569;
+                color: {P.SLATE_500};
                 padding-top: 10px;
-            }
-            QPushButton:hover { background-color: rgba(226, 232, 240, 0.5); }
+            }}
+            QPushButton:hover {{ background-color: rgba(226, 232, 240, 0.5); }}
         """)
         self.drawer_layout.addWidget(self.btn_drawer_toggle)
         
         self.drawer_content = QWidget()
-        self.drawer_content.setStyleSheet("background-color: white; border-left: 1px solid #cbd5e1;")
+        self.drawer_content.setStyleSheet(f"background-color: white; border-left: 1px solid {P.SLATE_300};")
         self.drawer_content_layout = QVBoxLayout(self.drawer_content)
         self.drawer_content_layout.setContentsMargins(15, 15, 15, 15)
         
         self.lbl_article_title = QLabel("Title")
-        self.lbl_article_title.setStyleSheet("font-size: 14pt; font-weight: bold; color: #1e293b; border: none;")
+        self.lbl_article_title.setStyleSheet(f"font-size: 14pt; font-weight: bold; color: {P.SLATE_800}; border: none;")
         self.lbl_article_title.setWordWrap(True)
         self.drawer_content_layout.addWidget(self.lbl_article_title)
         
         self.lbl_article_meta = QLabel("Source | Author | Date")
-        self.lbl_article_meta.setStyleSheet("font-size: 10pt; color: #64748b; margin-bottom: 10px; border: none;")
+        self.lbl_article_meta.setStyleSheet(f"font-size: 10pt; color: {P.SLATE_500}; margin-bottom: 10px; border: none;")
         self.lbl_article_meta.setWordWrap(True)
         self.drawer_content_layout.addWidget(self.lbl_article_meta)
         
         self.txt_article_body = QTextBrowser()
-        self.txt_article_body.setStyleSheet("""
-            QTextBrowser {
-                background-color: #f8fafc;
-                border: 1px solid #e2e8f0;
+        self.txt_article_body.setStyleSheet(f"""
+            QTextBrowser {{
+                background-color: {P.SLATE_100};
+                border: 1px solid {P.SLATE_200};
                 border-radius: 4px;
                 padding: 10px;
                 font-family: Arial, sans-serif;
                 font-size: 11pt;
-                color: #334155;
-            }
+                color: {P.SLATE_500};
+            }}
         """)
         self.drawer_content_layout.addWidget(self.txt_article_body)
         
@@ -69,30 +70,30 @@ class UniversalDrawer(QFrame):
         if self.expanded:
             self.drawer_content.show()
             self.btn_drawer_toggle.setText("H\nI\nD\nE")
-            self.btn_drawer_toggle.setStyleSheet("""
-        QPushButton {
-            background-color: #f1f5f9;
+            self.btn_drawer_toggle.setStyleSheet(f"""
+        QPushButton {{
+            background-color: {P.SLATE_100};
             border: none;
-            border-right: 1px solid #cbd5e1;
+            border-right: 1px solid {P.SLATE_300};
             font-weight: bold;
-            color: #475569;
+            color: {P.SLATE_500};
             padding-top: 10px;
-        }
-        QPushButton:hover { background-color: #e2e8f0; }
+        }}
+        QPushButton:hover {{ background-color: {P.SLATE_200}; }}
     """)
         else:
             self.drawer_content.hide()
             self.btn_drawer_toggle.setText("S\nH\nO\nW\n \nA\nR\nT\nI\nC\nL\nE")
-            self.btn_drawer_toggle.setStyleSheet("""
-        QPushButton {
+            self.btn_drawer_toggle.setStyleSheet(f"""
+        QPushButton {{
             background-color: transparent;
             border: none;
-            border-left: 1px solid #cbd5e1;
+            border-left: 1px solid {P.SLATE_300};
             font-weight: bold;
-            color: #475569;
+            color: {P.SLATE_500};
             padding-top: 10px;
-        }
-        QPushButton:hover { background-color: rgba(226, 232, 240, 0.5); }
+        }}
+        QPushButton:hover {{ background-color: rgba(226, 232, 240, 0.5); }}
     """)
         
         self.update_geometry()

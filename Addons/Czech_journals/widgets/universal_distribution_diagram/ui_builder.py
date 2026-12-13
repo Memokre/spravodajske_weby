@@ -6,6 +6,7 @@ from AnyQt.QtCore import Qt
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.universal_drawer import UniversalDrawer
 from .distribution_diagram import UniversalDistributionDiagram
+from Addons.Czech_journals.widgets.common.style import P
 
 
 def build_distribution_ui(widget, vis_container_cls):
@@ -34,15 +35,15 @@ def build_distribution_ui(widget, vis_container_cls):
 
     box_target = gui.widgetBox(widget.sidebar, "Distribution Target")
     widget.combo_target = QComboBox()
-    widget.combo_target.setStyleSheet("""
-        QComboBox {
+    widget.combo_target.setStyleSheet(f"""
+        QComboBox {{
             padding: 6px;
-            border: 1px solid #cbd5e1;
+            border: 1px solid {P.SLATE_300};
             border-radius: 4px;
             background: white;
             font-weight: bold;
-            color: #1e293b;
-        }
+            color: {P.SLATE_800};
+        }}
     """)
     widget.combo_target.currentIndexChanged.connect(widget.on_target_changed)
     box_target.layout().addWidget(widget.combo_target)
@@ -78,7 +79,7 @@ def build_distribution_ui(widget, vis_container_cls):
 
     hbox_top_n = QHBoxLayout()
     lbl_top_n = QLabel("Top N:")
-    lbl_top_n.setStyleSheet("font-weight: normal; color: #475569;")
+    lbl_top_n.setStyleSheet(f"font-weight: normal; color: {P.SLATE_500};")
     widget.spin_top_n = QSpinBox()
     widget.spin_top_n.setRange(3, 10000)
     widget.spin_top_n.setValue(widget.ner_top_n)
@@ -89,7 +90,7 @@ def build_distribution_ui(widget, vis_container_cls):
 
     hbox_filter = QHBoxLayout()
     lbl_filter = QLabel("Filter:")
-    lbl_filter.setStyleSheet("font-weight: normal; color: #475569;")
+    lbl_filter.setStyleSheet(f"font-weight: normal; color: {P.SLATE_500};")
     widget.combo_ner_filter = QComboBox()
     widget.combo_ner_filter.addItem("All Categories", "ALL")
     widget.combo_ner_filter.addItem("Persons (PER)", "Person")
@@ -107,26 +108,26 @@ def build_distribution_ui(widget, vis_container_cls):
     widget.box_ner_opts.layout().addWidget(widget.ner_extra_widget)
 
     widget.btn_random = QPushButton("Choose Random Article")
-    widget.btn_random.setStyleSheet("""
-        QPushButton {
-            background-color: #3B82F6;
+    widget.btn_random.setStyleSheet(f"""
+        QPushButton {{
+            background-color: {P.INFO};
             color: white;
             font-size: 10pt;
             font-weight: bold;
             padding: 10px;
             border: none;
             border-radius: 6px;
-        }
-        QPushButton:hover {
-            background-color: #2563EB;
-        }
-        QPushButton:pressed {
-            background-color: #1D4ED8;
-        }
-        QPushButton:disabled {
-            background-color: #94a3b8;
-            color: #f8fafc;
-        }
+        }}
+        QPushButton:hover {{
+            background-color: {P.INFO};
+        }}
+        QPushButton:pressed {{
+            background-color: {P.INFO};
+        }}
+        QPushButton:disabled {{
+            background-color: {P.SLATE_300};
+            color: {P.SLATE_100};
+        }}
     """)
     widget.btn_random.setCursor(Qt.PointingHandCursor)
     widget.btn_random.clicked.connect(widget.select_random)
@@ -135,16 +136,16 @@ def build_distribution_ui(widget, vis_container_cls):
 
     widget.article_list = QListWidget()
     widget.article_list.setSpacing(2)
-    widget.article_list.setStyleSheet("""
-        QListWidget::item {
+    widget.article_list.setStyleSheet(f"""
+        QListWidget::item {{
             padding: 5px;
-            border-bottom: 1px solid #e5e7eb;
-        }
-        QListWidget::item:selected {
-            background-color: #e0e7ff;
-            color: #3730a3;
+            border-bottom: 1px solid {P.SLATE_200};
+        }}
+        QListWidget::item:selected {{
+            background-color: {P.TAG_PER_BG};
+            color: {P.INDIGO_800};
             font-weight: bold;
-        }
+        }}
     """)
     widget.article_list.currentRowChanged.connect(widget.on_article_selected)
     widget.article_list.setEnabled(widget.view_mode == "ARTICLE")
@@ -161,7 +162,7 @@ def build_distribution_ui(widget, vis_container_cls):
 
     widget.lbl_empty = QLabel("Connect a Corpus to visualize distributions.")
     widget.lbl_empty.setAlignment(Qt.AlignCenter)
-    widget.lbl_empty.setStyleSheet("color: #9ca3af; font-size: 14pt;")
+    widget.lbl_empty.setStyleSheet(f"color: {P.SLATE_300}; font-size: 14pt;")
     widget.vis_layout.addWidget(widget.lbl_empty)
 
     widget.drawer = UniversalDrawer(widget.vis_area)

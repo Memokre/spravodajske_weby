@@ -11,6 +11,7 @@ from Addons.Czech_journals.widgets.common.style import (
     label_style_section,
     label_style_caption,
 )
+from Addons.Czech_journals.widgets.common.style import P
 
 MANUAL_OFF_QSS = """
     QPushButton {
@@ -28,16 +29,16 @@ MANUAL_OFF_QSS = """
     }
 """
 
-MANUAL_ON_QSS = """
-    QPushButton {
-        background-color: #ea580c;
+MANUAL_ON_QSS = f"""
+    QPushButton {{
+        background-color: {P.ACCENT};
         color: white;
-        border: 1px solid #c2410c;
+        border: 1px solid {P.ACCENT};
         border-radius: 4px;
         font-size: 11px;
         font-weight: bold;
         padding: 2px 8px;
-    }
+    }}
 """
 
 TYPE_BTN_QSS = """
@@ -57,19 +58,19 @@ TYPE_BTN_QSS = """
     }
 """
 
-APPLY_PENDING_QSS = """
-    QPushButton {
-        background-color: #ea580c;
+APPLY_PENDING_QSS = f"""
+    QPushButton {{
+        background-color: {P.ACCENT};
         color: white;
         font-weight: bold;
         font-size: 14px;
         padding: 8px 24px;
         border-radius: 4px;
         border: none;
-    }
-    QPushButton:hover {
-        background-color: #c2410c;
-    }
+    }}
+    QPushButton:hover {{
+        background-color: {P.ACCENT};
+    }}
 """
 
 APPLY_DONE_QSS = """

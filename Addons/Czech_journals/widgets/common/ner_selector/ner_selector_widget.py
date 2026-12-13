@@ -4,6 +4,7 @@ from AnyQt.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
                              QPushButton, QSpinBox, QComboBox, QAbstractItemView)
 from Addons.Czech_journals.widgets.common.ner_selector.ner_constants import DEFAULT_TYPES
 from Addons.Czech_journals.widgets.common.ner_selector.ner_item_widget import NERItemWidget
+from Addons.Czech_journals.widgets.common.style import P
 
 class NERSelectorWidget(QWidget):
     selection_changed = pyqtSignal(list)
@@ -44,9 +45,9 @@ class NERSelectorWidget(QWidget):
             btn = QPushButton(cat)
             btn.setCheckable(True)
             btn.setChecked(cat in self.active_types)
-            btn.setStyleSheet("""
-                QPushButton { font-size: 10px; font-weight: bold; padding: 3px 6px; border: 1px solid #cbd5e1; border-radius: 4px; background: white; color: #475569; }
-                QPushButton:checked { background: #ea580c; color: white; border-color: #c2410c; }
+            btn.setStyleSheet(f"""
+                QPushButton {{ font-size: 10px; font-weight: bold; padding: 3px 6px; border: 1px solid {P.SLATE_300}; border-radius: 4px; background: white; color: {P.SLATE_500}; }}
+                QPushButton:checked {{ background: {P.ACCENT}; color: white; border-color: {P.ACCENT}; }}
             """)
             btn.clicked.connect(lambda checked, c=cat: self._on_type_toggled(c, checked))
             type_layout.addWidget(btn)
@@ -58,12 +59,12 @@ class NERSelectorWidget(QWidget):
         self.txt_search = QLineEdit()
         self.txt_search.setPlaceholderText("Search entity...")
         self.txt_search.textChanged.connect(self._on_search_text_changed)
-        self.txt_search.setStyleSheet("padding: 4px 6px; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 4px;")
+        self.txt_search.setStyleSheet(f"padding: 4px 6px; font-size: 11px; border: 1px solid {P.SLATE_300}; border-radius: 4px;")
         filter_row.addWidget(self.txt_search, 1)
 
         if self.show_min_freq:
             lbl_minfreq = QLabel("Min:")
-            lbl_minfreq.setStyleSheet("font-size: 10px; color: #475569;")
+            lbl_minfreq.setStyleSheet(f"font-size: 10px; color: {P.SLATE_500};")
             filter_row.addWidget(lbl_minfreq)
             self.spin_freq = QSpinBox()
             self.spin_freq.setRange(1, 99999)
@@ -92,7 +93,7 @@ class NERSelectorWidget(QWidget):
         self.quick_btns = []
         for label in btn_labels:
             btn = QPushButton(label)
-            btn.setStyleSheet("font-size: 10px; padding: 2px 4px; color: #475569; border: 1px solid #e2e8f0; border-radius: 3px; background: #f8fafc;")
+            btn.setStyleSheet(f"font-size: 10px; padding: 2px 4px; color: {P.SLATE_500}; border: 1px solid {P.SLATE_200}; border-radius: 3px; background: {P.SLATE_100};")
             if label == "All":
                 btn.clicked.connect(self.select_all_visible)
             elif label == "Clear":
@@ -110,7 +111,7 @@ class NERSelectorWidget(QWidget):
         main_layout.addLayout(quick_row)
 
         self.lbl_stats = QLabel("0 entities")
-        self.lbl_stats.setStyleSheet("font-size: 10px; color: #64748b;")
+        self.lbl_stats.setStyleSheet(f"font-size: 10px; color: {P.SLATE_500};")
         main_layout.addWidget(self.lbl_stats)
 
         self.list_widget = QListWidget()
@@ -119,11 +120,11 @@ class NERSelectorWidget(QWidget):
             self.list_widget.setSelectionMode(QAbstractItemView.SingleSelection)
         else:
             self.list_widget.setSelectionMode(QAbstractItemView.NoSelection)
-        self.list_widget.setStyleSheet("""
-            QListWidget { border: 1px solid #e2e8f0; border-radius: 6px; background-color: #ffffff; }
-            QListWidget::item { border-bottom: 1px solid #f1f5f9; border-radius: 4px; padding: 1px; }
-            QListWidget::item:selected { background-color: #ffedd5; }
-            QListWidget::item:hover:!selected { background-color: #f8fafc; }
+        self.list_widget.setStyleSheet(f"""
+            QListWidget {{ border: 1px solid {P.SLATE_200}; border-radius: 6px; background-color: {P.WHITE}; }}
+            QListWidget::item {{ border-bottom: 1px solid {P.SLATE_100}; border-radius: 4px; padding: 1px; }}
+            QListWidget::item:selected {{ background-color: {P.WARNING_BG}; }}
+            QListWidget::item:hover:!selected {{ background-color: {P.SLATE_100}; }}
         """)
         self.list_widget.itemClicked.connect(self._on_item_clicked)
         main_layout.addWidget(self.list_widget, 1)

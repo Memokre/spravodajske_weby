@@ -3,7 +3,7 @@ from AnyQt.QtWidgets import (
     QRadioButton, QTextBrowser, QListWidget, QAbstractItemView
 )
 from Orange.widgets import gui
-from Addons.Czech_journals.widgets.common.style import get_global_css
+from Addons.Czech_journals.widgets.common.style import get_global_css, P
 from Addons.Czech_journals.widgets.universal_drawer import UniversalDrawer
 
 
@@ -42,17 +42,17 @@ def build_topic_insights_ui(widget, vis_container_cls):
     gui.checkBox(box_mode, widget, "unique_words_only", "Show only unique words", callback=widget.on_unique_words_changed)
 
     widget.btn_random = QPushButton("Choose Random Article")
-    widget.btn_random.setStyleSheet("""
-        QPushButton {
-            background-color: #f1f5f9;
-            border: 1px solid #cbd5e1;
+    widget.btn_random.setStyleSheet(f"""
+        QPushButton {{
+            background-color: {P.SLATE_100};
+            border: 1px solid {P.SLATE_300};
             border-radius: 4px;
             padding: 8px;
             font-weight: bold;
-            color: #334155;
-        }
-        QPushButton:hover { background-color: #e2e8f0; }
-        QPushButton:disabled { color: #94a3b8; background-color: #f8fafc; }
+            color: {P.SLATE_500};
+        }}
+        QPushButton:hover {{ background-color: {P.SLATE_200}; }}
+        QPushButton:disabled {{ color: {P.SLATE_300}; background-color: {P.SLATE_100}; }}
     """)
     widget.btn_random.clicked.connect(widget.choose_random_article)
     widget.btn_random.setEnabled(widget.view_mode == "ARTICLE")
@@ -60,16 +60,16 @@ def build_topic_insights_ui(widget, vis_container_cls):
 
     widget.article_list = QListWidget()
     widget.article_list.setSpacing(2)
-    widget.article_list.setStyleSheet("""
-        QListWidget::item {
+    widget.article_list.setStyleSheet(f"""
+        QListWidget::item {{
             padding: 5px;
-            border-bottom: 1px solid #e5e7eb;
-        }
-        QListWidget::item:selected {
-            background-color: #e0e7ff;
-            color: #3730a3;
+            border-bottom: 1px solid {P.SLATE_200};
+        }}
+        QListWidget::item:selected {{
+            background-color: {P.TAG_PER_BG};
+            color: {P.INDIGO_800};
             font-weight: bold;
-        }
+        }}
     """)
     widget.article_list.setWordWrap(True)
     widget.article_list.setSelectionMode(QAbstractItemView.ExtendedSelection)

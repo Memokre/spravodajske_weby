@@ -5,17 +5,13 @@ from AnyQt.QtCore import pyqtSignal
 from AnyQt.QtWidgets import QWidget, QVBoxLayout
 from AnyQt.QtWebEngineWidgets import QWebEngineView
 from Addons.Czech_journals.widgets.common.web_utils import BridgeWebPage
+from Addons.Czech_journals.widgets.common.style import P, GROUP_COLORS
 
 
 class UniversalDistributionDiagram(QWidget):
     selectionChanged = pyqtSignal(list)
 
-    DEFAULT_PALETTE = [
-        "#3B82F6", "#10B981", "#F59E0B", "#EF4444",
-        "#8B5CF6", "#EC4899", "#06B6D4", "#F97316",
-        "#14B8A6", "#6366F1", "#84CC16", "#E11D48",
-        "#0EA5E9", "#D97706", "#A855F7", "#64748B",
-    ]
+    DEFAULT_PALETTE = GROUP_COLORS
 
     def __init__(self, parent=None):
         super().__init__(parent)

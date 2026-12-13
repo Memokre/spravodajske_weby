@@ -12,6 +12,7 @@ from Addons.Czech_journals.utils.corpus import (
     parse_date_value,
     split_ner_tokens,
 )
+from Addons.Czech_journals.widgets.common.style import P
 
 
 def get_available_timeline_targets(v_info, corpus=None):
@@ -114,7 +115,7 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
                     name = k.capitalize()
                     row_dict[name] = float(v)
                     if name not in series_meta:
-                        series_meta[name] = POLARITY_PALETTE.get(name, "#64748B")
+                        series_meta[name] = POLARITY_PALETTE.get(name, P.SLATE_500)
                 records.append(row_dict)
 
     elif target_type == "EMOTION":
@@ -143,7 +144,7 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
                     name = k.capitalize()
                     row_dict[name] = float(v)
                     if name not in series_meta:
-                        series_meta[name] = EMOTION_PALETTE.get(name, "#64748B")
+                        series_meta[name] = EMOTION_PALETTE.get(name, P.SLATE_500)
                 records.append(row_dict)
 
     elif target_type == "NER":

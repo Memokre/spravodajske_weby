@@ -2,6 +2,7 @@ from datetime import datetime
 from AnyQt.QtWidgets import QWidget, QVBoxLayout, QTextEdit
 from AnyQt.QtCore import Qt
 from Orange.widgets import gui
+from Addons.Czech_journals.widgets.common.style import P
 
 class LogTab(QWidget):
     def __init__(self, main_widget):
@@ -19,7 +20,7 @@ class LogTab(QWidget):
         self.debug_text = QTextEdit()
         self.debug_text.setReadOnly(True)
         self.debug_text.setStyleSheet(
-            "background-color: #f4f4f4; color: #333; font-family: monospace;"
+            f"background-color: {P.SLATE_100}; color: {P.SLATE_800}; font-family: monospace;"
         )
         
         box_log = gui.vBox(self)

@@ -7,6 +7,7 @@ from AnyQt.QtWidgets import (
 from Orange.widgets import gui
 
 from .core import STATUS_ORDER
+from Addons.Czech_journals.widgets.common.style import P
 
 
 def build_dynamic_theme_filter_ui(widget):
@@ -68,7 +69,7 @@ def build_dynamic_theme_filter_ui(widget):
     box_themes.layout().addWidget(widget.themes_table)
 
     widget.lbl_summary = QLabel("No corpus connected.")
-    widget.lbl_summary.setStyleSheet("color: #64748b; font-size: 11px; padding: 2px 2px;")
+    widget.lbl_summary.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px; padding: 2px 2px;")
     box_themes.layout().addWidget(widget.lbl_summary)
 
     widget.controlArea.layout().addStretch()

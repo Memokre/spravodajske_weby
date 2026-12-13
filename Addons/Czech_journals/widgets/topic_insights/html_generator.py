@@ -1,5 +1,6 @@
 import re
 import json
+from Addons.Czech_journals.widgets.common.style import P
 
 def get_topic_sort_id(topic):
     if "tids" in topic and topic["tids"]:
@@ -122,8 +123,8 @@ def generate_topics_table_html(topics_to_render, sort_column, sort_reverse, use_
     name_arr = (down_arr if sort_reverse else up_arr) if sort_column == "name" else ""
     count_arr = (down_arr if sort_reverse else up_arr) if sort_column == "count" else ""
 
-    html = "<table style='border-collapse: collapse; width: 100%; border: 1px solid #e2e8f0;'>"
-    html += "<tr style='background-color: #334155; color: white;'>"
+    html = f"<table style='border-collapse: collapse; width: 100%; border: 1px solid {P.SLATE_200};'>"
+    html += f"<tr style='background-color: {P.SLATE_500}; color: white;'>"
     html += f"<th width='10%' style='padding: 10px; text-align: left;'><a href='sort:id' style='color: white; text-decoration: none;'>Topic ID{id_arr}</a></th>"
     html += f"<th width='25%' style='padding: 10px; text-align: left;'><a href='sort:name' style='color: white; text-decoration: none;'>Topic{name_arr}</a></th>"
     html += f"<th width='15%' style='padding: 10px; text-align: left;'><a href='sort:count' style='color: white; text-decoration: none;'>Word Count{count_arr}</a></th>"
@@ -134,7 +135,7 @@ def generate_topics_table_html(topics_to_render, sort_column, sort_reverse, use_
         name = topic.get("name", "Unknown")
         prob = topic.get("prob")
         id_str = get_topic_id_display(topic)
-        row_bg = "#f1f5f9" if idx % 2 == 0 else "#ffffff"
+        row_bg = P.SLATE_100 if idx % 2 == 0 else P.WHITE
 
         total_count = sum(kw.get("weight", 0.0) for kw in topic.get("keywords", []))
         active_words = [kw for kw in topic.get("keywords", []) if kw.get("weight", 0.0) > 0]
@@ -145,13 +146,13 @@ def generate_topics_table_html(topics_to_render, sort_column, sort_reverse, use_
         else:
             count_str = f"{int(round(total_count))}"
 
-        id_col = f"<div style='font-family: monospace; font-weight: bold; color: #475569;'>{id_str}</div>"
+        id_col = f"<div style='font-family: monospace; font-weight: bold; color: {P.SLATE_500};'>{id_str}</div>"
 
         topic_col = f"<div class='topic-name' style='background: transparent; font-weight: bold;'>{name}</div>"
         if view_mode == "ARTICLE" and prob is not None:
             topic_col += f"<div class='topic-prob'>Weight: {(prob * 100):.1f}%</div>"
 
-        count_col = f"<div style='font-weight: bold; color: #1e293b;'>{count_str}</div><div style='font-size: 11px; color: #64748b;'>{num_words} terms</div>"
+        count_col = f"<div style='font-weight: bold; color: {P.SLATE_800};'>{count_str}</div><div style='font-size: 11px; color: {P.SLATE_500};'>{num_words} terms</div>"
 
         if active_words:
             keywords_html = ""
@@ -161,10 +162,10 @@ def generate_topics_table_html(topics_to_render, sort_column, sort_reverse, use_
                 keywords_html += f"<span class='keyword-box'>{word} <span class='keyword-weight'>({weight:.2f})</span></span>"
         else:
             empty_msg = "No unique words" if unique_words_only else "No terms"
-            keywords_html = f"<span style='color: #94a3b8; font-style: italic; font-size: 11px;'>{empty_msg}</span>"
+            keywords_html = f"<span style='color: {P.SLATE_300}; font-style: italic; font-size: 11px;'>{empty_msg}</span>"
 
         html += (
-            f"<tr style='background-color: {row_bg}; border-bottom: 1px solid #e2e8f0;'>"
+            f"<tr style='background-color: {row_bg}; border-bottom: 1px solid {P.SLATE_200};'>"
             f"<td style='padding: 10px; vertical-align: top;'>{id_col}</td>"
             f"<td style='padding: 10px; vertical-align: top;'>{topic_col}</td>"
             f"<td style='padding: 10px; vertical-align: top;'>{count_col}</td>"

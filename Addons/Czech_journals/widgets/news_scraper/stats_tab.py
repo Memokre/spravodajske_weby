@@ -5,7 +5,7 @@ from AnyQt.QtWidgets import (
 from AnyQt.QtCore import Qt, QThread, pyqtSignal
 from Addons.Czech_journals.utils import database
 from Orange.widgets import gui
-from Addons.Czech_journals.widgets.common.style import style_button_info
+from Addons.Czech_journals.widgets.common.style import style_button_info, P
 
 class StatsWorker(QThread):
     sig_done = pyqtSignal(dict)
@@ -47,7 +47,7 @@ class StatsTab(QWidget):
         self.lbl_articles_total = QLabel("Total Articles: 0")
         self.lbl_articles_total.setStyleSheet("font-size: 13px; font-weight: bold;")
         self.lbl_articles_cached = QLabel("Cached: 0 (0.0%)")
-        self.lbl_articles_cached.setStyleSheet("font-size: 13px; font-weight: bold; color: #2e7d32;")
+        self.lbl_articles_cached.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {P.GREEN_700};")
         row1_layout.addWidget(self.lbl_articles_total)
         row1_layout.addWidget(self.lbl_articles_cached)
         box_summary.layout().addLayout(row1_layout)
@@ -56,7 +56,7 @@ class StatsTab(QWidget):
         self.lbl_words_total = QLabel("Total Words: 0")
         self.lbl_words_total.setStyleSheet("font-size: 13px; font-weight: bold;")
         self.lbl_models_total = QLabel("Model Cache Entries: 0")
-        self.lbl_models_total.setStyleSheet("font-size: 13px; font-weight: bold; color: #1565c0;")
+        self.lbl_models_total.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {P.INDIGO_800};")
         row2_layout.addWidget(self.lbl_words_total)
         row2_layout.addWidget(self.lbl_models_total)
         box_summary.layout().addLayout(row2_layout)

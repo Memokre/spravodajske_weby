@@ -14,6 +14,7 @@ from .tabs import (
     TokensTab,
     MetadataTab
 )
+from Addons.Czech_journals.widgets.common.style import P
 
 def build_ui(widget):
     widget.controlArea.layout().setContentsMargins(8, 8, 8, 8)
@@ -28,26 +29,26 @@ def build_ui(widget):
     widget.sidebar.setMaximumWidth(340)
 
     widget.btn_random = QPushButton("Choose Random Article")
-    widget.btn_random.setStyleSheet("""
-        QPushButton {
-            background-color: #3B82F6;
+    widget.btn_random.setStyleSheet(f"""
+        QPushButton {{
+            background-color: {P.INFO};
             color: white;
             font-size: 10pt;
             font-weight: bold;
             padding: 10px;
             border: none;
             border-radius: 6px;
-        }
-        QPushButton:hover {
-            background-color: #2563EB;
-        }
-        QPushButton:pressed {
-            background-color: #1D4ED8;
-        }
-        QPushButton:disabled {
-            background-color: #94a3b8;
-            color: #f8fafc;
-        }
+        }}
+        QPushButton:hover {{
+            background-color: {P.INFO};
+        }}
+        QPushButton:pressed {{
+            background-color: {P.INFO};
+        }}
+        QPushButton:disabled {{
+            background-color: {P.SLATE_300};
+            color: {P.SLATE_100};
+        }}
     """)
     widget.btn_random.setCursor(Qt.PointingHandCursor)
     widget.btn_random.setEnabled(False)
@@ -57,16 +58,16 @@ def build_ui(widget):
     widget.article_list = QListWidget()
     widget.article_list.setSelectionMode(QAbstractItemView.ExtendedSelection)
     widget.article_list.setSpacing(2)
-    widget.article_list.setStyleSheet("""
-        QListWidget::item {
+    widget.article_list.setStyleSheet(f"""
+        QListWidget::item {{
             padding: 5px;
-            border-bottom: 1px solid #e5e7eb;
-        }
-        QListWidget::item:selected {
-            background-color: #e0e7ff;
-            color: #3730a3;
+            border-bottom: 1px solid {P.SLATE_200};
+        }}
+        QListWidget::item:selected {{
+            background-color: {P.TAG_PER_BG};
+            color: {P.INDIGO_800};
             font-weight: bold;
-        }
+        }}
     """)
     widget.article_list.currentRowChanged.connect(widget._on_article_selected)
     widget.article_list.itemSelectionChanged.connect(widget._on_selection_changed)
@@ -77,8 +78,8 @@ def build_ui(widget):
     widget.article_view.setOpenLinks(False)
     widget.article_view.anchorClicked.connect(widget._on_link_clicked)
     widget.article_view.setStyleSheet(
-        "QTextBrowser { border: 1px solid #e2e8f0; border-radius: 4px;"
-        " background: #ffffff; font-family: 'Segoe UI', Arial, sans-serif;"
+        f"QTextBrowser {{ border: 1px solid {P.SLATE_200}; border-radius: 4px;"
+        f" background: {P.WHITE}; font-family: 'Segoe UI', Arial, sans-serif;"
         " font-size: 13px; padding: 8px; }"
     )
     widget.article_view.setPlaceholderText("Select an article from the list on the left.")
@@ -133,7 +134,7 @@ def build_article_insights_ui(widget):
     list_box.layout().addWidget(widget.article_table, 1)
 
     widget.count_label = QLabel("No corpus connected.")
-    widget.count_label.setStyleSheet("color: #64748b; font-size: 11px;")
+    widget.count_label.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px;")
     list_box.layout().addWidget(widget.count_label)
 
     widget.splitter.addWidget(widget.left_panel)

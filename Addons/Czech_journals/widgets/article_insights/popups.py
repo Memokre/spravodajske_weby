@@ -1,5 +1,6 @@
 from AnyQt.QtWidgets import QDialog, QVBoxLayout, QPushButton, QTextBrowser
 from AnyQt.QtCore import Qt
+from Addons.Czech_journals.widgets.common.style import P
 
 def create_base_popup(parent, title, html_body):
     dialog = QDialog(parent)
@@ -12,11 +13,11 @@ def create_base_popup(parent, title, html_body):
 
     browser = QTextBrowser()
     browser.setHtml(html_body)
-    browser.setStyleSheet("border: 1px solid #e2e8f0; border-radius: 6px; background: #ffffff;")
+    browser.setStyleSheet(f"border: 1px solid {P.SLATE_200}; border-radius: 6px; background: {P.WHITE};")
     layout.addWidget(browser, 1)
 
     btn_close = QPushButton("Close")
-    btn_close.setStyleSheet("padding: 6px 16px; font-weight: bold; background: #0284c7; color: white; border: none; border-radius: 4px;")
+    btn_close.setStyleSheet(f"padding: 6px 16px; font-weight: bold; background: {P.SKY_600}; color: white; border: none; border-radius: 4px;")
     btn_close.clicked.connect(dialog.accept)
     layout.addWidget(btn_close)
 
@@ -25,13 +26,13 @@ def create_base_popup(parent, title, html_body):
 def show_missing_popup(parent, feature_name, recommended_widget):
     html = f"""
     <div style='font-family: Segoe UI, Arial, sans-serif; padding: 8px;'>
-      <h3 style='color: #dc2626; margin: 0 0 10px 0;'>{feature_name} Not Available</h3>
-      <p style='color: #334155; font-size: 13px; line-height: 1.6;'>
+      <h3 style='color: {P.DANGER}; margin: 0 0 10px 0;'>{feature_name} Not Available</h3>
+      <p style='color: {P.SLATE_500}; font-size: 13px; line-height: 1.6;'>
         This article does not have <b>{feature_name}</b> data attached.
       </p>
-      <div style='background: #f8fafc; border-left: 4px solid #0284c7; padding: 10px 14px; margin: 12px 0; border-radius: 0 4px 4px 0;'>
-        <span style='font-size: 12px; color: #64748b;'>How to attach:</span><br>
-        <span style='font-size: 13px; color: #0369a1; font-weight: bold;'>
+      <div style='background: {P.SLATE_100}; border-left: 4px solid {P.SKY_600}; padding: 10px 14px; margin: 12px 0; border-radius: 0 4px 4px 0;'>
+        <span style='font-size: 12px; color: {P.SLATE_500};'>How to attach:</span><br>
+        <span style='font-size: 13px; color: {P.INDIGO_800}; font-weight: bold;'>
           Use the <u>{recommended_widget}</u> widget in your workflow before Article Insights.
         </span>
       </div>
@@ -51,13 +52,13 @@ def show_topics_popup(parent, article_data):
             name = t.get("name", "")
             score = t.get("score", 0.0)
             score_pct = int(score * 100) if score > 0 else 0
-            rows.append(f"<tr style='border-bottom: 1px solid #f1f5f9;'><td style='padding: 7px 10px; font-weight: 600; color: #0f766e;'>{name}</td><td style='padding: 7px 10px; text-align: right; color: #64748b;'>{score_pct}% ({score:.3f})</td></tr>")
+            rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 7px 10px; font-weight: 600; color: {P.GREEN_700};'>{name}</td><td style='padding: 7px 10px; text-align: right; color: {P.SLATE_500};'>{score_pct}% ({score:.3f})</td></tr>")
     elif primary:
-        rows.append(f"<tr style='border-bottom: 1px solid #f1f5f9;'><td style='padding: 7px 10px; font-weight: 600; color: #0f766e;'>{primary}</td><td style='padding: 7px 10px; text-align: right; color: #64748b;'>Primary</td></tr>")
+        rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 7px 10px; font-weight: 600; color: {P.GREEN_700};'>{primary}</td><td style='padding: 7px 10px; text-align: right; color: {P.SLATE_500};'>Primary</td></tr>")
 
     html = f"""
     <div style='font-family: Segoe UI, Arial, sans-serif; padding: 6px;'>
-      <h3 style='color: #0f766e; margin: 0 0 10px 0;'>Assigned Topics</h3>
+      <h3 style='color: {P.GREEN_700}; margin: 0 0 10px 0;'>Assigned Topics</h3>
       <table style='width: 100%; border-collapse: collapse; font-size: 13px;'>
         {''.join(rows)}
       </table>
@@ -73,10 +74,10 @@ def show_entities_popup(parent, article_data):
         return
     sections = []
     labels = [
-        ("PER", "Persons", "#1e40af", "#dbeafe"),
-        ("LOC", "Locations", "#92400e", "#fef3c7"),
-        ("ORG", "Organizations", "#065f46", "#d1fae5"),
-        ("MISC", "Miscellaneous", "#6b21a8", "#f3e8ff")
+        ("PER", "Persons", P.INDIGO_800, P.BLUE_100),
+        ("LOC", "Locations", P.AMBER_700, P.WARNING_BG),
+        ("ORG", "Organizations", P.GREEN_700, P.TAG_ORG_BG),
+        ("MISC", "Miscellaneous", P.INDIGO_800, P.PURPLE_100)
     ]
     for key, label, col, bg in labels:
         items = entities.get(key, [])
@@ -86,7 +87,7 @@ def show_entities_popup(parent, article_data):
 
     html = f"""
     <div style='font-family: Segoe UI, Arial, sans-serif; padding: 6px;'>
-      <h3 style='color: #1e293b; margin: 0 0 10px 0;'>Extracted Entities ({total})</h3>
+      <h3 style='color: {P.SLATE_800}; margin: 0 0 10px 0;'>Extracted Entities ({total})</h3>
       {''.join(sections)}
     </div>
     """
@@ -103,15 +104,15 @@ def show_emotion_popup(parent, article_data):
     if probs:
         for emo_name, score in sorted(probs.items(), key=lambda x: x[1], reverse=True):
             pct = int(score * 100)
-            rows.append(f"<tr style='border-bottom: 1px solid #f1f5f9;'><td style='padding: 6px 10px; text-transform: capitalize; color: #1e293b; font-weight: 500;'>{emo_name}</td><td style='padding: 6px 10px; text-align: right; color: #86198f; font-weight: bold;'>{pct}%</td></tr>")
+            rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 6px 10px; text-transform: capitalize; color: {P.SLATE_800}; font-weight: 500;'>{emo_name}</td><td style='padding: 6px 10px; text-align: right; color: {P.FUCHSIA_800}; font-weight: bold;'>{pct}%</td></tr>")
     elif emotion:
         score = sentiment.get("emotion_score", 0.0)
         pct = int(score * 100) if score > 0 else 100
-        rows.append(f"<tr style='border-bottom: 1px solid #f1f5f9;'><td style='padding: 6px 10px; text-transform: capitalize; color: #1e293b; font-weight: 500;'>{emotion}</td><td style='padding: 6px 10px; text-align: right; color: #86198f; font-weight: bold;'>{pct}%</td></tr>")
+        rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 6px 10px; text-transform: capitalize; color: {P.SLATE_800}; font-weight: 500;'>{emotion}</td><td style='padding: 6px 10px; text-align: right; color: {P.FUCHSIA_800}; font-weight: bold;'>{pct}%</td></tr>")
 
     html = f"""
     <div style='font-family: Segoe UI, Arial, sans-serif; padding: 6px;'>
-      <h3 style='color: #86198f; margin: 0 0 8px 0;'>Document Emotion Breakdown</h3>
+      <h3 style='color: {P.FUCHSIA_800}; margin: 0 0 8px 0;'>Document Emotion Breakdown</h3>
       <table style='width: 100%; border-collapse: collapse; font-size: 13px;'>
         {''.join(rows)}
       </table>
@@ -128,15 +129,15 @@ def show_sentiment_popup(parent, article_data):
         return
     score = sentiment.get("polarity_score", 0.0)
     score_pct = int(score * 100) if score > 0 else 0
-    col = "#15803d" if polarity.lower() == "positive" else ("#b91c1c" if polarity.lower() == "negative" else "#475569")
+    col = P.GREEN_700 if polarity.lower() == "positive" else (P.RED_700 if polarity.lower() == "negative" else P.SLATE_500)
 
     rows = []
     if probs:
         for pol_name, p_val in sorted(probs.items(), key=lambda x: x[1], reverse=True):
             pct = int(p_val * 100)
-            rows.append(f"<tr style='border-bottom: 1px solid #f1f5f9;'><td style='padding: 6px 10px; text-transform: capitalize; color: #1e293b; font-weight: 500;'>{pol_name}</td><td style='padding: 6px 10px; text-align: right; font-weight: bold;'>{pct}%</td></tr>")
+            rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 6px 10px; text-transform: capitalize; color: {P.SLATE_800}; font-weight: 500;'>{pol_name}</td><td style='padding: 6px 10px; text-align: right; font-weight: bold;'>{pct}%</td></tr>")
     else:
-        rows.append(f"<tr style='border-bottom: 1px solid #f1f5f9;'><td style='padding: 6px 10px; text-transform: capitalize; color: #1e293b; font-weight: 500;'>{polarity}</td><td style='padding: 6px 10px; text-align: right; font-weight: bold;'>{score_pct}%</td></tr>")
+        rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 6px 10px; text-transform: capitalize; color: {P.SLATE_800}; font-weight: 500;'>{polarity}</td><td style='padding: 6px 10px; text-align: right; font-weight: bold;'>{score_pct}%</td></tr>")
 
     html = f"""
     <div style='font-family: Segoe UI, Arial, sans-serif; padding: 6px;'>

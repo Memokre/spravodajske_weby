@@ -6,6 +6,7 @@ from AnyQt.QtWidgets import (
 from AnyQt.QtCore import Qt
 
 from .text_tab import BaseInspectorTab
+from Addons.Czech_journals.widgets.common.style import P
 
 
 class SentimentTab(BaseInspectorTab):
@@ -86,7 +87,7 @@ class SentimentTab(BaseInspectorTab):
         pol_score = sent.get("polarity_score", 0.0)
         score_pct = int(pol_score * 100) if pol_score > 0 else 0
 
-        color_hex = "#15803d" if pol_lbl.lower() == "positive" else ("#b91c1c" if pol_lbl.lower() == "negative" else "#64748b")
+        color_hex = P.GREEN_700 if pol_lbl.lower() == "positive" else (P.RED_700 if pol_lbl.lower() == "negative" else P.SLATE_500)
         self.pol_label.setText(f"Polarity: <span style='color: {color_hex};'>{pol_lbl}</span> ({score_pct}% confidence)")
         self.pol_progress.setValue(score_pct)
 
@@ -140,7 +141,7 @@ class TopicsTab(BaseInspectorTab):
         self.primary_box = QGroupBox("Primary Topic Assignment")
         prim_layout = QVBoxLayout(self.primary_box)
         self.prim_label = QLabel("Primary Topic: -")
-        self.prim_label.setStyleSheet("font-size: 16px; font-weight: bold; color: #0f766e;")
+        self.prim_label.setStyleSheet(f"font-size: 16px; font-weight: bold; color: {P.GREEN_700};")
         prim_layout.addWidget(self.prim_label)
 
         self.prim_progress = QProgressBar()

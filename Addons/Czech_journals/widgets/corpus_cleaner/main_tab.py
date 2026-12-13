@@ -5,6 +5,7 @@ from AnyQt.QtWidgets import QWidget, QHBoxLayout, QPushButton, QMessageBox, QVBo
 from AnyQt.QtCore import Qt
 from Orange.widgets import gui
 from Addons.Czech_journals.utils import funcs
+from Addons.Czech_journals.widgets.common.style import P
 
 class MainTab(QWidget):
     def __init__(self, parent):
@@ -95,14 +96,14 @@ class MainTab(QWidget):
         right_panel = QVBoxLayout()
         log_header = QHBoxLayout()
         header_lbl = QLabel("<b>ACTIVITY LOG</b>")
-        header_lbl.setStyleSheet("color: #666; font-size: 9pt;")
+        header_lbl.setStyleSheet(f"color: {P.SLATE_500}; font-size: 9pt;")
         log_header.addWidget(header_lbl)
         log_header.addStretch()
         right_panel.addLayout(log_header)
         
         self.log_text = QTextEdit()
         self.log_text.setReadOnly(True)
-        self.log_text.setStyleSheet("background-color: #f4f4f4; color: #333; font-family: monospace;")
+        self.log_text.setStyleSheet(f"background-color: {P.SLATE_100}; color: {P.SLATE_800}; font-family: monospace;")
         right_panel.addWidget(self.log_text)
         
         main_layout.addLayout(right_panel, stretch=1)

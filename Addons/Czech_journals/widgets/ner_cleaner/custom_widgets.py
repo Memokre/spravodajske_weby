@@ -7,6 +7,7 @@ from Addons.Czech_journals.widgets.common.style import (
     style_button_ignore_inactive,
     style_button_delete,
 )
+from Addons.Czech_journals.widgets.common.style import P
 
 
 class EntityListItemWidget(QWidget):
@@ -17,7 +18,7 @@ class EntityListItemWidget(QWidget):
         layout.setContentsMargins(6, 6, 6, 6)
         layout.setSpacing(6)
 
-        bg_col, txt_col = TAG_COLORS.get(ent_type, (P.TAG_MISC_BG, P.TAG_MISC_FG))
+        bg_col, txt_col = TAG_COLORS.get(ent_type, (P.SLATE_100, P.SLATE_500))
 
         self.tag = QLabel(ent_type)
         self.tag.setStyleSheet(
@@ -60,26 +61,26 @@ class RemovableItemWidget(QWidget):
             self.btn_auto.setFixedHeight(20)
             self.btn_auto.setFixedWidth(46)
             self.btn_auto.setToolTip("Auto-suggest entity variations")
-            self.btn_auto.setStyleSheet("""
-                QPushButton {
-                    background-color: #f1f5f9;
-                    color: #334155;
-                    border: 1px solid #cbd5e1;
+            self.btn_auto.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: {P.SLATE_100};
+                    color: {P.SLATE_500};
+                    border: 1px solid {P.SLATE_300};
                     border-radius: 3px;
                     font-size: 10px;
                     font-weight: bold;
                     padding: 1px 4px;
-                }
-                QPushButton:hover {
-                    background-color: #ea580c;
+                }}
+                QPushButton:hover {{
+                    background-color: {P.ACCENT};
                     color: white;
-                    border-color: #c2410c;
-                }
-                QPushButton:disabled {
-                    background-color: #e2e8f0;
-                    color: #94a3b8;
-                    border-color: #cbd5e1;
-                }
+                    border-color: {P.ACCENT};
+                }}
+                QPushButton:disabled {{
+                    background-color: {P.SLATE_200};
+                    color: {P.SLATE_300};
+                    border-color: {P.SLATE_300};
+                }}
             """)
             self.btn_auto.clicked.connect(self._on_auto_clicked)
             layout.addWidget(self.btn_auto, 0, Qt.AlignVCenter)

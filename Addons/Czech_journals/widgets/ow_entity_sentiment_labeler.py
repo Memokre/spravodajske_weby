@@ -14,6 +14,7 @@ from Addons.Czech_journals.widgets.entity_sentiment.workers import EntitySentime
 from Addons.Czech_journals.widgets.entity_sentiment.data_processor import extract_entity_list
 from Addons.Czech_journals.widgets.sentiment.workers import SentimentDownloadWorker
 from Addons.Czech_journals.utils.models import is_sentiment_model_available
+from Addons.Czech_journals.widgets.common.style import P
 
 class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
     name = "Entity Sentiment Labeler"
@@ -190,7 +191,7 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
             count = len(extracted)
             col_info = f"column: {self.target_col_name}" if self.target_col_name != "Auto-detect" else "auto-detected"
             self.lbl_entity_stats.setText(f"Loaded {count} unique target entities ({col_info}).")
-            self.lbl_entity_stats.setStyleSheet("color: #166534; font-size: 10px; font-weight: 500; margin-top: 2px; margin-bottom: 4px;")
+            self.lbl_entity_stats.setStyleSheet(f"color: {P.GREEN_700}; font-size: 10px; font-weight: 500; margin-top: 2px; margin-bottom: 4px;")
         elif self.corpus is not None and len(self.corpus) > 0:
             self.cb_target_col.addItem("(From Corpus NER)")
             self.cb_target_col.setCurrentIndex(0)
@@ -199,7 +200,7 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
             extracted = extract_entity_list(self.corpus, min_freq=self.min_freq)
             count = len(extracted)
             self.lbl_entity_stats.setText(f"Found {count} entities in corpus NER (freq >= {self.min_freq}).")
-            self.lbl_entity_stats.setStyleSheet("color: #1e40af; font-size: 10px; font-weight: 500; margin-top: 2px; margin-bottom: 4px;")
+            self.lbl_entity_stats.setStyleSheet(f"color: {P.INDIGO_800}; font-size: 10px; font-weight: 500; margin-top: 2px; margin-bottom: 4px;")
         if hasattr(self, "cb_text_col"):
             self.cb_text_col.blockSignals(True)
             self.cb_text_col.clear()
@@ -235,7 +236,7 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
         if not is_ready:
             if hasattr(self, "status_lbl"):
                 self.status_lbl.setText("Missing model: RobeCzech Sentiment")
-                self.status_lbl.setStyleSheet("color: #d9534f; font-weight: bold;")
+                self.status_lbl.setStyleSheet(f"color: {P.DANGER}; font-weight: bold;")
             if hasattr(self, "download_btn"):
                 self.download_btn.setVisible(True)
                 self.download_btn.setEnabled(True)
@@ -245,7 +246,7 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
 
         if hasattr(self, "status_lbl"):
             self.status_lbl.setText("RobeCzech model ready for inference.")
-            self.status_lbl.setStyleSheet("color: #3c763d; font-weight: bold;")
+            self.status_lbl.setStyleSheet(f"color: {P.GREEN_700}; font-weight: bold;")
         if hasattr(self, "download_btn"):
             self.download_btn.setVisible(False)
         return True

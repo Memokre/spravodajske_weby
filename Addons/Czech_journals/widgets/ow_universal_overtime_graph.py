@@ -24,6 +24,7 @@ from .universal_overtime_graph.data_processor import (
 )
 from .universal_overtime_graph.workers import TimelineComputeWorker
 from .universal_overtime_graph.ui_builder import build_overtime_ui
+from Addons.Czech_journals.widgets.common.style import P
 
 
 class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
@@ -401,9 +402,9 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
             row.setCursor(Qt.PointingHandCursor)
             is_selected = (self.selected_series_id == s_id)
             if is_selected:
-                row.setStyleSheet("QWidget { background-color: #e2e8f0; border: 1px solid #cbd5e1; border-radius: 4px; }")
+                row.setStyleSheet(f"QWidget {{ background-color: {P.SLATE_200}; border: 1px solid {P.SLATE_300}; border-radius: 4px; }}")
             else:
-                row.setStyleSheet("QWidget:hover { background-color: #f1f5f9; border-radius: 4px; }")
+                row.setStyleSheet(f"QWidget:hover {{ background-color: {P.SLATE_100}; border-radius: 4px; }}")
 
             row_layout = QHBoxLayout(row)
             row_layout.setContentsMargins(6, 4, 6, 4)
@@ -416,7 +417,7 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
             label = QLabel(s["name"])
             label.setToolTip(s["name"])
             label_weight = "bold" if is_selected else "normal"
-            label.setStyleSheet(f"font-weight: {label_weight}; font-size: 11px; color: #1e293b; background: transparent;")
+            label.setStyleSheet(f"font-weight: {label_weight}; font-size: 11px; color: {P.SLATE_800}; background: transparent;")
             row_layout.addWidget(label)
             row_layout.addStretch()
 

@@ -3,6 +3,7 @@ from AnyQt.QtWidgets import (
     QCheckBox, QDialog, QFrame, QLabel, QScrollArea
 )
 from AnyQt.QtCore import Qt, pyqtSignal, QPoint
+from Addons.Czech_journals.widgets.common.style import P
 
 
 POPUP_FRAME_QSS = """
@@ -83,7 +84,7 @@ class BaseTogglePopup(QDialog):
         selected,
         parent=None,
         color_map=None,
-        default_color="#64748b",
+        default_color=P.SLATE_500,
         label_map=None,
         scroll_threshold=8,
         scroll_height=240,
@@ -263,7 +264,7 @@ class BaseToggleButtonDropdown(QPushButton):
         selected,
         parent=None,
         color_map=None,
-        default_color="#64748b",
+        default_color=P.SLATE_500,
         label_map=None,
         scroll_threshold=8,
     ):

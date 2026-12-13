@@ -1,5 +1,6 @@
 from AnyQt.QtWidgets import QPushButton, QProgressBar, QLabel, QHBoxLayout
 from Orange.widgets import gui
+from Addons.Czech_journals.widgets.common.style import P
 
 def build_entity_source_box(widget):
     box = gui.widgetBox(widget.controls_panel, "Data Sources & Format")
@@ -28,7 +29,7 @@ def build_entity_source_box(widget):
     )
 
     widget.lbl_entity_stats = QLabel("Connect a Corpus and/or Entities Table.")
-    widget.lbl_entity_stats.setStyleSheet("color: #64748b; font-size: 10px; margin-top: 2px; margin-bottom: 4px;")
+    widget.lbl_entity_stats.setStyleSheet(f"color: {P.SLATE_500}; font-size: 10px; margin-top: 2px; margin-bottom: 4px;")
     box.layout().addWidget(widget.lbl_entity_stats)
     return box
 
@@ -41,12 +42,12 @@ def build_analysis_options_box(widget):
 def build_model_status_box(widget):
     box = gui.widgetBox(widget.controls_panel, "Sentiment Model Status")
     widget.status_lbl = QLabel("Checking RobeCzech status...")
-    widget.status_lbl.setStyleSheet("color: #555; font-size: 11px; padding: 2px 0;")
+    widget.status_lbl.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px; padding: 2px 0;")
     box.layout().addWidget(widget.status_lbl)
 
     widget.download_btn = QPushButton("Download RobeCzech Model")
     widget.download_btn.setStyleSheet(
-        "background-color: #2b5797; color: white; padding: 6px; border-radius: 4px; font-weight: bold;"
+        f"background-color: {P.INFO}; color: white; padding: 6px; border-radius: 4px; font-weight: bold;"
     )
     widget.download_btn.clicked.connect(widget.start_manual_download)
     widget.download_btn.setVisible(False)

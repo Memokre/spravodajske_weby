@@ -3,6 +3,7 @@ import html
 import re
 from AnyQt.QtGui import QIcon, QTextDocument
 from AnyQt.QtCore import QUrl
+from Addons.Czech_journals.widgets.common.style import P
 
 def register_html_resources(text_document):
     icon_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "icons", "link_external.svg")
@@ -11,10 +12,10 @@ def register_html_resources(text_document):
         text_document.addResource(QTextDocument.ImageResource, QUrl("icon://link"), pixmap)
 
 ENTITY_COLORS = {
-    "PER": {"bg": "#dbeafe", "text": "#1e40af", "border": "#bfdbfe", "label": "PER"},
-    "ORG": {"bg": "#d1fae5", "text": "#065f46", "border": "#a7f3d0", "label": "ORG"},
-    "LOC": {"bg": "#fef3c7", "text": "#92400e", "border": "#fde68a", "label": "LOC"},
-    "MISC": {"bg": "#f3e8ff", "text": "#6b21a8", "border": "#e9d5ff", "label": "MISC"}
+    "PER": {"bg": P.BLUE_100, "text": P.INDIGO_800, "border": P.BLUE_200, "label": "PER"},
+    "ORG": {"bg": P.TAG_ORG_BG, "text": P.GREEN_700, "border": P.TAG_ORG_BG, "label": "ORG"},
+    "LOC": {"bg": P.WARNING_BG, "text": P.AMBER_700, "border": P.WARNING_BG, "label": "LOC"},
+    "MISC": {"bg": P.PURPLE_100, "text": P.INDIGO_800, "border": P.PURPLE_200, "label": "MISC"}
 }
 
 def escape_text(text):
@@ -23,6 +24,7 @@ def escape_text(text):
     return html.escape(str(text))
 
 from Addons.Czech_journals.utils.corpus import safe_float
+from Addons.Czech_journals.widgets.common.style import P
 
 def highlight_entities_in_text(raw_text, entities_dict):
     if not raw_text:
@@ -75,13 +77,13 @@ def render_status_badges_html(article_data, corpus_caps=None):
         label = f"Topics: {escape_text(major)}{extra_str}"
         badges.append(
             f'<a href="action:topics" style="text-decoration:none;">'
-            f'<span style="background: #f0fdfa; color: #0f766e; border: 1px solid #ccfbf1; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">{label}</span>'
+            f'<span style="background: {P.BLUE_100}; color: {P.GREEN_700}; border: 1px solid {P.BLUE_200}; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">{label}</span>'
             f'</a>'
         )
     else:
         badges.append(
             '<a href="action:topics" style="text-decoration:none;">'
-            '<span style="background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Topics: None <b style="color: #ef4444; font-size: 11px;">!</b></span>'
+            f'<span style="background: {P.RED_50}; color: {P.RED_700}; border: 1px solid {P.RED_200}; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Topics: None <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
             '</a>'
         )
 
@@ -94,10 +96,10 @@ def render_status_badges_html(article_data, corpus_caps=None):
 
     if total_ner > 0:
         ner_items = [
-            ("PER", per_count, "#1e40af", "#dbeafe", "#bfdbfe"),
-            ("LOC", loc_count, "#92400e", "#fef3c7", "#fde68a"),
-            ("ORG", org_count, "#065f46", "#d1fae5", "#a7f3d0"),
-            ("MISC", misc_count, "#6b21a8", "#f3e8ff", "#e9d5ff")
+            ("PER", per_count, P.INDIGO_800, P.BLUE_100, P.BLUE_200),
+            ("LOC", loc_count, P.AMBER_700, P.WARNING_BG, P.WARNING_BG),
+            ("ORG", org_count, P.GREEN_700, P.TAG_ORG_BG, P.TAG_ORG_BG),
+            ("MISC", misc_count, P.INDIGO_800, P.PURPLE_100, P.PURPLE_200)
         ]
         for cat_name, cnt, text_col, bg_col, border_col in ner_items:
             if cnt > 0:
@@ -109,7 +111,7 @@ def render_status_badges_html(article_data, corpus_caps=None):
     else:
         badges.append(
             '<a href="action:ner" style="text-decoration:none;">'
-            '<span style="background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Entities: 0 <b style="color: #ef4444; font-size: 11px;">!</b></span>'
+            f'<span style="background: {P.RED_50}; color: {P.RED_700}; border: 1px solid {P.RED_200}; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Entities: 0 <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
             '</a>'
         )
 
@@ -120,13 +122,13 @@ def render_status_badges_html(article_data, corpus_caps=None):
         score_str = f" ({int(emo_score * 100)}%)" if emo_score > 0 else ""
         badges.append(
             f'<a href="action:emotion" style="text-decoration:none;">'
-            f'<span style="background: #fdf4ff; color: #86198f; border: 1px solid #f5d0fe; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Emotion: {escape_text(emotion.capitalize())}{score_str}</span>'
+            f'<span style="background: {P.PURPLE_100}; color: {P.FUCHSIA_800}; border: 1px solid {P.PURPLE_200}; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Emotion: {escape_text(emotion.capitalize())}{score_str}</span>'
             f'</a>'
         )
     else:
         badges.append(
             '<a href="action:emotion" style="text-decoration:none;">'
-            '<span style="background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Emotion: None <b style="color: #ef4444; font-size: 11px;">!</b></span>'
+            f'<span style="background: {P.RED_50}; color: {P.RED_700}; border: 1px solid {P.RED_200}; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Emotion: None <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
             '</a>'
         )
 
@@ -136,11 +138,11 @@ def render_status_badges_html(article_data, corpus_caps=None):
         score_str = f" ({int(pol_score * 100)}%)" if pol_score > 0 else ""
         pol_lower = polarity.lower()
         if pol_lower == "positive":
-            bg, col, border = "#f0fdf4", "#15803d", "#bbf7d0"
+            bg, col, border = P.TAG_ORG_BG, P.GREEN_700, P.TAG_ORG_BG
         elif pol_lower == "negative":
-            bg, col, border = "#fef2f2", "#b91c1c", "#fecaca"
+            bg, col, border = P.RED_50, P.RED_700, P.RED_200
         else:
-            bg, col, border = "#f8fafc", "#334155", "#e2e8f0"
+            bg, col, border = P.SLATE_100, P.SLATE_500, P.SLATE_200
         badges.append(
             f'<a href="action:sentiment" style="text-decoration:none;">'
             f'<span style="background: {bg}; color: {col}; border: 1px solid {border}; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Sentiment: {escape_text(polarity.capitalize())}{score_str}</span>'
@@ -149,7 +151,7 @@ def render_status_badges_html(article_data, corpus_caps=None):
     else:
         badges.append(
             '<a href="action:sentiment" style="text-decoration:none;">'
-            '<span style="background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Sentiment: None <b style="color: #ef4444; font-size: 11px;">!</b></span>'
+            f'<span style="background: {P.RED_50}; color: {P.RED_700}; border: 1px solid {P.RED_200}; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Sentiment: None <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
             '</a>'
         )
 
@@ -174,17 +176,17 @@ def render_article_html(article_data, corpus_caps=None, view_mode="article"):
 
     meta_parts = []
     if publisher:
-        meta_parts.append(f'<span style="background-color: #0284c7; color: white; padding: 2px 7px; border-radius: 3px; font-weight: bold; font-size: 11px;">{publisher}</span>')
+        meta_parts.append(f'<span style="background-color: {P.SKY_600}; color: white; padding: 2px 7px; border-radius: 3px; font-weight: bold; font-size: 11px;">{publisher}</span>')
     if category:
-        meta_parts.append(f'<span style="background-color: #e2e8f0; color: #334155; padding: 2px 7px; border-radius: 3px; font-size: 11px;">{category}</span>')
+        meta_parts.append(f'<span style="background-color: {P.SLATE_200}; color: {P.SLATE_500}; padding: 2px 7px; border-radius: 3px; font-size: 11px;">{category}</span>')
     if author:
-        meta_parts.append(f'<span style="color: #475569; font-size: 12px;">Author: <b>{author}</b></span>')
+        meta_parts.append(f'<span style="color: {P.SLATE_500}; font-size: 12px;">Author: <b>{author}</b></span>')
     if date_str:
-        meta_parts.append(f'<span style="color: #64748b; font-size: 12px;">Date: {date_str}</span>')
+        meta_parts.append(f'<span style="color: {P.SLATE_500}; font-size: 12px;">Date: {date_str}</span>')
     if url:
         esc_url = escape_text(url)
         meta_parts.append(
-            f'<a href="{esc_url}" title="{esc_url}" style="text-decoration: none; display: inline-block; background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 4px; padding: 2px 6px; vertical-align: middle;">'
+            f'<a href="{esc_url}" title="{esc_url}" style="text-decoration: none; display: inline-block; background-color: {P.BLUE_100}; border: 1px solid {P.BLUE_200}; border-radius: 4px; padding: 2px 6px; vertical-align: middle;">'
             f'<img src="icon://link" width="13" height="13" style="vertical-align: middle;" alt="Link">'
             f'</a>'
         )
@@ -194,9 +196,9 @@ def render_article_html(article_data, corpus_caps=None, view_mode="article"):
     perex_block = ""
     if perex:
         perex_block = (
-            f'<div style="background-color: #f8fafc; border-left: 4px solid #0284c7; '
+            f'<div style="background-color: {P.SLATE_100}; border-left: 4px solid {P.SKY_600}; '
             f'padding: 12px 16px; margin: 16px 0; border-radius: 0 4px 4px 0; '
-            f'font-size: 14px; font-weight: 500; color: #1e293b; line-height: 1.6;">'
+            f'font-size: 14px; font-weight: 500; color: {P.SLATE_800}; line-height: 1.6;">'
             f'{perex}</div>'
         )
 
@@ -205,52 +207,52 @@ def render_article_html(article_data, corpus_caps=None, view_mode="article"):
         body_text = article_data.get("body", article_data.get("text", ""))
         paras = [line.strip() for line in str(body_text).splitlines() if line.strip()]
         if not paras:
-            content_html = '<p style="color: #94a3b8; font-style: italic;">No article body text available.</p>'
+            content_html = f'<p style="color: {P.SLATE_300}; font-style: italic;">No article body text available.</p>'
         else:
             escaped_paras = [f"<p style='margin: 0 0 10px 0; line-height: 1.7;'>{escape_text(p)}</p>" for p in paras]
-            content_html = f'<div style="font-size: 13px; color: #1e293b;">{"".join(escaped_paras)}</div>'
+            content_html = f'<div style="font-size: 13px; color: {P.SLATE_800};">{"".join(escaped_paras)}</div>'
     elif view_mode == "filtered":
         content_text = article_data.get("filtered_content", "")
         paras = [line.strip() for line in str(content_text).splitlines() if line.strip()]
         if not paras:
             content_html = (
-                '<div style="background: #fef2f2; border: 1px solid #fecaca; padding: 14px; border-radius: 6px; margin-top: 15px;">'
-                '<b style="color: #991b1b;">Filtered content is not available for this article.</b><br>'
-                '<span style="color: #7f1d1d; font-size: 12px;">Add the <b>Corpus Cleaner</b> widget to generate filtered tokens.</span> '
-                '<a href="help:cleaner" style="color: #b91c1c; font-weight: bold;">Learn More</a>'
+                f'<div style="background: {P.RED_50}; border: 1px solid {P.RED_200}; padding: 14px; border-radius: 6px; margin-top: 15px;">'
+                f'<b style="color: {P.RED_700};">Filtered content is not available for this article.</b><br>'
+                f'<span style="color: {P.RED_700}; font-size: 12px;">Add the <b>Corpus Cleaner</b> widget to generate filtered tokens.</span> '
+                f'<a href="help:cleaner" style="color: {P.RED_700}; font-weight: bold;">Learn More</a>'
                 '</div>'
             )
         else:
             escaped_paras = [f"<p style='margin: 0 0 8px 0; line-height: 1.7;'>{escape_text(p)}</p>" for p in paras]
             content_html = (
-                '<div style="background: #f1f5f9; padding: 6px 12px; border-radius: 4px; font-size: 11px; color: #475569; margin-bottom: 10px;">'
+                f'<div style="background: {P.SLATE_100}; padding: 6px 12px; border-radius: 4px; font-size: 11px; color: {P.SLATE_500}; margin-bottom: 10px;">'
                 'Viewing Filtered / Sanitized Content'
                 '</div>'
-                f'<div style="font-size: 13px; line-height: 1.7; color: #334155;">{"".join(escaped_paras)}</div>'
+                f'<div style="font-size: 13px; line-height: 1.7; color: {P.SLATE_500};">{"".join(escaped_paras)}</div>'
             )
     elif view_mode == "raw":
         body_text = article_data.get("body", "")
         paras = [line.strip() for line in str(body_text).splitlines() if line.strip()]
         if not paras:
-            content_html = '<p style="color: #94a3b8; font-style: italic;">No article body text available.</p>'
+            content_html = f'<p style="color: {P.SLATE_300}; font-style: italic;">No article body text available.</p>'
         else:
             escaped_paras = [f"<p style='margin: 0 0 10px 0; line-height: 1.7;'>{escape_text(p)}</p>" for p in paras]
-            content_html = f'<div style="font-size: 14px; line-height: 1.7; color: #1e293b;">{"".join(escaped_paras)}</div>'
+            content_html = f'<div style="font-size: 14px; line-height: 1.7; color: {P.SLATE_800};">{"".join(escaped_paras)}</div>'
     else:
         body_text = article_data.get("body", "")
         if not body_text:
-            content_html = '<p style="color: #94a3b8; font-style: italic;">No article body text available.</p>'
+            content_html = f'<p style="color: {P.SLATE_300}; font-style: italic;">No article body text available.</p>'
         elif article_data.get("capabilities", {}).get("ner"):
             content_html = highlight_entities_in_text(body_text, article_data["entities"])
         else:
             paras = [line.strip() for line in str(body_text).splitlines() if line.strip()]
             escaped_paras = [f"<p style='margin: 0 0 10px 0; line-height: 1.7;'>{escape_text(p)}</p>" for p in paras]
             content_html = (
-                '<div style="background: #fffbeb; border: 1px solid #fef3c7; padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 12px; color: #92400e;">'
+                f'<div style="background: {P.WARNING_BG}; border: 1px solid {P.WARNING_BG}; padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 12px; color: {P.AMBER_700};">'
                 '<b>Named Entities not extracted.</b> Displaying raw body text. '
-                '<a href="help:ner" style="color: #b45309; font-weight: bold;">Add NER Labeler</a>'
+                f'<a href="help:ner" style="color: {P.AMBER_700}; font-weight: bold;">Add NER Labeler</a>'
                 '</div>'
-                f'<div style="font-size: 14px; line-height: 1.7; color: #1e293b;">{"".join(escaped_paras)}</div>'
+                f'<div style="font-size: 14px; line-height: 1.7; color: {P.SLATE_800};">{"".join(escaped_paras)}</div>'
             )
         entity_drawer_html = render_entity_pills_html(article_data)
 
@@ -266,18 +268,18 @@ def render_article_html(article_data, corpus_caps=None, view_mode="article"):
       body {{
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
         margin: 18px 24px;
-        background-color: #ffffff;
-        color: #0f172a;
+        background-color: {P.WHITE};
+        color: {P.SLATE_800};
       }}
       h1 {{
         font-size: 20px;
         line-height: 1.35;
         margin: 0 0 10px 0;
-        color: #0f172a;
+        color: {P.SLATE_800};
       }}
       .status-container {{
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
+        background: {P.SLATE_100};
+        border: 1px solid {P.SLATE_200};
         border-radius: 8px;
         padding: 8px 12px;
         margin-bottom: 16px;
@@ -288,7 +290,7 @@ def render_article_html(article_data, corpus_caps=None, view_mode="article"):
       }}
       hr {{
         border: none;
-        border-top: 1px solid #e2e8f0;
+        border-top: 1px solid {P.SLATE_200};
         margin: 16px 0;
       }}
     </style>
@@ -313,9 +315,9 @@ def render_entity_pills_html(article_data):
     caps = article_data.get("capabilities", {})
     if not caps.get("ner"):
         return (
-            '<div style="background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 6px; padding: 12px 16px; margin-top: 16px;">'
-            '<span style="font-size: 12px; color: #64748b;">Named Entities are not available for this corpus. </span>'
-            '<a href="help:ner" style="font-size: 12px; color: #0284c7; font-weight: bold; text-decoration: none;">Click to see how to add the NER Labeler widget</a>'
+            f'<div style="background: {P.SLATE_100}; border: 1px dashed {P.SLATE_300}; border-radius: 6px; padding: 12px 16px; margin-top: 16px;">'
+            f'<span style="font-size: 12px; color: {P.SLATE_500};">Named Entities are not available for this corpus. </span>'
+            f'<a href="help:ner" style="font-size: 12px; color: {P.SKY_600}; font-weight: bold; text-decoration: none;">Click to see how to add the NER Labeler widget</a>'
             '</div>'
         )
 
@@ -324,10 +326,10 @@ def render_entity_pills_html(article_data):
     sections = []
 
     cat_labels = [
-        ("PER", "Persons", "#1e40af", "#dbeafe"),
-        ("ORG", "Organizations", "#065f46", "#d1fae5"),
-        ("LOC", "Locations", "#92400e", "#fef3c7"),
-        ("MISC", "Miscellaneous", "#6b21a8", "#f3e8ff")
+        ("PER", "Persons", P.INDIGO_800, P.BLUE_100),
+        ("ORG", "Organizations", P.GREEN_700, P.TAG_ORG_BG),
+        ("LOC", "Locations", P.AMBER_700, P.WARNING_BG),
+        ("MISC", "Miscellaneous", P.INDIGO_800, P.PURPLE_100)
     ]
 
     has_any = False
@@ -342,7 +344,7 @@ def render_entity_pills_html(article_data):
             if name in entity_sentiment:
                 s_info = entity_sentiment[name]
                 avg_score = s_info.get("avg", 0.0)
-                score_col = "#15803d" if avg_score > 0.05 else ("#b91c1c" if avg_score < -0.05 else "#64748b")
+                score_col = P.GREEN_700 if avg_score > 0.05 else (P.RED_700 if avg_score < -0.05 else P.SLATE_500)
                 sent_badge = f' <span style="font-size: 9px; color: {score_col}; font-weight: bold;">({avg_score:+.2f})</span>'
             pills.append(
                 f'<span style="background: {bg_col}; color: {text_col}; border-radius: 12px; '
@@ -357,11 +359,11 @@ def render_entity_pills_html(article_data):
         )
 
     if not has_any:
-        return '<p style="color: #94a3b8; font-size: 12px;">No entities found in this article.</p>'
+        return f'<p style="color: {P.SLATE_300}; font-size: 12px;">No entities found in this article.</p>'
 
     return (
-        '<div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 16px;">'
-        '<b style="font-size: 13px; color: #1e293b; display: block; margin-bottom: 8px;">Extracted Entities in this Article</b>'
+        f'<div style="background: {P.SLATE_100}; border: 1px solid {P.SLATE_200}; border-radius: 6px; padding: 12px 16px;">'
+        f'<b style="font-size: 13px; color: {P.SLATE_800}; display: block; margin-bottom: 8px;">Extracted Entities in this Article</b>'
         + "".join(sections) +
         '</div>'
     )

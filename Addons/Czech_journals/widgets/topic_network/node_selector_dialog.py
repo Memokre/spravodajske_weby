@@ -5,6 +5,7 @@ from AnyQt.QtWidgets import (
     QHeaderView, QAbstractItemView
 )
 from AnyQt.QtCore import Qt
+from Addons.Czech_journals.widgets.common.style import P
 
 class NumericTableWidgetItem(QTableWidgetItem):
     def __init__(self, value):
@@ -42,31 +43,31 @@ class NodeSelectorDialog(QDialog):
         self.txt_search = QLineEdit()
         self.txt_search.setPlaceholderText("Type to search nodes (e.g. Petr Pavel, Praha)...")
         self.txt_search.setClearButtonEnabled(True)
-        self.txt_search.setStyleSheet("""
-            QLineEdit {
+        self.txt_search.setStyleSheet(f"""
+            QLineEdit {{
                 padding: 7px 12px;
-                border: 1px solid #cbd5e1;
+                border: 1px solid {P.SLATE_300};
                 border-radius: 6px;
                 font-size: 13px;
-                background: #ffffff;
-            }
-            QLineEdit:focus {
-                border-color: #4f46e5;
-            }
+                background: {P.WHITE};
+            }}
+            QLineEdit:focus {{
+                border-color: {P.INDIGO_500};
+            }}
         """)
         self.txt_search.textChanged.connect(self._apply_filter)
         filter_layout.addWidget(self.txt_search, 1)
 
         self.combo_type = QComboBox()
-        self.combo_type.setStyleSheet("""
-            QComboBox {
+        self.combo_type.setStyleSheet(f"""
+            QComboBox {{
                 padding: 6px 10px;
-                border: 1px solid #cbd5e1;
+                border: 1px solid {P.SLATE_300};
                 border-radius: 6px;
                 font-size: 12px;
-                background: #ffffff;
+                background: {P.WHITE};
                 min-width: 150px;
-            }
+            }}
         """)
         self._populate_type_combo()
         self.combo_type.currentIndexChanged.connect(self._apply_filter)
@@ -81,25 +82,25 @@ class NodeSelectorDialog(QDialog):
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
-        self.table.setStyleSheet("""
-            QTableWidget {
-                border: 1px solid #e2e8f0;
+        self.table.setStyleSheet(f"""
+            QTableWidget {{
+                border: 1px solid {P.SLATE_200};
                 border-radius: 6px;
-                background-color: #ffffff;
-                gridline-color: #f1f5f9;
-            }
-            QTableWidget::item:selected {
-                background-color: #e0e7ff;
-                color: #1e1b4b;
-            }
-            QHeaderView::section {
-                background-color: #f8fafc;
-                color: #475569;
+                background-color: {P.WHITE};
+                gridline-color: {P.SLATE_100};
+            }}
+            QTableWidget::item:selected {{
+                background-color: {P.TAG_PER_BG};
+                color: {P.INDIGO_800};
+            }}
+            QHeaderView::section {{
+                background-color: {P.SLATE_100};
+                color: {P.SLATE_500};
                 font-weight: bold;
                 padding: 6px;
                 border: none;
-                border-bottom: 1px solid #cbd5e1;
-            }
+                border-bottom: 1px solid {P.SLATE_300};
+            }}
         """)
 
         header = self.table.horizontalHeader()
@@ -114,44 +115,44 @@ class NodeSelectorDialog(QDialog):
 
         bottom_layout = QHBoxLayout()
         self.lbl_status = QLabel("")
-        self.lbl_status.setStyleSheet("color: #64748b; font-size: 11px;")
+        self.lbl_status.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px;")
         bottom_layout.addWidget(self.lbl_status)
         bottom_layout.addStretch()
 
         self.btn_cancel = QPushButton("Cancel")
-        self.btn_cancel.setStyleSheet("""
-            QPushButton {
+        self.btn_cancel.setStyleSheet(f"""
+            QPushButton {{
                 padding: 6px 14px;
-                border: 1px solid #cbd5e1;
+                border: 1px solid {P.SLATE_300};
                 border-radius: 6px;
-                background: #ffffff;
-                color: #334155;
-            }
-            QPushButton:hover {
-                background: #f1f5f9;
-            }
+                background: {P.WHITE};
+                color: {P.SLATE_500};
+            }}
+            QPushButton:hover {{
+                background: {P.SLATE_100};
+            }}
         """)
         self.btn_cancel.clicked.connect(self.reject)
         bottom_layout.addWidget(self.btn_cancel)
 
         self.btn_select = QPushButton("Select")
         self.btn_select.setEnabled(False)
-        self.btn_select.setStyleSheet("""
-            QPushButton {
+        self.btn_select.setStyleSheet(f"""
+            QPushButton {{
                 padding: 6px 18px;
                 border: none;
                 border-radius: 6px;
-                background: #4f46e5;
-                color: #ffffff;
+                background: {P.INDIGO_500};
+                color: {P.WHITE};
                 font-weight: bold;
-            }
-            QPushButton:hover {
-                background: #4338ca;
-            }
-            QPushButton:disabled {
-                background: #cbd5e1;
-                color: #94a3b8;
-            }
+            }}
+            QPushButton:hover {{
+                background: {P.INDIGO_800};
+            }}
+            QPushButton:disabled {{
+                background: {P.SLATE_300};
+                color: {P.SLATE_300};
+            }}
         """)
         self.btn_select.clicked.connect(self._on_select_clicked)
         bottom_layout.addWidget(self.btn_select)

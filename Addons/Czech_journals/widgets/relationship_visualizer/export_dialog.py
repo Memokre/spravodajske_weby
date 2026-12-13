@@ -3,6 +3,7 @@ from AnyQt.QtWidgets import (
     QLabel, QFrame
 )
 from AnyQt.QtCore import Qt
+from Addons.Czech_journals.widgets.common.style import P
 
 class ExportDialog(QDialog):
     def __init__(self, parent=None):
@@ -15,12 +16,12 @@ class ExportDialog(QDialog):
         layout.setContentsMargins(0, 0, 0, 0)
 
         frame = QFrame(self)
-        frame.setStyleSheet("""
-            QFrame {
-                background-color: #ffffff;
-                border: 1px solid #cbd5e1;
+        frame.setStyleSheet(f"""
+            QFrame {{
+                background-color: {P.WHITE};
+                border: 1px solid {P.SLATE_300};
                 border-radius: 8px;
-            }
+            }}
         """)
         frame_layout = QVBoxLayout(frame)
         frame_layout.setContentsMargins(14, 12, 14, 14)
@@ -28,60 +29,60 @@ class ExportDialog(QDialog):
 
         header = QHBoxLayout()
         lbl_title = QLabel("Export Graph")
-        lbl_title.setStyleSheet("font-size: 14px; font-weight: bold; color: #0f172a;")
+        lbl_title.setStyleSheet(f"font-size: 14px; font-weight: bold; color: {P.SLATE_800};")
         header.addWidget(lbl_title)
         header.addStretch()
 
         btn_close = QPushButton("✕")
         btn_close.setFixedSize(24, 24)
-        btn_close.setStyleSheet("""
-            QPushButton {
+        btn_close.setStyleSheet(f"""
+            QPushButton {{
                 border: none;
                 background: transparent;
                 font-size: 13px;
                 font-weight: bold;
-                color: #64748b;
+                color: {P.SLATE_500};
                 border-radius: 12px;
-            }
-            QPushButton:hover {
-                background-color: #f1f5f9;
-                color: #0f172a;
-            }
+            }}
+            QPushButton:hover {{
+                background-color: {P.SLATE_100};
+                color: {P.SLATE_800};
+            }}
         """)
         btn_close.clicked.connect(self.reject)
         header.addWidget(btn_close)
         frame_layout.addLayout(header)
 
         btn_svg = QPushButton("Vector SVG (.svg)\nScalable vector graphics for papers")
-        btn_svg.setStyleSheet("""
-            QPushButton {
+        btn_svg.setStyleSheet(f"""
+            QPushButton {{
                 padding: 10px;
-                background-color: #3b82f6;
-                border: 1px solid #2563eb;
+                background-color: {P.INFO};
+                border: 1px solid {P.INFO};
                 border-radius: 6px;
                 font-weight: 600;
                 font-size: 12px;
                 color: white;
                 text-align: left;
-            }
-            QPushButton:hover { background-color: #2563eb; }
+            }}
+            QPushButton:hover {{ background-color: {P.INFO}; }}
         """)
         btn_svg.clicked.connect(self._choose_svg)
         frame_layout.addWidget(btn_svg)
 
         btn_png = QPushButton("Image PNG (.png)\nHigh-resolution raster screenshot")
-        btn_png.setStyleSheet("""
-            QPushButton {
+        btn_png.setStyleSheet(f"""
+            QPushButton {{
                 padding: 10px;
-                background-color: #f8fafc;
-                border: 1px solid #cbd5e1;
+                background-color: {P.SLATE_100};
+                border: 1px solid {P.SLATE_300};
                 border-radius: 6px;
                 font-weight: 600;
                 font-size: 12px;
-                color: #1e293b;
+                color: {P.SLATE_800};
                 text-align: left;
-            }
-            QPushButton:hover { background-color: #e2e8f0; }
+            }}
+            QPushButton:hover {{ background-color: {P.SLATE_200}; }}
         """)
         btn_png.clicked.connect(self._choose_png)
         frame_layout.addWidget(btn_png)

@@ -2,6 +2,7 @@ from AnyQt.QtWidgets import QWidget, QHBoxLayout, QLabel, QCheckBox, QSlider, QS
 from AnyQt.QtCore import Qt
 from Addons.Czech_journals.utils.corpus import POLARITY_PALETTE, EMOTION_PALETTE
 from .core import POLARITY_KEYS, EMOTION_KEYS
+from Addons.Czech_journals.widgets.common.style import P
 
 
 def clear_layout(layout):
@@ -54,7 +55,7 @@ def _build_metric_ui_rows(
         lbl_name = QLabel(
             f"<span style='color:{color}; font-size:14px;'>●</span> "
             f"<b>{name_display}</b>"
-            f"<span style='color:#64748b; font-size:10px;'>{stat_str}</span>"
+            f"<span style='color:{P.SLATE_500}; font-size:10px;'>{stat_str}</span>"
         )
         lbl_name.setTextFormat(Qt.RichText)
         lbl_name.setFixedWidth(180)
@@ -158,7 +159,7 @@ def build_polarity_ui_rows(widget):
         rules_dict=widget.polarity_rules,
         keys=POLARITY_KEYS,
         palette=POLARITY_PALETTE,
-        default_color="#64748B",
+        default_color=P.SLATE_500,
         stats_has_key="has_polarity_data",
         stats_section="polarity",
         missing_label="Polarity metadata not detected in current corpus.",
@@ -173,7 +174,7 @@ def build_emotion_ui_rows(widget):
         rules_dict=widget.emotion_rules,
         keys=EMOTION_KEYS,
         palette=EMOTION_PALETTE,
-        default_color="#94A3B8",
+        default_color=P.SLATE_300,
         stats_has_key="has_emotion_data",
         stats_section="emotion",
         missing_label="Emotion metadata not detected in current corpus.",

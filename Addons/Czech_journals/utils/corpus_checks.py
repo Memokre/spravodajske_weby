@@ -658,12 +658,21 @@ def check_corpus(
                     )
                 )
 
-    has_non_optional = bool(reqs.get("any_of")) or any(
-        lvl in ("required", "recommended")
-        for k, lvl in reqs.items()
-        if k not in ("text_state", "min_rows", "check_empty_values", "any_of", "check_configdata")
-    )
-    if reqs.get("check_configdata", True) and has_non_optional and "relationships" not in reqs and not caps.get("has_configdata", False):
+    needs_cd_feature = False
+    for feat, lvl in reqs.items():
+        if lvl in ("required", "recommended") and CORPUS_FEATURES.get(feat, {}).get("configdata_section"):
+            cap = feat_caps.get(feat)
+            if cap is not None and cap.status == "absent":
+                needs_cd_feature = True
+                break
+    if not needs_cd_feature and reqs.get("any_of"):
+        for feat in reqs["any_of"]:
+            if CORPUS_FEATURES.get(feat, {}).get("configdata_section"):
+                cap = feat_caps.get(feat)
+                if cap is not None and cap.status == "absent":
+                    needs_cd_feature = True
+                    break
+    if reqs.get("check_configdata", True) and "relationships" not in reqs and needs_cd_feature and not caps.get("has_configdata", False):
         warnings.append(
             CorpusWarning(
                 check_id="C-17",

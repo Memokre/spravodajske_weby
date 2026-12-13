@@ -2,6 +2,7 @@ import json
 import numpy as np
 from AnyQt.QtWidgets import QWidget, QHBoxLayout, QLabel, QCheckBox, QSpinBox, QSlider, QPushButton
 from AnyQt.QtCore import Qt
+from Addons.Czech_journals.widgets.common.style import P
 
 
 def extract_and_update_settings(corpus, current_settings, topic_memory=None, is_stopped_cb=None):
@@ -244,7 +245,7 @@ def build_topic_ui_rows(widget):
         sep_layout.setContentsMargins(0, 8, 0, 2)
         sep_lbl = QLabel("Saved rules, not in current data")
 
-        sep_lbl.setStyleSheet("color: #94a3b8; font-size: 10px; font-style: italic;")
+        sep_lbl.setStyleSheet(f"color: {P.SLATE_300}; font-size: 10px; font-style: italic;")
         sep_layout.addWidget(sep_lbl)
         sep_layout.addStretch()
         widget.topics_layout.addWidget(sep)
@@ -266,18 +267,18 @@ def build_topic_ui_rows(widget):
 
             ghost_row = QWidget()
             ghost_row.setStyleSheet(
-                "QWidget { background: #f8fafc; border-left: 3px solid #f97316; border-radius: 2px; }"
+                f"QWidget {{ background: {P.SLATE_100}; border-left: 3px solid {P.ACCENT}; border-radius: 2px; }}"
             )
             ghost_layout = QHBoxLayout(ghost_row)
             ghost_layout.setContentsMargins(8, 3, 4, 3)
 
             lbl_name = QLabel(topic)
             lbl_name.setFixedWidth(200)
-            lbl_name.setStyleSheet("color: #94a3b8; font-style: italic;")
+            lbl_name.setStyleSheet(f"color: {P.SLATE_300}; font-style: italic;")
             ghost_layout.addWidget(lbl_name)
 
             lbl_rule = QLabel(rule_desc)
-            lbl_rule.setStyleSheet("color: #64748b; font-size: 10px;")
+            lbl_rule.setStyleSheet(f"color: {P.SLATE_500}; font-size: 10px;")
             ghost_layout.addWidget(lbl_rule)
 
             ghost_layout.addStretch()
@@ -285,8 +286,8 @@ def build_topic_ui_rows(widget):
             btn_forget = QPushButton("×")
 
             btn_forget.setStyleSheet(
-                "font-size: 9px; padding: 2px 6px; border: 1px solid #e2e8f0; "
-                "border-radius: 3px; background: #fef2f2; color: #ef4444; border-left: 1px solid #e2e8f0;"
+                f"font-size: 9px; padding: 2px 6px; border: 1px solid {P.SLATE_200}; "
+                f"border-radius: 3px; background: {P.RED_50}; color: {P.DANGER}; border-left: 1px solid {P.SLATE_200};"
             )
             btn_forget.clicked.connect(lambda checked=False, t=topic: widget._forget_topic(t))
             ghost_layout.addWidget(btn_forget)

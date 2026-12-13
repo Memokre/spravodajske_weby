@@ -18,6 +18,7 @@ from Addons.Czech_journals.utils.corpus import detect_corpus_attributes
 from Addons.Czech_journals.widgets.ner.workers import ModelDownloadWorker, NERInferenceWorker
 
 from Addons.Czech_journals.utils.models import get_ner_model_path
+from Addons.Czech_journals.widgets.common.style import P
 
 WIDGETS_DIR = os.path.dirname(os.path.abspath(__file__))
 NAMETAG_PATH = get_ner_model_path("nametag")
@@ -76,11 +77,11 @@ class OWCzechNER(CzechJournalsBaseWidget):
         )
 
         self.status_lbl = QLabel("Checking model status...")
-        self.status_lbl.setStyleSheet("color: #777; font-size: 11px; padding: 4px 0;")
+        self.status_lbl.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px; padding: 4px 0;")
         box_model.layout().addWidget(self.status_lbl)
 
         self.download_btn = QPushButton("Download Model")
-        self.download_btn.setStyleSheet("background-color: #2b5797; color: white; padding: 6px; border-radius: 4px; font-weight: bold;")
+        self.download_btn.setStyleSheet(f"background-color: {P.INFO}; color: white; padding: 6px; border-radius: 4px; font-weight: bold;")
         self.download_btn.clicked.connect(self.start_manual_download)
         self.download_btn.setVisible(False)
         box_model.layout().addWidget(self.download_btn)
@@ -178,11 +179,11 @@ class OWCzechNER(CzechJournalsBaseWidget):
             res = subprocess.run([sys.executable, checker_script, "check", engine], capture_output=True, text=True)
             out = res.stdout.strip()
             if "EXISTS" in out:
-                self.status_lbl.setText('<span style="color: #4CAF50; font-size: 13px;">●</span> Model ready locally')
+                self.status_lbl.setText(f'<span style="color: {P.EMERALD_500}; font-size: 13px;">●</span> Model ready locally')
                 self.status_lbl.setStyleSheet("font-size: 11px; font-weight: 500; padding: 4px 0;")
                 self.download_btn.setVisible(False)
             elif "NOT_FOUND" in out:
-                self.status_lbl.setText('<span style="color: #F44336; font-size: 13px;">●</span> Model not downloaded')
+                self.status_lbl.setText(f'<span style="color: {P.DANGER}; font-size: 13px;">●</span> Model not downloaded')
                 self.status_lbl.setStyleSheet("font-size: 11px; font-weight: 500; padding: 4px 0;")
                 if engine == "robeczech":
                     self.download_btn.setText("Download RobeCzech NER")
@@ -192,11 +193,11 @@ class OWCzechNER(CzechJournalsBaseWidget):
                     self.download_btn.setVisible(True)
             elif "ERROR_IMPORT" in out:
                 msg = out.replace("ERROR_IMPORT:", "")
-                self.status_lbl.setText(f'<span style="color: #F44336; font-size: 13px;">●</span> Dependencies missing: {msg}')
+                self.status_lbl.setText(f'<span style="color: {P.DANGER}; font-size: 13px;">●</span> Dependencies missing: {msg}')
                 self.status_lbl.setStyleSheet("font-size: 10px; padding: 4px 0;")
                 self.download_btn.setVisible(False)
         except Exception as e:
-            self.status_lbl.setText(f'<span style="color: #F44336; font-size: 13px;">●</span> Check error: {e}')
+            self.status_lbl.setText(f'<span style="color: {P.DANGER}; font-size: 13px;">●</span> Check error: {e}')
             self.status_lbl.setStyleSheet("font-size: 11px; padding: 4px 0;")
 
     def start_manual_download(self):
@@ -204,7 +205,7 @@ class OWCzechNER(CzechJournalsBaseWidget):
         self.download_btn.setEnabled(False)
         self.download_progress.setVisible(True)
         self.download_progress.setValue(0)
-        self.status_lbl.setText(f'<span style="color: #2196F3; font-size: 13px;">●</span> Downloading {engine} model in background...')
+        self.status_lbl.setText(f'<span style="color: {P.INFO}; font-size: 13px;">●</span> Downloading {engine} model in background...')
 
         self.downloader = ModelDownloadWorker(engine)
         self.downloader.progress.connect(self.download_progress.setValue)

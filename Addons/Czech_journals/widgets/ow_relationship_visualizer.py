@@ -14,7 +14,7 @@ from Orange.widgets import gui
 from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
-from Addons.Czech_journals.widgets.common.style import style_button_secondary
+from Addons.Czech_journals.widgets.common.style import style_button_secondary, P
 from .relationship_visualizer.svg_generator import (
     parse_relationships_table,
     filter_subgraph,
@@ -92,7 +92,7 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
 
         self.box_density = gui.widgetBox(box_filters)
         self.lbl_density = QLabel("Connection Density (Tree ↔ Dense):")
-        self.lbl_density.setStyleSheet("font-size: 11px; color: #334155; font-weight: bold;")
+        self.lbl_density.setStyleSheet(f"font-size: 11px; color: {P.SLATE_500}; font-weight: bold;")
         self.box_density.layout().addWidget(self.lbl_density)
 
         density_row = QHBoxLayout()
@@ -107,19 +107,19 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
 
         btn_rebalance = QPushButton("Rebalance")
         btn_rebalance.setToolTip("Revert density slider to default balanced state (35%)")
-        btn_rebalance.setStyleSheet("""
-            QPushButton {
+        btn_rebalance.setStyleSheet(f"""
+            QPushButton {{
                 padding: 3px 8px;
-                border: 1px solid #cbd5e1;
+                border: 1px solid {P.SLATE_300};
                 border-radius: 4px;
-                background-color: #f1f5f9;
-                color: #334155;
+                background-color: {P.SLATE_100};
+                color: {P.SLATE_500};
                 font-size: 11px;
                 font-weight: bold;
-            }
-            QPushButton:hover {
-                background-color: #e2e8f0;
-            }
+            }}
+            QPushButton:hover {{
+                background-color: {P.SLATE_200};
+            }}
         """)
         btn_rebalance.clicked.connect(self._rebalance_density)
         density_row.addWidget(btn_rebalance)
@@ -127,7 +127,7 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
         self.box_density.layout().addLayout(density_row)
 
         self.lbl_mode_info = QLabel("")
-        self.lbl_mode_info.setStyleSheet("font-size: 11px; color: #0284c7; font-weight: 600; margin-bottom: 4px;")
+        self.lbl_mode_info.setStyleSheet(f"font-size: 11px; color: {P.SKY_600}; font-weight: 600; margin-bottom: 4px;")
         self.lbl_mode_info.hide()
         box_filters.layout().addWidget(self.lbl_mode_info)
 
@@ -164,16 +164,16 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
         box_actions.layout().addWidget(btn_reset)
 
         btn_export = QPushButton("Export Graph...")
-        btn_export.setStyleSheet("""
-            QPushButton {
+        btn_export.setStyleSheet(f"""
+            QPushButton {{
                 padding: 7px;
-                background-color: #3b82f6;
-                border: 1px solid #2563eb;
+                background-color: {P.INFO};
+                border: 1px solid {P.INFO};
                 border-radius: 4px;
                 font-weight: 600;
                 color: white;
-            }
-            QPushButton:hover { background-color: #2563eb; }
+            }}
+            QPushButton:hover {{ background-color: {P.INFO}; }}
         """)
         btn_export.clicked.connect(self._open_export_dialog)
         box_actions.layout().addWidget(btn_export)
@@ -311,7 +311,7 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
 
         for node, data in nodes_sorted:
             node_type = str(data.get("type", "Entity"))
-            color = NODE_COLORS.get(node_type, "#64748b")
+            color = NODE_COLORS.get(node_type, P.SLATE_500)
             deg = self.active_graph.degree(node)
             btn = QPushButton(f"● {node} ({deg})")
             btn.setCheckable(True)
@@ -321,21 +321,21 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
                 QPushButton {{
                     text-align: left;
                     padding: 4px 8px;
-                    border: 1px solid #e2e8f0;
+                    border: 1px solid {P.SLATE_200};
                     border-radius: 4px;
-                    background-color: #ffffff;
+                    background-color: {P.WHITE};
                     color: {color};
                     font-size: 11px;
                     font-weight: 600;
                 }}
                 QPushButton:hover {{
-                    background-color: #f8fafc;
-                    border-color: #cbd5e1;
+                    background-color: {P.SLATE_100};
+                    border-color: {P.SLATE_300};
                 }}
                 QPushButton:checked {{
-                    background-color: #fff7ed;
-                    border-color: #ea580c;
-                    color: #9a3412;
+                    background-color: {P.WARNING_BG};
+                    border-color: {P.ACCENT};
+                    color: {P.AMBER_700};
                 }}
             """)
             btn.clicked.connect(lambda checked=False, n=node: self._on_node_button_toggled(n, checked))

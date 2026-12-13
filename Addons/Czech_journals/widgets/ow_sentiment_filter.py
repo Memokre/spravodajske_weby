@@ -25,6 +25,7 @@ from .sentiment_filter.workers import (
     SentimentExtractWorker,
     SentimentFilterWorker
 )
+from Addons.Czech_journals.widgets.common.style import P
 
 def build_selected_sentiment_table(polarity_rules, emotion_rules, stats=None):
     active_pol = {k: v for k, v in polarity_rules.items() if v.get("rule", "none") != "none"}
@@ -204,7 +205,7 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
         self.controlArea.layout().addLayout(rules_container)
 
         self.lbl_summary = QLabel("No corpus connected.")
-        self.lbl_summary.setStyleSheet("color: #475569; font-size: 11px; padding: 4px; font-weight: bold;")
+        self.lbl_summary.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px; padding: 4px; font-weight: bold;")
         self.controlArea.layout().addWidget(self.lbl_summary)
 
         self.controlArea.layout().addStretch()

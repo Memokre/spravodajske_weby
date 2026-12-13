@@ -6,6 +6,7 @@ from AnyQt.QtWidgets import (
 from AnyQt.QtCore import Qt
 from Orange.widgets import gui
 from .toggle_dropdown import ToggleDropdown
+from Addons.Czech_journals.widgets.common.style import P
 
 def build_topic_network_ui(w):
     w.controlArea.layout().setContentsMargins(8, 8, 8, 8)
@@ -30,48 +31,48 @@ def build_topic_network_ui(w):
     w.box_nodes = gui.widgetBox(w.sidebar, "Node Selection")
 
     lbl_start = QLabel("Start Node:")
-    lbl_start.setStyleSheet("font-weight: bold; font-size: 11px; color: #334155; margin-top: 2px;")
+    lbl_start.setStyleSheet(f"font-weight: bold; font-size: 11px; color: {P.SLATE_500}; margin-top: 2px;")
     w.box_nodes.layout().addWidget(lbl_start)
 
     w.btn_choose_start = QPushButton("Select Start Node...")
-    w.btn_choose_start.setStyleSheet("""
-        QPushButton {
+    w.btn_choose_start.setStyleSheet(f"""
+        QPushButton {{
             padding: 6px 10px;
-            border: 1px solid #cbd5e1;
+            border: 1px solid {P.SLATE_300};
             border-radius: 6px;
-            background: #ffffff;
+            background: {P.WHITE};
             text-align: left;
             font-weight: bold;
-            color: #1e293b;
-        }
-        QPushButton:hover {
-            background: #f8fafc;
-            border-color: #94a3b8;
-        }
+            color: {P.SLATE_800};
+        }}
+        QPushButton:hover {{
+            background: {P.SLATE_100};
+            border-color: {P.SLATE_300};
+        }}
     """)
     w.btn_choose_start.clicked.connect(w._open_start_node_selector)
     w.box_nodes.layout().addWidget(w.btn_choose_start)
 
     w.box_finish_container = gui.widgetBox(w.box_nodes)
     lbl_finish = QLabel("Finish Node:")
-    lbl_finish.setStyleSheet("font-weight: bold; font-size: 11px; color: #334155; margin-top: 4px;")
+    lbl_finish.setStyleSheet(f"font-weight: bold; font-size: 11px; color: {P.SLATE_500}; margin-top: 4px;")
     w.box_finish_container.layout().addWidget(lbl_finish)
 
     w.btn_choose_finish = QPushButton("Select Finish Node...")
-    w.btn_choose_finish.setStyleSheet("""
-        QPushButton {
+    w.btn_choose_finish.setStyleSheet(f"""
+        QPushButton {{
             padding: 6px 10px;
-            border: 1px solid #cbd5e1;
+            border: 1px solid {P.SLATE_300};
             border-radius: 6px;
-            background: #ffffff;
+            background: {P.WHITE};
             text-align: left;
             font-weight: bold;
-            color: #1e293b;
-        }
-        QPushButton:hover {
-            background: #f8fafc;
-            border-color: #94a3b8;
-        }
+            color: {P.SLATE_800};
+        }}
+        QPushButton:hover {{
+            background: {P.SLATE_100};
+            border-color: {P.SLATE_300};
+        }}
     """)
     w.btn_choose_finish.clicked.connect(w._open_finish_node_selector)
     w.box_finish_container.layout().addWidget(w.btn_choose_finish)
@@ -79,7 +80,7 @@ def build_topic_network_ui(w):
     box_scope = gui.widgetBox(w.sidebar, "Node Type Filters")
 
     lbl_inc = QLabel("Included Nodes (Traversal):")
-    lbl_inc.setStyleSheet("font-size: 11px; color: #475569;")
+    lbl_inc.setStyleSheet(f"font-size: 11px; color: {P.SLATE_500};")
     box_scope.layout().addWidget(lbl_inc)
 
     w.dropdown_included = ToggleDropdown(selected=w.included_types)
@@ -88,7 +89,7 @@ def build_topic_network_ui(w):
 
     w.box_output_filter = gui.widgetBox(box_scope)
     w.lbl_out = QLabel("Output Nodes (Target Filter):")
-    w.lbl_out.setStyleSheet("font-size: 11px; color: #475569; margin-top: 6px;")
+    w.lbl_out.setStyleSheet(f"font-size: 11px; color: {P.SLATE_500}; margin-top: 6px;")
     w.box_output_filter.layout().addWidget(w.lbl_out)
 
     w.dropdown_output = ToggleDropdown(selected=w.output_types)
@@ -156,19 +157,19 @@ def build_topic_network_ui(w):
     w.content_layout.setSpacing(8)
 
     w.header_frame = QFrame()
-    w.header_frame.setStyleSheet("""
-        QFrame {
-            background-color: #ffffff;
-            border: 1px solid #e2e8f0;
+    w.header_frame.setStyleSheet(f"""
+        QFrame {{
+            background-color: {P.WHITE};
+            border: 1px solid {P.SLATE_200};
             border-radius: 6px;
             padding: 6px 12px;
-        }
+        }}
     """)
     header_layout = QHBoxLayout(w.header_frame)
     header_layout.setContentsMargins(4, 4, 4, 4)
 
     w.lbl_status = QLabel("No corpus connected.")
-    w.lbl_status.setStyleSheet("color: #334155; font-size: 12px; font-weight: bold;")
+    w.lbl_status.setStyleSheet(f"color: {P.SLATE_500}; font-size: 12px; font-weight: bold;")
     header_layout.addWidget(w.lbl_status)
     header_layout.addStretch()
 
@@ -178,16 +179,16 @@ def build_topic_network_ui(w):
     w.progress_bar.setTextVisible(False)
     w.progress_bar.setFixedHeight(14)
     w.progress_bar.setFixedWidth(160)
-    w.progress_bar.setStyleSheet("""
-        QProgressBar {
-            border: 1px solid #cbd5e1;
+    w.progress_bar.setStyleSheet(f"""
+        QProgressBar {{
+            border: 1px solid {P.SLATE_300};
             border-radius: 4px;
-            background-color: #f1f5f9;
-        }
-        QProgressBar::chunk {
-            background-color: #ea580c;
+            background-color: {P.SLATE_100};
+        }}
+        QProgressBar::chunk {{
+            background-color: {P.ACCENT};
             border-radius: 3px;
-        }
+        }}
     """)
     w.progress_bar.hide()
     header_layout.addWidget(w.progress_bar)
@@ -207,25 +208,25 @@ def build_topic_network_ui(w):
     w.results_table.itemSelectionChanged.connect(w._on_results_selection_changed)
     w.results_table.setAlternatingRowColors(True)
     w.results_table.setSortingEnabled(True)
-    w.results_table.setStyleSheet("""
-        QTableWidget {
-            border: 1px solid #cbd5e1;
+    w.results_table.setStyleSheet(f"""
+        QTableWidget {{
+            border: 1px solid {P.SLATE_300};
             border-radius: 6px;
-            background-color: #ffffff;
-            gridline-color: #f1f5f9;
-        }
-        QTableWidget::item:selected {
-            background-color: #ffedd5;
-            color: #7c2d12;
-        }
-        QHeaderView::section {
-            background-color: #f8fafc;
-            color: #475569;
+            background-color: {P.WHITE};
+            gridline-color: {P.SLATE_100};
+        }}
+        QTableWidget::item:selected {{
+            background-color: {P.WARNING_BG};
+            color: {P.AMBER_700};
+        }}
+        QHeaderView::section {{
+            background-color: {P.SLATE_100};
+            color: {P.SLATE_500};
             font-weight: bold;
             padding: 6px;
             border: none;
-            border-bottom: 1px solid #cbd5e1;
-        }
+            border-bottom: 1px solid {P.SLATE_300};
+        }}
     """)
 
     w.results_stack.addWidget(w.results_table)
@@ -234,7 +235,7 @@ def build_topic_network_ui(w):
     loading_layout = QVBoxLayout(w.loading_widget)
     loading_layout.setAlignment(Qt.AlignCenter)
     w.lbl_loading = QLabel("Calculating relationships in background...")
-    w.lbl_loading.setStyleSheet("font-size: 14px; font-weight: bold; color: #ea580c;")
+    w.lbl_loading.setStyleSheet(f"font-size: 14px; font-weight: bold; color: {P.ACCENT};")
     loading_layout.addWidget(w.lbl_loading)
     w.results_stack.addWidget(w.loading_widget)
 

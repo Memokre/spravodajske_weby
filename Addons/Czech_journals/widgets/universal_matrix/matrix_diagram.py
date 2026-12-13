@@ -2,6 +2,7 @@ import math
 from AnyQt.QtWidgets import QWidget, QToolTip
 from AnyQt.QtGui import QPainter, QColor, QFont, QPen, QBrush, QFontMetrics
 from AnyQt.QtCore import Qt, QRectF, pyqtSignal
+from Addons.Czech_journals.widgets.common.style import P
 
 class UniversalMatrixDiagram(QWidget):
     cellClicked = pyqtSignal(str, str)
@@ -101,14 +102,14 @@ class UniversalMatrixDiagram(QWidget):
                 count_str = ""
                 if self.raw_counts and self.hovered_row < len(self.raw_counts) and self.hovered_col < len(self.raw_counts[self.hovered_row]):
                     cnt = self.raw_counts[self.hovered_row][self.hovered_col]
-                    count_str = f'<div style="color: #64748b; font-size: 11px;">Articles: <b style="color: #0f172a;">{cnt}</b></div>'
+                    count_str = f'<div style="color: {P.SLATE_500}; font-size: 11px;">Articles: <b style="color: {P.SLATE_800};">{cnt}</b></div>'
 
                 val_display = f"{val:.1f}%" if "NORM" in self.metric_mode else f"{val:.1f}"
                 tooltip_html = (
-                    f'<div style="font-family: Arial, sans-serif; font-size: 12px; color: #1e293b; min-width: 140px;">'
+                    f'<div style="font-family: Arial, sans-serif; font-size: 12px; color: {P.SLATE_800}; min-width: 140px;">'
                     f'<div style="font-weight: bold; margin-bottom: 2px;">{r_name}</div>'
-                    f'<div style="color: #64748b; font-size: 11px; margin-bottom: 4px;">&times; {c_name}</div>'
-                    f'<div style="font-size: 13px; font-weight: bold; color: #2563eb;">Value: {val_display}</div>'
+                    f'<div style="color: {P.SLATE_500}; font-size: 11px; margin-bottom: 4px;">&times; {c_name}</div>'
+                    f'<div style="font-size: 13px; font-weight: bold; color: {P.INFO};">Value: {val_display}</div>'
                     f'{count_str}'
                     f'</div>'
                 )
@@ -159,7 +160,7 @@ class UniversalMatrixDiagram(QWidget):
             painter.translate(col_x + self.cell_w / 2, self.margin_top - 8)
             painter.rotate(-45)
             is_hovered = (c_idx == self.hovered_col)
-            painter.setPen(QColor("#1e293b" if is_hovered else "#64748b"))
+            painter.setPen(QColor(P.SLATE_800 if is_hovered else P.SLATE_500))
             if is_hovered:
                 font_bold = QFont("Arial", 9, QFont.Bold)
                 painter.setFont(font_bold)
@@ -170,7 +171,7 @@ class UniversalMatrixDiagram(QWidget):
         for r_idx, row in enumerate(self.rows):
             row_y = self.margin_top + r_idx * self.cell_h
             is_hovered = (r_idx == self.hovered_row)
-            painter.setPen(QColor("#1e293b" if is_hovered else "#475569"))
+            painter.setPen(QColor(P.SLATE_800 if is_hovered else P.SLATE_500))
             if is_hovered:
                 font_bold = QFont("Arial", 9, QFont.Bold)
                 painter.setFont(font_bold)
@@ -199,8 +200,8 @@ class UniversalMatrixDiagram(QWidget):
                 is_row_col_hovered = (r_idx == self.hovered_row or c_idx == self.hovered_col)
 
                 if val <= 0.0001:
-                    painter.setPen(QPen(QColor("#f8fafc"), 1))
-                    painter.setBrush(QBrush(QColor("#f8fafc")))
+                    painter.setPen(QPen(QColor(P.SLATE_100), 1))
+                    painter.setBrush(QBrush(QColor(P.SLATE_100)))
                 else:
                     bg_col = self.get_cell_color(ratio)
                     painter.setPen(QPen(QColor(255, 255, 255, 160), 1))
@@ -208,16 +209,16 @@ class UniversalMatrixDiagram(QWidget):
                 painter.drawRoundedRect(cell_rect, 3, 3)
 
                 if val > 0.001:
-                    text_col = Qt.white if ratio > 0.55 else QColor("#1e293b")
+                    text_col = Qt.white if ratio > 0.55 else QColor(P.SLATE_800)
                     painter.setPen(text_col)
                     disp = f"{int(round(val))}%" if "NORM" in self.metric_mode else f"{val:.1f}" if val < 10 else f"{int(round(val))}"
                     painter.drawText(cell_rect, Qt.AlignCenter, disp)
 
                 if is_cell_hovered:
-                    painter.setPen(QPen(QColor("#2563eb"), 2))
+                    painter.setPen(QPen(QColor(P.INFO), 2))
                     painter.setBrush(Qt.NoBrush)
                     painter.drawRoundedRect(cell_rect, 3, 3)
                 elif is_row_col_hovered:
-                    painter.setPen(QPen(QColor("#cbd5e1"), 1.2))
+                    painter.setPen(QPen(QColor(P.SLATE_300), 1.2))
                     painter.setBrush(Qt.NoBrush)
                     painter.drawRoundedRect(cell_rect, 3, 3)

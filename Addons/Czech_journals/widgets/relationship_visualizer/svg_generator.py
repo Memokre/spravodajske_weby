@@ -4,16 +4,17 @@ import re
 import networkx as nx
 from .layout import compute_positions
 from Addons.Czech_journals.utils.corpus import NER_PALETTE
+from Addons.Czech_journals.widgets.common.style import P, GROUP_COLORS
 
 NODE_COLORS = {
-    "Topic": "#3b82f6",
+    "Topic": P.INFO,
     "Person": NER_PALETTE["Person"],
     "Organization": NER_PALETTE["Organization"],
     "Location": NER_PALETTE["Location"],
     "Misc": NER_PALETTE["Misc"],
-    "Source": "#6366f1",
-    "Article": "#06b6d4",
-    "Entity": "#64748b"
+    "Source": P.INDIGO_500,
+    "Article": P.TEAL_500,
+    "Entity": P.SLATE_500
 }
 
 def parse_relationships_table(rel_table, nodes_table=None):
@@ -213,28 +214,19 @@ def filter_subgraph(graph, max_nodes=60, min_weight=1.0, density_pct=50, display
 
     return base_graph
 
-PATH_COLORS = [
-    "#3b82f6",
-    "#ef4444",
-    "#10b981",
-    "#f59e0b",
-    "#8b5cf6",
-    "#06b6d4",
-    "#ec4899",
-    "#f97316"
-]
+PATH_COLORS = GROUP_COLORS[:8]
 
 def generate_svg_graph(graph, positions, width=1200, height=800,
                        show_labels=True, show_arrows=True, dark_mode=False):
     if not graph or not positions:
-        bg_col = "#0f172a" if dark_mode else "#ffffff"
-        text_col = "#94a3b8"
+        bg_col = P.SLATE_800 if dark_mode else P.WHITE
+        text_col = P.SLATE_300
         return f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}"><rect width="100%" height="100%" fill="{bg_col}"/><text x="50%" y="50%" fill="{text_col}" font-family="Arial, sans-serif" font-size="16" text-anchor="middle">No relationships to display</text></svg>'
 
-    bg_color = "#0f172a" if dark_mode else "#ffffff"
-    edge_stroke = "#475569" if dark_mode else "#cbd5e1"
-    arrow_color = "#94a3b8" if dark_mode else "#64748b"
-    label_color = "#f8fafc" if dark_mode else "#1e293b"
+    bg_color = P.SLATE_800 if dark_mode else P.WHITE
+    edge_stroke = P.SLATE_500 if dark_mode else P.SLATE_300
+    arrow_color = P.SLATE_300 if dark_mode else P.SLATE_500
+    label_color = P.SLATE_100 if dark_mode else P.SLATE_800
 
     degrees = dict(graph.degree())
     max_deg = max(degrees.values()) if degrees else 1
@@ -299,15 +291,15 @@ def generate_svg_graph(graph, positions, width=1200, height=800,
 
         if is_start:
             svg_lines.append(
-                f'<circle cx="{x}" cy="{y}" r="{r + 6.0:.1f}" fill="none" stroke="#10b981" stroke-width="4" stroke-opacity="0.5"/>'
+                f'<circle cx="{x}" cy="{y}" r="{r + 6.0:.1f}" fill="none" stroke="{P.EMERALD_500}" stroke-width="4" stroke-opacity="0.5"/>'
             )
-            stroke_ring = "#10b981"
+            stroke_ring = P.EMERALD_500
             stroke_ring_w = "3.5"
         elif is_finish:
             svg_lines.append(
-                f'<circle cx="{x}" cy="{y}" r="{r + 6.0:.1f}" fill="none" stroke="#ef4444" stroke-width="4" stroke-opacity="0.5"/>'
+                f'<circle cx="{x}" cy="{y}" r="{r + 6.0:.1f}" fill="none" stroke="{P.DANGER}" stroke-width="4" stroke-opacity="0.5"/>'
             )
-            stroke_ring = "#ef4444"
+            stroke_ring = P.DANGER
             stroke_ring_w = "3.5"
         else:
             stroke_ring = bg_color

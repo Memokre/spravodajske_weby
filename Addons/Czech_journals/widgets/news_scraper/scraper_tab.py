@@ -6,7 +6,7 @@ from AnyQt.QtGui import QIcon, QColor, QPixmap, QPainter, QFont
 from AnyQt.QtCore import Qt, QSize
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.news_scraper import orchestrator as news_orchestrator
-from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_danger, style_button_utility
+from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_danger, style_button_utility, P
 
 class ScraperTab(QWidget):
     def __init__(self, parent_tab, main_widget):
@@ -29,17 +29,17 @@ class ScraperTab(QWidget):
         self.btn_legend = QPushButton("?")
         self.btn_legend.setFixedSize(20, 20)
         self.btn_legend.setToolTip("Show Status Legend")
-        self.btn_legend.setStyleSheet("""
-            QPushButton {
-                background-color: #2196F3;
+        self.btn_legend.setStyleSheet(f"""
+            QPushButton {{
+                background-color: {P.INFO};
                 color: white;
                 border-radius: 10px;
                 font-weight: bold;
                 border: none;
-            }
-            QPushButton:hover {
-                background-color: #1976D2;
-            }
+            }}
+            QPushButton:hover {{
+                background-color: {P.INFO};
+            }}
         """)
         self.btn_legend.clicked.connect(self.show_legend)
         title_layout.addStretch()
@@ -54,7 +54,7 @@ class ScraperTab(QWidget):
         self.btn_select_none.setFixedHeight(22)
         self.btn_select_none.clicked.connect(lambda: self._set_all_checked(False))
         self.lbl_selected_count = QLabel("0 / 0 selected")
-        self.lbl_selected_count.setStyleSheet("color: #64748B; font-size: 11px;")
+        self.lbl_selected_count.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px;")
         sel_row.addWidget(self.btn_select_all)
         sel_row.addWidget(self.btn_select_none)
         sel_row.addStretch()
@@ -174,11 +174,11 @@ class ScraperTab(QWidget):
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.Antialiasing)
         color_map = {
-            "green": QColor("#4CAF50"),
-            "yellow": QColor("#FFEB3B"),
-            "red": QColor("#F44336"),
-            "gray": QColor("#9E9E9E"),
-            "blue": QColor("#2196F3")
+            "green": QColor(P.EMERALD_500),
+            "yellow": QColor(P.AMBER_500),
+            "red": QColor(P.DANGER),
+            "gray": QColor(P.SLATE_300),
+            "blue": QColor(P.INFO)
         }
         color = color_map.get(color_name, QColor("gray"))
         painter.setBrush(color)
@@ -194,11 +194,11 @@ class ScraperTab(QWidget):
         msg.setText("<b>Status Signaling Guide:</b>")
         msg.setInformativeText(
             "<ul style='margin-left: -20px;'>"
-            "<li><span style='color: #2196F3;'>●</span> <b>Blue:</b> Running...</li>"
-            "<li><span style='color: #4CAF50;'>●</span> <b>Green:</b> Success!</li>"
-            "<li><span style='color: #F44336;'>●</span> <b>Red:</b> Critical Failure!</li>"
-            "<li><span style='color: #FFEB3B;'>●</span> <b>Yellow:</b> Partial Success.</li>"
-            "<li><span style='color: #9E9E9E;'>●</span> <b>Gray:</b> Idle / Pending.</li>"
+            f"<li><span style='color: {P.INFO};'>●</span> <b>Blue:</b> Running...</li>"
+            f"<li><span style='color: {P.EMERALD_500};'>●</span> <b>Green:</b> Success!</li>"
+            f"<li><span style='color: {P.DANGER};'>●</span> <b>Red:</b> Critical Failure!</li>"
+            f"<li><span style='color: {P.AMBER_500};'>●</span> <b>Yellow:</b> Partial Success.</li>"
+            f"<li><span style='color: {P.SLATE_300};'>●</span> <b>Gray:</b> Idle / Pending.</li>"
             "<li><b>🔒 Lock Icon:</b> Hardcoded source.</li>"
             "</ul>"
         )
@@ -216,7 +216,7 @@ class ScraperTab(QWidget):
     def show_db_error(self):
         self._db_error_state = True
         self.btn_toggle.setText("DELETE AND RECREATE DATABASE")
-        self.btn_toggle.setStyleSheet("background-color: #F44336; color: white; font-weight: bold; padding: 10px; border-radius: 4px;")
+        self.btn_toggle.setStyleSheet(f"background-color: {P.DANGER}; color: white; font-weight: bold; padding: 10px; border-radius: 4px;")
         try:
             self.btn_toggle.clicked.disconnect()
         except:
