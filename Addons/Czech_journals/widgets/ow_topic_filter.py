@@ -66,9 +66,6 @@ class OWTopicFilter(CzechJournalsWidgetBase):
         opposite_corpus = Output("Unmatched Filter (Corpus)", Corpus)
         opposite_table = Output("Unmatched Filter (Table)", Table)
 
-    class Information(CzechJournalsWidgetBase.Information):
-        new_topics = Msg("New topics discovered; saved filter rules were restored.")
-
     class Warning(CzechJournalsWidgetBase.Warning):
         no_topics = Msg("Input lacks 'TOPICS' metadata. Add a Topic Map Labeler widget before this step.")
 
@@ -184,7 +181,6 @@ class OWTopicFilter(CzechJournalsWidgetBase):
     def showEvent(self, event):
         super().showEvent(event)
         if self._is_new_topic:
-            self.Information.clear()
             self._is_new_topic = False
 
     def _stop_workers(self):
@@ -207,7 +203,6 @@ class OWTopicFilter(CzechJournalsWidgetBase):
         self.corpus = corpus
         self.Warning.no_topics.clear()
         self.Error.processing_error.clear()
-        self.Information.new_topics.clear()
         if not self.validate_corpus():
             self.topic_settings = {}
             self.rebuild_topics_ui()
@@ -237,7 +232,6 @@ class OWTopicFilter(CzechJournalsWidgetBase):
 
         if is_changed:
             self._is_new_topic = True
-            self.Information.new_topics()
 
         self.rebuild_topics_ui()
         self.commit()

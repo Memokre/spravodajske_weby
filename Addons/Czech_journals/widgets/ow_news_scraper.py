@@ -269,10 +269,8 @@ class OWNewsScraper(CzechJournalsBaseWidget):
 
     def process_output(self, rows_or_df):
         if getattr(self, "freeze_outputs", False):
-            self.Information.info("Outputs are frozen — skipping update.")
             self.log_activity("Outputs are frozen — skipping update.")
             return
-        self.Information.info.clear()
         self.Error.worker_failed.clear()
         if rows_or_df is None:
             self._last_emitted_corpus = None

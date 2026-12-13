@@ -181,27 +181,17 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
             "do_pos": self.do_pos,
         }
 
-    class Information(CzechJournalsBaseWidget.Information):
-        already_tagged = Msg("Input corpus already has 'tagged_content'. Existing tokens will be reused.")
-
     corpus_requirements = {"text": "required"}
 
     @Inputs.corpus
     def set_corpus(self, corpus):
         self.corpus = require_corpus(corpus)
         self.Warning.no_text.clear()
-        self.Information.already_tagged.clear()
         self.Error.processing_error.clear()
         if not self.validate_corpus():
             self.apply_btn.setEnabled(False)
             self.apply_btn.setText("START PROCESSING")
             return
-
-        from Addons.Czech_journals.utils.corpus_checks import corpus_capabilities
-        caps = corpus_capabilities(self.corpus)
-        lemmas_cap = caps.get("features", {}).get("lemmas")
-        if lemmas_cap is not None and lemmas_cap.status in ("present", "partial"):
-            self.Information.already_tagged()
 
         if not self._is_stanza_ready():
             self.Error.missing_upstream("Stanza Czech model is not downloaded. Click Download Model first.")
