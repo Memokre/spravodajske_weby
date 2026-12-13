@@ -175,8 +175,14 @@ def read_configdata_section(row_or_val: Any, section: str, var: Any = None, defa
     return data.get(section, default)
 
 
-def merge_configdata(existing: Any, var: Any = None, **updates) -> str:
+def merge_configdata(existing: Any, var: Any = None, step: Optional[str] = None, **updates) -> str:
     base = dict(read_configdata(existing, var=var))
+    if step:
+        prev_steps = base.get("steps")
+        steps = list(prev_steps) if isinstance(prev_steps, list) else []
+        if step not in steps:
+            steps.append(step)
+        base["steps"] = steps
     for k, v in updates.items():
         if v is None:
             continue

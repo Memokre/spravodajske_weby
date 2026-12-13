@@ -9,6 +9,7 @@ from .corpus import (
     CONFIGDATA_META,
     parse_tagged_content,
     read_cj_state,
+    read_configdata,
     read_configdata_section,
     resolve_text_variable,
 )
@@ -42,20 +43,22 @@ CORPUS_FEATURES: Dict[str, Dict[str, Any]] = {
         "supports_documents": True,
     },
     "lemmas": {
-        "label": "lemmas (tagged_content)",
+        "label": "POS-tagged lemmas",
         "columns": ("tagged_content",),
-        "upstream": "Lemmatizer (with POS Tagging enabled)",
-        "hint": "after the data source and before Corpus Cleaner",
+        "upstream": "Lemmatizer",
+        "hint": "before this step",
         "requires_pos_json": True,
+        "step": "lemmatizer",
     },
     "cleaned": {
-        "label": "cleaned text (filtered_content)",
+        "label": "cleaned text",
         "columns": ("filtered_content", "cleaned_text", "cleaned_content"),
         "upstream": "Corpus Cleaner",
-        "hint": "after Lemmatizer",
+        "hint": "before this step",
+        "step": "corpus_cleaner",
     },
     "ner": {
-        "label": "NER annotations",
+        "label": "NER entities",
         "columns": (
             "NER_PER",
             "NER_ORG",
@@ -68,11 +71,12 @@ CORPUS_FEATURES: Dict[str, Dict[str, Any]] = {
             "entities_misc",
         ),
         "upstream": "NER Labeler",
-        "hint": "after the data source or Corpus Cleaner",
+        "hint": "before this step",
         "configdata_section": "ner",
+        "step": "ner",
     },
     "sentiment": {
-        "label": "sentiment annotations",
+        "label": "sentiment",
         "columns": (
             "Polarity",
             "Emotion",
@@ -88,27 +92,29 @@ CORPUS_FEATURES: Dict[str, Dict[str, Any]] = {
             "P_NEU_EMO",
         ),
         "upstream": "Sentiment Labeler",
-        "hint": "after the data source (on raw text)",
+        "hint": "before this step",
         "configdata_section": "sentiment",
+        "step": "sentiment",
     },
     "entity_sentiment": {
-        "label": "entity sentiment annotations",
+        "label": "entity sentiment",
         "columns": ("ENTITY_SENTIMENT_JSON",),
         "upstream": "Entity Sentiment Labeler",
-        "hint": "after NER Labeler",
+        "hint": "before this step",
         "configdata_section": "entity_sentiment",
+        "step": "entity_sentiment",
     },
     "topics": {
-        "label": "topic annotations",
+        "label": "topics",
         "columns": ("TOPICS", "topics_json", "Primary_Topic"),
         "upstream": "Topic Map Labeler",
-        "hint": "after Corpus Cleaner",
+        "hint": "before this step",
     },
     "themes": {
-        "label": "dynamic theme annotations",
+        "label": "dynamic themes",
         "columns": ("theme_label", "theme_status"),
         "upstream": "Dynamic Themes",
-        "hint": "before this widget",
+        "hint": "before this step",
         "require_all_columns": ("theme_label", "theme_status"),
     },
     "date": {
@@ -341,6 +347,7 @@ def corpus_capabilities(corpus: Any, sample_limit: int = 1000) -> Dict[str, Any]
     cd_hit = col_map.get(CONFIGDATA_META.lower())
     cd_var = cd_hit[1] if cd_hit is not None else None
     row_count = len(corpus)
+    cd0 = read_configdata(corpus[0], var=cd_var) if (cd_var is not None and row_count > 0) else {}
     features: Dict[str, Capability] = {}
 
     for feat_name, spec in CORPUS_FEATURES.items():
@@ -353,6 +360,13 @@ def corpus_capabilities(corpus: Any, sample_limit: int = 1000) -> Dict[str, Any]
                 matched_vars.append(hit[1])
 
         cd_section = spec.get("configdata_section")
+
+        if spec.get("supports_documents"):
+            for tf in (getattr(corpus, "text_features", None) or ()):
+                tf_name = getattr(tf, "name", None)
+                if tf_name and tf_name not in matched_names:
+                    matched_names.append(tf_name)
+                    matched_vars.append(tf)
 
         if spec.get("supports_time_var"):
             for orig_name, var in col_map.values():
@@ -374,7 +388,8 @@ def corpus_capabilities(corpus: Any, sample_limit: int = 1000) -> Dict[str, Any]
                 if req_c.lower() not in col_map:
                     missing_cols.append(req_c)
 
-        if not matched_vars and not use_docs and not (cd_var is not None and cd_section):
+        has_cd_section = bool(cd_section and cd_section in cd0)
+        if not matched_vars and not use_docs and not has_cd_section:
             features[feat_name] = Capability(
                 feature=feat_name,
                 status="absent",
@@ -473,25 +488,31 @@ def corpus_capabilities(corpus: Any, sample_limit: int = 1000) -> Dict[str, Any]
             text_role = "raw"
             role_source = "heuristic" if sampled_texts else "default"
 
+    steps = []
+    if cd_var is not None and row_count > 0:
+        raw_steps = read_configdata_section(corpus[0], "steps", var=cd_var)
+        if isinstance(raw_steps, list):
+            steps = [str(s) for s in raw_steps]
+
     return {
         "row_count": row_count,
         "features": features,
         "cj_state": cj_state,
+        "steps": steps,
         "text_role": text_role,
         "role_source": role_source,
         "has_raw_text": has_raw_text,
         "has_cleaned_text": has_cleaned_text,
         "has_lemmas": has_lemmas,
+        "has_configdata": cd_var is not None,
         "active_text_column": getattr(active_text_var, "name", None),
     }
 
 
 def _missing_message(feature: str) -> str:
     spec = CORPUS_FEATURES.get(feature, {})
-    label = spec.get("label", feature)
     upstream = spec.get("upstream", "the required upstream widget")
-    hint = spec.get("hint", "before this step")
-    return f"Corpus lacks {label}. Connect {upstream} {hint}."
+    return f"Use {upstream} to get missing attributes."
 
 
 def check_corpus(
@@ -523,6 +544,7 @@ def check_corpus(
     if caps is None:
         caps = corpus_capabilities(corpus)
     feat_caps: Dict[str, Capability] = caps.get("features", {})
+    steps = set(caps.get("steps") or ())
     warnings: List[CorpusWarning] = []
 
     if row_count < min_rows:
@@ -566,24 +588,36 @@ def check_corpus(
             continue
         severity = "error" if level == "required" else ("warning" if level == "recommended" else "info")
 
+        spec = CORPUS_FEATURES.get(feat, {})
+        step_key = spec.get("step")
+        upstream = spec.get("upstream", feat)
+        label = spec.get("label", feat)
+
         if cap.status == "absent":
             cid = "C-04" if feat == "text" else "C-06"
+            if step_key and step_key in steps:
+                msg = f"{upstream} ran, but its output columns were removed downstream (e.g. via Select Columns)."
+            else:
+                msg = _missing_message(feat)
             warnings.append(
                 CorpusWarning(
                     check_id=cid,
                     severity=severity,
-                    message=_missing_message(feat),
+                    message=msg,
                     feature=feat,
                 )
             )
         elif cap.status == "empty":
             cid = "C-05" if feat == "text" else "C-07"
-            label = CORPUS_FEATURES.get(feat, {}).get("label", feat)
+            if step_key and step_key in steps:
+                msg = f"{upstream} ran, but extracted 0 {label}."
+            else:
+                msg = f"Corpus has {label}, but all {cap.sample_size} sampled rows are empty or invalid."
             warnings.append(
                 CorpusWarning(
                     check_id=cid,
                     severity=severity,
-                    message=f"Corpus has {label}, but all {cap.sample_size} sampled rows are empty or invalid.",
+                    message=msg,
                     feature=feat,
                 )
             )
@@ -646,6 +680,16 @@ def check_corpus(
                         feature="text_state",
                     )
                 )
+
+    if "relationships" not in reqs and not caps.get("has_configdata", False):
+        warnings.append(
+            CorpusWarning(
+                check_id="C-17",
+                severity="warning",
+                message="Missing 'configdata' metadata — if you used Select Columns or an external table, keep 'configdata' so pipeline state and annotations are preserved.",
+                feature="configdata",
+            )
+        )
 
     deduped: List[CorpusWarning] = []
     seen = set()

@@ -80,6 +80,7 @@ def build_ner_output_corpus(corpus, cached_results, results_map, enabled_cats, i
         old_cd = corpus.metas[i, corpus.domain.metas.index(existing_cd_var)] if existing_cd_var is not None else None
         new_metas[i, idx_configdata] = merge_configdata(
             old_cd,
+            step="ner",
             ner=ner_dict,
             ner_config=in_row_target_config,
         )

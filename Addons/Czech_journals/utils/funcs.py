@@ -96,7 +96,7 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
         filtered_var = StringVariable("filtered_content")
         all_metas.append(filtered_var)
 
-    base_keys = {'title', 'source', 'author', 'full_content', 'url', 'date_published', 'date', 'tagged_content', 'filtered_content'}
+    base_keys = {'title', 'source', 'author', 'full_content', 'url', 'date_published', 'date', 'tagged_content', 'filtered_content', 'configdata'}
     extra_keys = []
     for r in valid_rows:
         for k in r.keys():
@@ -105,6 +105,9 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
 
     extra_vars = [StringVariable(k) for k in extra_keys]
     all_metas.extend(extra_vars)
+    from Addons.Czech_journals.utils.corpus import CONFIGDATA_META, merge_configdata
+    cd_var = StringVariable(CONFIGDATA_META)
+    all_metas.append(cd_var)
 
     domain = Domain(attributes=[], metas=all_metas)
 
@@ -140,6 +143,14 @@ def transform_to_corpus(rows: List[Dict[str, Any]]) -> Optional['Corpus']:
         for k in extra_keys:
             extra_val = row.get(k, '')
             row_vals.append("" if extra_val is None else str(extra_val))
+
+        row_vals.append(
+            merge_configdata(
+                row.get(CONFIGDATA_META),
+                state={"text_role": "raw", "producer": "source"},
+                step="source",
+            )
+        )
 
         meta_values.append(row_vals)
 

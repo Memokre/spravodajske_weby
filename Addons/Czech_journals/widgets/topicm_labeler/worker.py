@@ -106,8 +106,23 @@ class LabelerWorker(QThread):
 
             meta_names = [m.name for m in self.corpus.domain.metas]
             url_idx = meta_names.index("url") if "url" in meta_names else -1
-            filtered_idx = meta_names.index("filtered_content") if "filtered_content" in meta_names else -1
-            full_idx = meta_names.index("full_content") if "full_content" in meta_names else -1
+            from Addons.Czech_journals.utils.corpus import extract_row_text, resolve_text_variable
+            text_var = resolve_text_variable(
+                self.corpus,
+                candidates=[
+                    "filtered_content",
+                    "cleaned_text",
+                    "cleaned_content",
+                    "full_content",
+                    "body",
+                    "text",
+                    "content",
+                    "obsah",
+                    "clanek",
+                    "perex",
+                    "title",
+                ],
+            )
             string_vars = [var for var in self.corpus.domain.variables + self.corpus.domain.metas if var.is_string]
             
             import re
@@ -146,28 +161,13 @@ class LabelerWorker(QThread):
                     continue
                     
                 tokens = []
-                if filtered_idx >= 0:
-                    text = get_text_from_idx(i, filtered_idx)
-                    tokens = extract_tokens(text)
-                
-                if not tokens and full_idx >= 0:
-                    text = get_text_from_idx(i, full_idx)
-                    tokens = extract_tokens(text)
-                
+                row_txt = extract_row_text(self.corpus, i, text_var=text_var)
+                if row_txt:
+                    tokens = extract_tokens(row_txt)
+
                 if not tokens:
                     if tokens_list is not None and len(tokens_list) > i and tokens_list[i]:
                         tokens = tokens_list[i]
-                    else:
-                        documents = getattr(self.corpus, 'documents', None)
-                        if documents is not None and len(documents) > i:
-                            tokens = extract_tokens(documents[i])
-                        else:
-                            text_parts = []
-                            for var in string_vars:
-                                val = self.corpus[i][var]
-                                if val and not (isinstance(val, float) and np.isnan(val)):
-                                    text_parts.append(str(val))
-                            tokens = extract_tokens(" ".join(text_parts))
                 
                 all_data.append({"id": i, "tokens": tokens})
             self.progress.emit(40)

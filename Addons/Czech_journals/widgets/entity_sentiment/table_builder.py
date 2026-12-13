@@ -252,7 +252,7 @@ def build_output_tables(aggregated_entities, mentions_records, corpus=None, ment
                 j_idx = curr_metas.index(cd_var)
                 new_metas = np.array(corpus.metas, copy=True)
                 for did in range(len(corpus)):
-                    new_metas[did, j_idx] = merge_configdata(corpus.metas[did, j_idx], entity_sentiment=doc_sentiment_json[did])
+                    new_metas[did, j_idx] = merge_configdata(corpus.metas[did, j_idx], step="entity_sentiment", entity_sentiment=doc_sentiment_json[did])
                 enriched_corpus = Corpus.from_numpy(corpus.domain, corpus.X, corpus.Y, new_metas, text_features=corpus.text_features)
             else:
                 var_cd = StringVariable(CONFIGDATA_META)
@@ -261,7 +261,7 @@ def build_output_tables(aggregated_entities, mentions_records, corpus=None, ment
                 for did in range(len(corpus)):
                     for mid in range(len(curr_metas)):
                         new_metas[did, mid] = corpus.metas[did, mid]
-                    new_metas[did, len(curr_metas)] = merge_configdata(None, entity_sentiment=doc_sentiment_json[did])
+                    new_metas[did, len(curr_metas)] = merge_configdata(None, step="entity_sentiment", entity_sentiment=doc_sentiment_json[did])
                 enriched_corpus = Corpus.from_numpy(new_domain, corpus.X, corpus.Y, new_metas, text_features=corpus.text_features)
         except Exception:
             enriched_corpus = corpus

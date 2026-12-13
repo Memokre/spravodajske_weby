@@ -63,14 +63,34 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
         other_warnings = [w for w in issues if w.severity == "warning" and w.check_id != "C-09"]
         infos = [w for w in issues if w.severity == "info"]
 
+        def _format_bucket(bucket):
+            from Addons.Czech_journals.utils.corpus_checks import CORPUS_FEATURES
+            missing_widgets = []
+            others = []
+            for w in bucket:
+                if w.check_id == "C-06" and w.feature and w.message.startswith("Use "):
+                    up = CORPUS_FEATURES.get(w.feature, {}).get("upstream")
+                    if up:
+                        if up not in missing_widgets:
+                            missing_widgets.append(up)
+                    else:
+                        others.append(w.message)
+                else:
+                    others.append(w.message)
+            parts = []
+            if missing_widgets:
+                parts.append(f"Use {'; '.join(missing_widgets)} to get missing attributes.")
+            parts.extend(others)
+            return "; ".join(parts)
+
         if errors:
-            self.Error.missing_upstream("; ".join(w.message for w in errors))
+            self.Error.missing_upstream(_format_bucket(errors))
         if state_warnings:
-            self.Warning.state_mismatch("; ".join(w.message for w in state_warnings))
+            self.Warning.state_mismatch(_format_bucket(state_warnings))
         if other_warnings:
-            self.Warning.missing_upstream("; ".join(w.message for w in other_warnings))
+            self.Warning.missing_upstream(_format_bucket(other_warnings))
         if infos:
-            self.Information.info("; ".join(w.message for w in infos))
+            self.Information.info(_format_bucket(infos))
 
         if hasattr(self, "log_activity"):
             for w in issues:

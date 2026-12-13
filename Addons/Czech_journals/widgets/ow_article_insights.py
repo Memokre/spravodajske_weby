@@ -40,7 +40,6 @@ class OWArticleInsights(CzechJournalsWidgetBase):
         missing_features = Msg('Add "{}" to get missing data.')
 
     corpus_requirements = {
-        "lemmas": "optional",
         "cleaned": "optional",
         "ner": "optional",
         "sentiment": "optional",

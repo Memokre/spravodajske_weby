@@ -8,8 +8,10 @@ from Orange.data import StringVariable, DiscreteVariable, ContinuousVariable, Do
 from Addons.Czech_journals.utils.signals import Corpus
 from Addons.Czech_journals.utils.corpus import (
     CONFIGDATA_META,
+    extract_row_text,
     find_corpus_variable,
     merge_configdata,
+    resolve_text_variable,
 )
 
 from Addons.Czech_journals.utils import database
@@ -36,7 +38,7 @@ def extract_texts_to_infer(corpus, analyze_polarity, polarity_hash, analyze_emot
     total = len(corpus)
     meta_names = [m.name for m in corpus.domain.metas]
 
-    full_idx = find_meta_index(meta_names, ["full_content", "filtered_content", "body", "content", "text", "clanek", "obsah"])
+    text_var = resolve_text_variable(corpus)
     title_idx = find_meta_index(meta_names, ["title", "headline", "nazev", "titulek"])
     url_idx = find_meta_index(meta_names, ["url", "link", "source_url"])
 
@@ -45,22 +47,13 @@ def extract_texts_to_infer(corpus, analyze_polarity, polarity_hash, analyze_emot
     cache_keys = []
     for i in range(total):
         text_parts = []
-        if title_idx >= 0:
+        if title_idx >= 0 and (text_var is None or text_var.name != "title"):
             t_val = corpus.metas[i, title_idx]
             if t_val is not None and not (isinstance(t_val, float) and np.isnan(t_val)):
                 text_parts.append(str(t_val))
-        if full_idx >= 0:
-            f_val = corpus.metas[i, full_idx]
-            if f_val is not None and not (isinstance(f_val, float) and np.isnan(f_val)):
-                text_parts.append(str(f_val))
-        if not text_parts:
-            if hasattr(corpus, "documents") and len(corpus.documents) > i:
-                try:
-                    d_val = corpus.documents[i]
-                    if d_val:
-                        text_parts.append(str(d_val))
-                except Exception:
-                    pass
+        body_part = extract_row_text(corpus, i, text_var=text_var)
+        if body_part:
+            text_parts.append(body_part)
         doc_text = "\n".join(text_parts).strip()
         doc_texts.append(doc_text)
         cache_keys.append(database.make_cache_key(urls[i], doc_text))
@@ -293,7 +286,7 @@ def build_output_tables(corpus, urls, title_idx, cached_results, results_map, an
             row_detail["P_neutral_emotion"] = emo_probs.get("neutral", 0.0)
 
         old_cd = corpus.metas[i, old_cd_idx] if old_cd_idx >= 0 else None
-        new_meta_matrix[i, idx_configdata] = merge_configdata(old_cd, sentiment=json_record)
+        new_meta_matrix[i, idx_configdata] = merge_configdata(old_cd, step="sentiment", sentiment=json_record)
         details_rows.append(row_detail)
 
     result_corpus = Table.from_numpy(

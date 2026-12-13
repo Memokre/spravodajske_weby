@@ -57,7 +57,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         no_text = Msg("Input lacks a recognized text column (e.g. 'full_content', 'filtered_content', 'body').")
         raw_text_warning = Msg("Corpus is not cleaned ('filtered_content' missing). Connect Corpus Cleaner for better topic quality.")
 
-    corpus_requirements = {"text": "required", "cleaned": "recommended", "lemmas": "optional", "text_state": "cleaned"}
+    corpus_requirements = {"text": "required", "cleaned": "recommended", "text_state": "cleaned"}
 
     class Inputs:
         data = Input("Corpus", Corpus) if Corpus else None

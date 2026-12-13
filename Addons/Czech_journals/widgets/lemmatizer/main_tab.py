@@ -295,7 +295,7 @@ class LemmatizerLogic:
         updated_rows = []
         for idx, d in enumerate(new_data_list):
             existing_cd = corpus[idx, cd_var] if cd_var is not None else None
-            cd_json = merge_configdata(existing_cd, state=lem_state)
+            cd_json = merge_configdata(existing_cd, step="lemmatizer", state=lem_state)
             if isinstance(d, dict):
                 updated_rows.append({
                     "tagged_content": d.get("tagged_content", "[]"),

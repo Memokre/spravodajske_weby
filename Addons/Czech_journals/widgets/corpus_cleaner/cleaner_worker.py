@@ -195,7 +195,7 @@ class CleanerWorker(QThread):
                         final_words = res
 
                 filtered_text = " ".join(final_words)
-                cd_json = merge_configdata(example, var=cd_var, state=cleaned_state)
+                cd_json = merge_configdata(example, var=cd_var, step="corpus_cleaner", state=cleaned_state)
                 upd = {
                     "filtered_content": filtered_text,
                     CONFIGDATA_META: cd_json,
