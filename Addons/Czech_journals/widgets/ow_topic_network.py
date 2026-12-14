@@ -464,14 +464,16 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
                 if self.results_table.horizontalHeaderItem(c) else ""
                 for c in range(cols)
             ]
+            import html as _html
             rows_html = []
             for r in range(min(self.results_table.rowCount(), 30)):
                 cells = []
                 for c in range(cols):
                     item = self.results_table.item(r, c)
-                    cells.append(f"<td>{item.text() if item else ''}</td>")
+                    txt = _html.escape(item.text()) if item else ""
+                    cells.append(f"<td>{txt}</td>")
                 rows_html.append(f"<tr>{''.join(cells)}</tr>")
-            head_html = "".join(f"<th>{h}</th>" for h in headers)
+            head_html = "".join(f"<th>{_html.escape(h)}</th>" for h in headers)
             self.report_raw(
                 f"<table><thead><tr>{head_html}</tr></thead>"
                 f"<tbody>{''.join(rows_html)}</tbody></table>"

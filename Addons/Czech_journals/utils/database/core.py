@@ -245,28 +245,20 @@ def _migrate_legacy_package_db():
 
 import threading
 _INIT_LOCK = threading.RLock()
-_DB_INIT_ERROR = None
 
 
 def init_db():
-    global _DB_INITIALIZED, _DB_INIT_ERROR
+    global _DB_INITIALIZED
     if _DB_INITIALIZED:
         return
-    if _DB_INIT_ERROR is not None:
-        raise _DB_INIT_ERROR
     with _INIT_LOCK:
         if _DB_INITIALIZED:
             return
-        if _DB_INIT_ERROR is not None:
-            raise _DB_INIT_ERROR
         _migrate_legacy_package_db()
         conn = get_connection()
         try:
             conn.execute("PRAGMA journal_mode = WAL")
             ensure_schema(conn)
-        except Exception as e:
-            _DB_INIT_ERROR = e
-            raise
         finally:
             conn.close()
 

@@ -294,6 +294,7 @@ class EntitySentimentWorker(QThread):
                         self.process.wait(timeout=2.0)
                     except Exception:
                         terminate_process(self.process)
+                    proc_returncode = self.process.returncode
                     self.process = None
 
                 if self.is_stopped:
@@ -303,7 +304,7 @@ class EntitySentimentWorker(QThread):
                 self.progress.emit(92)
                 self.log_msg.emit(f"Caching {len(new_mentions)} new mention results...")
 
-                if self.process.returncode == 0:
+                if proc_returncode == 0:
                     to_cache = {}
                     id_to_ck = {}
                     for art in articles_needing_inference:

@@ -157,9 +157,12 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
                         pass
 
                 try:
-                    worker.finished.connect(_cleanup_dying)
+                    QThread.finished.__get__(worker, QThread).connect(_cleanup_dying)
                 except Exception:
-                    pass
+                    try:
+                        worker.finished.connect(lambda *_a: _cleanup_dying())
+                    except Exception:
+                        pass
                 worker.quit()
         except Exception:
             pass

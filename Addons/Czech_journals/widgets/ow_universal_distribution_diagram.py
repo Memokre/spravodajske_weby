@@ -375,13 +375,14 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
         segments = getattr(self, "_last_segments", None)
         if not segments:
             return
+        import html as _html
         rows_html = []
         for seg in segments[:30]:
-            name = seg.get("name", "")
+            name = _html.escape(str(seg.get("name", "")))
             val = seg.get("value", 0.0)
-            cnt = seg.get("count", "")
+            cnt = _html.escape(str(seg.get("count", "")))
             rows_html.append(f"<tr><td>{name}</td><td>{val:.4f}</td><td>{cnt}</td></tr>")
-        heading = getattr(self, "_last_heading", "Distribution")
+        heading = _html.escape(str(getattr(self, "_last_heading", "Distribution")))
         table_html = (
             f"<h4>{heading}</h4>"
             "<table><thead><tr><th>Category</th><th>Value</th><th>Count</th></tr></thead>"

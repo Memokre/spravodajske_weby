@@ -106,11 +106,21 @@ def vectorize_tfidf(baseline_texts, target_texts, baseline_ners=None, target_ner
     )
     try:
         if n_base > 0:
-            mat_b_text = normalize(vectorizer.fit_transform(baseline_texts), norm="l2", axis=1, copy=False)
-            mat_t_text = normalize(vectorizer.transform(target_texts), norm="l2", axis=1, copy=False)
+            try:
+                mat_b_text = normalize(vectorizer.fit_transform(baseline_texts), norm="l2", axis=1, copy=False)
+                mat_t_text = normalize(vectorizer.transform(target_texts), norm="l2", axis=1, copy=False)
+            except ValueError:
+                try:
+                    mat_t_text = normalize(vectorizer.fit_transform(target_texts), norm="l2", axis=1, copy=False)
+                    mat_b_text = normalize(vectorizer.transform(baseline_texts), norm="l2", axis=1, copy=False)
+                except ValueError:
+                    return None, None, None
         else:
             mat_b_text = None
-            mat_t_text = normalize(vectorizer.fit_transform(target_texts), norm="l2", axis=1, copy=False)
+            try:
+                mat_t_text = normalize(vectorizer.fit_transform(target_texts), norm="l2", axis=1, copy=False)
+            except ValueError:
+                return None, None, None
     except ValueError:
         vectorizer = TfidfVectorizer(
             ngram_range=(1, 2),
@@ -120,11 +130,21 @@ def vectorize_tfidf(baseline_texts, target_texts, baseline_ners=None, target_ner
             token_pattern=r"(?u)\b\w+\b",
         )
         if n_base > 0:
-            mat_b_text = normalize(vectorizer.fit_transform(baseline_texts), norm="l2", axis=1, copy=False)
-            mat_t_text = normalize(vectorizer.transform(target_texts), norm="l2", axis=1, copy=False)
+            try:
+                mat_b_text = normalize(vectorizer.fit_transform(baseline_texts), norm="l2", axis=1, copy=False)
+                mat_t_text = normalize(vectorizer.transform(target_texts), norm="l2", axis=1, copy=False)
+            except ValueError:
+                try:
+                    mat_t_text = normalize(vectorizer.fit_transform(target_texts), norm="l2", axis=1, copy=False)
+                    mat_b_text = normalize(vectorizer.transform(baseline_texts), norm="l2", axis=1, copy=False)
+                except ValueError:
+                    return None, None, None
         else:
             mat_b_text = None
-            mat_t_text = normalize(vectorizer.fit_transform(target_texts), norm="l2", axis=1, copy=False)
+            try:
+                mat_t_text = normalize(vectorizer.fit_transform(target_texts), norm="l2", axis=1, copy=False)
+            except ValueError:
+                return None, None, None
 
     has_ner = (
         ner_weight > 0.0
@@ -775,7 +795,6 @@ def run_dynamic_themes(
         s.lower() for s in (append_baseline_statuses or ("ongoing", "resurfacing", "decaying"))
     }
     matched_base_by_orig = {}
-    sim_matrix = (C @ B.T).toarray() if C is not None else None
     rules_by_orig = {}
     if append_baseline_related and has_baseline and centroid_rows and B is not None:
         matched_base_by_orig, rules_by_orig = _build_confidence_baseline_matches(

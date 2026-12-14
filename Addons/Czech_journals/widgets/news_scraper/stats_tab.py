@@ -89,7 +89,9 @@ class StatsTab(QWidget):
             w = self.worker
             self._dying_workers.add(w)
             try:
-                w.finished.connect(lambda wk=w: (self._dying_workers.discard(wk), wk.deleteLater()))
+                QThread.finished.__get__(w, QThread).connect(
+                    lambda wk=w: (self._dying_workers.discard(wk), wk.deleteLater())
+                )
             except Exception:
                 pass
             w.quit()
