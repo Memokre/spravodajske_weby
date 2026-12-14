@@ -1,8 +1,9 @@
 import datetime
 import html
 from AnyQt.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QTextEdit, QPushButton, QLabel
-from AnyQt.QtCore import Qt, pyqtSignal, QThread
+from AnyQt.QtCore import Qt, pyqtSignal, QThread, QTimer
 from Orange.widgets.widget import OWWidget, Msg
+from Addons.Czech_journals.utils.update_checker import check_addon_update_async
 from Addons.Czech_journals.widgets.common.style import P, style_button_primary, style_button_disabled
 
 class CzechJournalsWidgetBase(OWWidget, openclass=True):
@@ -17,8 +18,13 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
 
     class Information(OWWidget.Information):
         info = Msg("{}")
+        update_available = Msg("{}")
 
     corpus_requirements = {}
+
+    def __init__(self):
+        super().__init__()
+        QTimer.singleShot(1500, lambda: check_addon_update_async(self))
 
     def _clear_outputs(self):
         outputs_obj = getattr(self, "Outputs", None)

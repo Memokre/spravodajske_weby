@@ -119,12 +119,7 @@ class LemmatizerLogic:
 
         if needs_db_lookup:
             urls_to_check = [item[2] for item in needs_db_lookup if item[2]]
-            db_articles, _ = database.classify_urls(urls_to_check)
-            db_cache_map = {}
-            for art in db_articles:
-                t_content = art.get("tagged_content")
-                if t_content and t_content != "None" and str(t_content).strip():
-                    db_cache_map[art["url"]] = str(t_content)
+            db_cache_map = database.get_stanza_article_cache(urls_to_check, allow_fast=(lemmatize_mode == 0))
 
             for i, original_text, url, row_dict in needs_db_lookup:
                 matched_db = False
@@ -237,7 +232,7 @@ class LemmatizerLogic:
 
                 if db_records:
                     self.logger(f"Writing {len(db_records)} article tags to DB...")
-                    database.update_article_tags_batch(db_records)
+                    database.update_article_tags_batch(db_records, mode="detailed")
             except Exception as e:
                 self.logger(f"Stanza error: {str(e)}")
                 raise e
@@ -260,7 +255,6 @@ class LemmatizerLogic:
         elif uncached:
             from Addons.Czech_journals.widgets.lemmatizer.lemmatizer_worker import process_words_batch, init_worker
             import re
-            import time
             
             for item in uncached:
                 text = item["text"]
@@ -414,7 +408,7 @@ class LemmatizerLogic:
 
             if db_records:
                 self.logger(f"Writing {len(db_records)} article tags to DB...")
-                database.update_article_tags_batch(db_records)
+                database.update_article_tags_batch(db_records, mode="fast")
 
         else:
             progress_cb(100.0)

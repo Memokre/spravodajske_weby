@@ -68,16 +68,18 @@ def save_article(article_data: Dict[str, Any]) -> bool:
     finally:
         conn.close()
 
-def update_article_tags(url: str, tagged_content: str) -> bool:
+def update_article_tags(url: str, tagged_content: str, mode: str = "fast") -> bool:
     init_db()
     conn = get_connection()
     c = conn.cursor()
     try:
-        c.execute('''
-            UPDATE articles 
-            SET tagged_content = ? 
-            WHERE url = ?
-        ''', (tagged_content, url))
+        c.execute(
+            """
+            INSERT OR REPLACE INTO model_cache (url, task_type, model_hash, outputs, last_accessed)
+            VALUES (?, 'STANZA', ?, ?, CURRENT_TIMESTAMP)
+            """,
+            (url, mode, tagged_content),
+        )
         conn.commit()
         return c.rowcount > 0
     except Exception:
@@ -85,18 +87,24 @@ def update_article_tags(url: str, tagged_content: str) -> bool:
     finally:
         conn.close()
 
-def update_article_tags_batch(records: List[Tuple[str, str]]) -> bool:
+
+def update_article_tags_batch(records: List[Tuple[str, str]], mode: str = "fast") -> bool:
     if not records:
         return True
     init_db()
     conn = get_connection()
     c = conn.cursor()
     try:
-        c.executemany(
-            'UPDATE articles SET tagged_content = ? WHERE url = ?',
-            records
-        )
-        conn.commit()
+        rows = [(url, mode, tags_json) for tags_json, url in records if url and tags_json]
+        if rows:
+            c.executemany(
+                """
+                INSERT OR REPLACE INTO model_cache (url, task_type, model_hash, outputs, last_accessed)
+                VALUES (?, 'STANZA', ?, ?, CURRENT_TIMESTAMP)
+                """,
+                rows,
+            )
+            conn.commit()
         return True
     finally:
         conn.close()
@@ -153,6 +161,9 @@ def get_domain_counts_filtered(start_date: datetime = None, end_date: datetime =
     except: return {}
     finally: conn.close()
 
+_STANZA_EXISTS_SQL = "EXISTS (SELECT 1 FROM model_cache mc WHERE mc.url = articles.url AND mc.task_type = 'STANZA')"
+
+
 def get_domain_breakdown_filtered(start_date: datetime = None, end_date: datetime = None) -> List[Dict[str, Any]]:
     init_db()
     conn = get_connection()
@@ -162,7 +173,7 @@ def get_domain_breakdown_filtered(start_date: datetime = None, end_date: datetim
         c.execute(f"""
             SELECT domain,
                    COUNT(*) as total_count,
-                   SUM(CASE WHEN tagged_content IS NOT NULL AND LENGTH(tagged_content) > 10 THEN 1 ELSE 0 END) as cached_count
+                   SUM(CASE WHEN {_STANZA_EXISTS_SQL} THEN 1 ELSE 0 END) as cached_count
             FROM articles
             {where_sql}
             GROUP BY domain
@@ -205,7 +216,7 @@ def get_author_breakdown_filtered(start_date: datetime = None, end_date: datetim
         c.execute(f"""
             SELECT COALESCE(NULLIF(TRIM(author), ''), 'Neznámý') as author,
                    COUNT(*) as total_count,
-                   SUM(CASE WHEN tagged_content IS NOT NULL AND LENGTH(tagged_content) > 10 THEN 1 ELSE 0 END) as cached_count
+                   SUM(CASE WHEN {_STANZA_EXISTS_SQL} THEN 1 ELSE 0 END) as cached_count
             FROM articles
             {where_sql}
             GROUP BY COALESCE(NULLIF(TRIM(author), ''), 'Neznámý')
@@ -291,9 +302,9 @@ def _build_query_parts(start_date=None, end_date=None, sources=None, domain=None
         if auth_clauses:
             where_clauses.append("(" + " OR ".join(auth_clauses) + ")")
     if cache_filter == 0:
-        where_clauses.append("tagged_content IS NOT NULL")
+        where_clauses.append(_STANZA_EXISTS_SQL)
     elif cache_filter == 1:
-        where_clauses.append("tagged_content IS NULL")
+        where_clauses.append(f"NOT {_STANZA_EXISTS_SQL}")
     where_sql = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
     return where_sql, params
 
@@ -356,9 +367,10 @@ def count_tagged_articles_older_than(days: int) -> int:
     c = conn.cursor()
     try:
         c.execute(
-            "SELECT COUNT(*) FROM articles "
-            "WHERE tagged_content IS NOT NULL AND LENGTH(tagged_content) > 0 "
-            "AND scraped_at IS NOT NULL AND scraped_at < datetime('now', ?)",
+            "SELECT COUNT(DISTINCT mc.url) FROM model_cache mc "
+            "JOIN articles a ON a.url = mc.url "
+            "WHERE mc.task_type = 'STANZA' "
+            "AND a.scraped_at IS NOT NULL AND a.scraped_at < datetime('now', ?)",
             (f"-{int(days)} days",),
         )
         row = c.fetchone()
@@ -375,9 +387,9 @@ def clear_tagged_articles_older_than(days: int) -> int:
     c = conn.cursor()
     try:
         c.execute(
-            "UPDATE articles SET tagged_content = NULL "
-            "WHERE tagged_content IS NOT NULL AND LENGTH(tagged_content) > 0 "
-            "AND scraped_at IS NOT NULL AND scraped_at < datetime('now', ?)",
+            "DELETE FROM model_cache "
+            "WHERE task_type = 'STANZA' "
+            "AND url IN (SELECT url FROM articles WHERE scraped_at IS NOT NULL AND scraped_at < datetime('now', ?))",
             (f"-{int(days)} days",),
         )
         deleted = c.rowcount
@@ -407,10 +419,10 @@ def get_database_stats() -> Dict[str, Any]:
         c.execute("SELECT COUNT(*) FROM model_cache")
         stats["model_cache_entries"] = c.fetchone()[0] or 0
 
-        c.execute("""
+        c.execute(f"""
             SELECT domain,
                    COUNT(*) as total_count,
-                   SUM(CASE WHEN tagged_content IS NOT NULL AND LENGTH(tagged_content) > 10 THEN 1 ELSE 0 END) as cached_count
+                   SUM(CASE WHEN {_STANZA_EXISTS_SQL} THEN 1 ELSE 0 END) as cached_count
             FROM articles
             WHERE domain IS NOT NULL
             GROUP BY domain

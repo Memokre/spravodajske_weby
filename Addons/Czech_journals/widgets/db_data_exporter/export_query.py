@@ -1,5 +1,5 @@
 ALL_STANZA_POS = ["NOUN", "PROPN", "VERB", "ADJ", "ADV", "NUM", "OTHER"]
-ALL_MODEL_TASKS = ["NER", "TOPIC", "EMOTION", "POLARITY", "ENTITY_SENTIMENT", "INSIGHTS", "THEMES"]
+ALL_MODEL_TASKS = ["STANZA", "NER", "TOPIC", "EMOTION", "POLARITY", "ENTITY_SENTIMENT", "INSIGHTS", "THEMES"]
 
 
 def build_stanza_export_query(selected_pos, selected_word_types, sort_mode):

@@ -171,6 +171,17 @@ def ensure_schema(conn):
     c.execute("CREATE INDEX IF NOT EXISTS idx_articles_domain_date ON articles(domain, date_published DESC)")
     c.execute(
         """
+        INSERT OR IGNORE INTO model_cache (url, task_type, model_hash, outputs)
+        SELECT url, 'STANZA', 'fast', tagged_content
+        FROM articles
+        WHERE url IS NOT NULL
+          AND tagged_content IS NOT NULL
+          AND LENGTH(TRIM(tagged_content)) > 10
+        """
+    )
+    c.execute("UPDATE articles SET tagged_content = NULL WHERE tagged_content IS NOT NULL")
+    c.execute(
+        """
         UPDATE articles
         SET date_published = scraped_at
         WHERE (date_published IS NULL OR TRIM(date_published) = '' OR UPPER(TRIM(date_published)) = 'N/A')
@@ -300,7 +311,8 @@ def clear_lemmatized_articles():
     init_db()
     conn = get_connection()
     try:
-        conn.execute("UPDATE articles SET tagged_content = NULL")
+        conn.execute("DELETE FROM model_cache WHERE task_type = 'STANZA'")
+        conn.execute("UPDATE articles SET tagged_content = NULL WHERE tagged_content IS NOT NULL")
         conn.commit()
     finally:
         conn.close()

@@ -40,7 +40,7 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
     db_stanza_sort = Setting(0, schema_only=True)
     db_model_task = Setting(0, schema_only=True)
     db_model_limit_mode = Setting(0, schema_only=True)
-    db_model_tasks_selected = Setting(["NER", "TOPIC", "EMOTION", "POLARITY", "ENTITY_SENTIMENT", "INSIGHTS", "THEMES"], schema_only=True)
+    db_model_tasks_selected = Setting(["STANZA", "NER", "TOPIC", "EMOTION", "POLARITY", "ENTITY_SENTIMENT", "INSIGHTS", "THEMES"], schema_only=True)
     db_model_sort = Setting(0, schema_only=True)
     db_articles_limit_mode = Setting(0, schema_only=True)
     db_limit_enabled = Setting(True, schema_only=True)

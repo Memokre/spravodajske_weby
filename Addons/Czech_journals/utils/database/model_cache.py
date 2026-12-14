@@ -44,6 +44,19 @@ def get_model_cache(urls, task_type, model_hash):
                 results[row['url']] = row['outputs']
     return results
 
+
+def get_stanza_article_cache(urls, allow_fast=True):
+    valid_urls = [u for u in urls if is_valid_cache_url(u)]
+    if not valid_urls:
+        return {}
+    results = get_model_cache(valid_urls, "STANZA", "detailed")
+    if allow_fast:
+        missing = [u for u in valid_urls if u not in results]
+        if missing:
+            fast_hits = get_model_cache(missing, "STANZA", "fast")
+            results.update(fast_hits)
+    return results
+
 def save_model_cache(task_type, model_hash, results_dict):
     if not results_dict:
         return
