@@ -23,6 +23,8 @@ BOILERPLATE_MARKERS = [
     r'(?m)^Podpora v nezaměstnanosti\s*$',
     r'(?m)^Úřad práce,\s*Mzda,\s*Platy',
     r'(?m)^Úrokové sazby,\s*Hypotéky',
+    r'(?m)Poslední zprávy z rubriky',
+    r'(?m)Kreslené vtipy Marka Simona',
 ]
 
 def _fetch_kurzy_html(req, timeout=20, max_bytes=2_000_000):

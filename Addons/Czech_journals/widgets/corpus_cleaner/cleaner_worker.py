@@ -60,6 +60,10 @@ def extract_pos_tags_from_corpus(corpus, is_stopped_cb=None):
     clean_tags = {t for t in tags if " " not in t and t.isalpha() and t.isupper()}
     return sorted(list(clean_tags))
 
+def _effective_word_len(word):
+    return sum(1 for ch in word if ch.isalnum())
+
+
 class PosTagDiscoveryWorker(QThread):
     finished = pyqtSignal(list)
     error = pyqtSignal(str)
@@ -152,10 +156,14 @@ class CleanerWorker(QThread):
                         if has_pos_filter and pos not in allowed_pos:
                             continue
 
-                        if min_len > 0 and len(target) < min_len:
-                            continue
-                        if max_len < 999 and len(target) > max_len:
-                            continue
+                        if pos not in ("PUNCT", "SYM") and (min_len > 0 or max_len < 999):
+                            w_len = _effective_word_len(target)
+                            if w_len == 0:
+                                continue
+                            if min_len > 0 and w_len < min_len:
+                                continue
+                            if max_len < 999 and w_len > max_len:
+                                continue
 
                         final_words.append(target)
 
@@ -164,10 +172,14 @@ class CleanerWorker(QThread):
                         clean_w = w.strip()
                         if not clean_w:
                             continue
-                        if min_len > 0 and len(clean_w) < min_len:
-                            continue
-                        if max_len < 999 and len(clean_w) > max_len:
-                            continue
+                        if min_len > 0 or max_len < 999:
+                            w_len = _effective_word_len(clean_w)
+                            if w_len == 0:
+                                continue
+                            if min_len > 0 and w_len < min_len:
+                                continue
+                            if max_len < 999 and w_len > max_len:
+                                continue
                         final_words.append(clean_w)
 
                 if self.settings.get("apply_bigrams", False):

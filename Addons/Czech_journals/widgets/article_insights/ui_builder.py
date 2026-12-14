@@ -1,7 +1,7 @@
 from AnyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
     QTableWidget, QHeaderView, QSplitter, QTabWidget,
-    QAbstractItemView, QPushButton, QListWidget, QTextBrowser
+    QAbstractItemView, QPushButton, QListWidget, QTextBrowser, QComboBox
 )
 from AnyQt.QtCore import Qt
 from Orange.widgets import gui
@@ -73,6 +73,30 @@ def build_ui(widget):
     widget.article_list.itemSelectionChanged.connect(widget._on_selection_changed)
     widget.sidebar_layout.addWidget(widget.article_list)
 
+    right_panel = QWidget()
+    right_layout = QVBoxLayout(right_panel)
+    right_layout.setContentsMargins(0, 0, 0, 0)
+    right_layout.setSpacing(6)
+
+    body_bar = QHBoxLayout()
+    body_bar.setContentsMargins(0, 0, 0, 0)
+    body_bar.setSpacing(6)
+    widget.chk_custom_body = gui.checkBox(
+        None,
+        widget,
+        "use_custom_body_field",
+        "Custom body field:",
+        callback=widget._on_body_field_changed,
+    )
+    widget.combo_body_field = QComboBox()
+    widget.combo_body_field.setMinimumWidth(180)
+    widget.combo_body_field.setEnabled(bool(getattr(widget, "use_custom_body_field", False)))
+    widget.combo_body_field.currentIndexChanged.connect(widget._on_body_field_changed)
+    body_bar.addWidget(widget.chk_custom_body)
+    body_bar.addWidget(widget.combo_body_field)
+    body_bar.addStretch()
+    right_layout.addLayout(body_bar)
+
     widget.article_view = QTextBrowser()
     widget.article_view.setReadOnly(True)
     widget.article_view.setOpenLinks(False)
@@ -84,9 +108,10 @@ def build_ui(widget):
     )
     widget.article_view.setPlaceholderText("Select an article from the list on the left.")
     register_html_resources(widget.article_view.document())
+    right_layout.addWidget(widget.article_view, stretch=1)
 
     widget.main_h_layout.addWidget(widget.sidebar, stretch=1)
-    widget.main_h_layout.addWidget(widget.article_view, stretch=3)
+    widget.main_h_layout.addWidget(right_panel, stretch=3)
 
 def build_article_insights_ui(widget):
     widget.resize(1300, 800)

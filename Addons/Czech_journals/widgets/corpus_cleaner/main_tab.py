@@ -109,7 +109,7 @@ class MainTab(QWidget):
         main_layout.addLayout(right_panel, stretch=1)
         
     def append_log(self, text):
-        from PyQt5.QtCore import QMetaObject, Qt, Q_ARG
+        from AnyQt.QtCore import QMetaObject, Qt, Q_ARG
         timestamp = datetime.datetime.now().strftime("[%H:%M:%S]")
         msg = f"{timestamp} {text}"
         QMetaObject.invokeMethod(self.log_text, "append", Qt.QueuedConnection, Q_ARG(str, msg))

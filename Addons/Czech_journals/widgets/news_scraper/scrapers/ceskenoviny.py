@@ -102,7 +102,16 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         from .base_scraper import merge_perex_body
         snippet_text = _extract_text(soup.select_one("p.big"))
         content_block = soup.select_one("#articlebody")
-        body_text = _extract_text(content_block)
+        body_text = ""
+        if content_block:
+            for junk in content_block.select("script, style, .tags, .tag, .author, .info, .share, .social, .reklama, .box-reklama, [class*='reklama'], [class*='share']"):
+                junk.decompose()
+            paras = [
+                p.get_text(" ", strip=True)
+                for p in content_block.find_all("p")
+                if p.get_text(strip=True) and not p.get_text(strip=True).lower().startswith("reklama")
+            ]
+            body_text = "\n\n".join(paras) if paras else content_block.get_text(" ", strip=True)
         
         full_content = merge_perex_body(snippet_text, body_text)
         

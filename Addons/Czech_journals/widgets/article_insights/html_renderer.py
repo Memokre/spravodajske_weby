@@ -66,6 +66,13 @@ def highlight_entities_in_text(raw_text, entities_dict):
 
 def render_status_badges_html(article_data, corpus_caps=None):
     badges = []
+    pill_bg = P.BLUE_100
+    pill_col = P.INDIGO_800
+    pill_border = P.BLUE_200
+    pill_style = (
+        f"background: {pill_bg}; color: {pill_col}; border: 1px solid {pill_border}; "
+        "padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;"
+    )
 
     primary_topic = article_data.get("primary_topic", "")
     topics = article_data.get("topics", [])
@@ -77,13 +84,13 @@ def render_status_badges_html(article_data, corpus_caps=None):
         label = f"Topics: {escape_text(major)}{extra_str}"
         badges.append(
             f'<a href="action:topics" style="text-decoration:none;">'
-            f'<span style="background: {P.BLUE_100}; color: {P.GREEN_700}; border: 1px solid {P.BLUE_200}; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">{label}</span>'
+            f'<span style="{pill_style}">{label}</span>'
             f'</a>'
         )
     else:
         badges.append(
             '<a href="action:topics" style="text-decoration:none;">'
-            f'<span style="background: {P.RED_50}; color: {P.RED_700}; border: 1px solid {P.RED_200}; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Topics: None <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
+            f'<span style="{pill_style}">Topics: None <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
             '</a>'
         )
 
@@ -95,23 +102,17 @@ def render_status_badges_html(article_data, corpus_caps=None):
     total_ner = per_count + loc_count + org_count + misc_count
 
     if total_ner > 0:
-        ner_items = [
-            ("PER", per_count, P.INDIGO_800, P.BLUE_100, P.BLUE_200),
-            ("LOC", loc_count, P.AMBER_700, P.WARNING_BG, P.WARNING_BG),
-            ("ORG", org_count, P.GREEN_700, P.TAG_ORG_BG, P.TAG_ORG_BG),
-            ("MISC", misc_count, P.INDIGO_800, P.PURPLE_100, P.PURPLE_200)
-        ]
-        for cat_name, cnt, text_col, bg_col, border_col in ner_items:
+        for cat_name, cnt in (("PER", per_count), ("LOC", loc_count), ("ORG", org_count), ("MISC", misc_count)):
             if cnt > 0:
                 badges.append(
                     f'<a href="action:ner_{cat_name}" style="text-decoration:none;">'
-                    f'<span style="background: {bg_col}; color: {text_col}; border: 1px solid {border_col}; padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 600;">{cat_name} {cnt}</span>'
+                    f'<span style="{pill_style}">{cat_name} {cnt}</span>'
                     f'</a>'
                 )
     else:
         badges.append(
             '<a href="action:ner" style="text-decoration:none;">'
-            f'<span style="background: {P.RED_50}; color: {P.RED_700}; border: 1px solid {P.RED_200}; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Entities: 0 <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
+            f'<span style="{pill_style}">Entities: 0 <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
             '</a>'
         )
 
@@ -122,13 +123,13 @@ def render_status_badges_html(article_data, corpus_caps=None):
         score_str = f" ({int(emo_score * 100)}%)" if emo_score > 0 else ""
         badges.append(
             f'<a href="action:emotion" style="text-decoration:none;">'
-            f'<span style="background: {P.PURPLE_100}; color: {P.FUCHSIA_800}; border: 1px solid {P.PURPLE_200}; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Emotion: {escape_text(emotion.capitalize())}{score_str}</span>'
+            f'<span style="{pill_style}">Emotion: {escape_text(emotion.capitalize())}{score_str}</span>'
             f'</a>'
         )
     else:
         badges.append(
             '<a href="action:emotion" style="text-decoration:none;">'
-            f'<span style="background: {P.RED_50}; color: {P.RED_700}; border: 1px solid {P.RED_200}; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Emotion: None <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
+            f'<span style="{pill_style}">Emotion: None <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
             '</a>'
         )
 
@@ -136,22 +137,15 @@ def render_status_badges_html(article_data, corpus_caps=None):
     pol_score = safe_float(sentiment.get("polarity_score", 0.0))
     if polarity:
         score_str = f" ({int(pol_score * 100)}%)" if pol_score > 0 else ""
-        pol_lower = polarity.lower()
-        if pol_lower == "positive":
-            bg, col, border = P.TAG_ORG_BG, P.GREEN_700, P.TAG_ORG_BG
-        elif pol_lower == "negative":
-            bg, col, border = P.RED_50, P.RED_700, P.RED_200
-        else:
-            bg, col, border = P.SLATE_100, P.SLATE_500, P.SLATE_200
         badges.append(
             f'<a href="action:sentiment" style="text-decoration:none;">'
-            f'<span style="background: {bg}; color: {col}; border: 1px solid {border}; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Sentiment: {escape_text(polarity.capitalize())}{score_str}</span>'
+            f'<span style="{pill_style}">Sentiment: {escape_text(polarity.capitalize())}{score_str}</span>'
             f'</a>'
         )
     else:
         badges.append(
             '<a href="action:sentiment" style="text-decoration:none;">'
-            f'<span style="background: {P.RED_50}; color: {P.RED_700}; border: 1px solid {P.RED_200}; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;">Sentiment: None <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
+            f'<span style="{pill_style}">Sentiment: None <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
             '</a>'
         )
 
@@ -176,7 +170,7 @@ def render_article_html(article_data, corpus_caps=None, view_mode="article"):
 
     meta_parts = []
     if publisher:
-        meta_parts.append(f'<span style="background-color: {P.SKY_600}; color: white; padding: 2px 7px; border-radius: 3px; font-weight: bold; font-size: 11px;">{publisher}</span>')
+        meta_parts.append(f'<span style="color: {P.SLATE_800}; font-weight: bold; font-size: 12px;">{publisher}</span>')
     if category:
         meta_parts.append(f'<span style="background-color: {P.SLATE_200}; color: {P.SLATE_500}; padding: 2px 7px; border-radius: 3px; font-size: 11px;">{category}</span>')
     if author:

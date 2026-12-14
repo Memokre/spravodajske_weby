@@ -62,6 +62,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
 
     do_lemma = Setting(True, schema_only=True)
     do_pos = Setting(True, schema_only=True)
+    lemmatize_mode = Setting(0, schema_only=True)
     is_multi = Setting(False, schema_only=True)
     num_threads = Setting(2, schema_only=True)
 
@@ -83,6 +84,21 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         
         box = gui.widgetBox(self.controls_panel, "Lemmatization & POS Settings")
 
+        combo_mode = gui.comboBox(
+            box,
+            self,
+            "lemmatize_mode",
+            label="PROCESSING MODE:",
+            items=[
+                "Fast Mode (Word Cache)",
+                "Detailed Mode (Sentence Context)",
+            ],
+            callback=self.on_settings_changed,
+        )
+        combo_mode.setToolTip(
+            "Fast Mode caches each unique word in stanza_cache. "
+            "Detailed Mode processes full sentences in context without using stanza_cache."
+        )
         gui.checkBox(box, self, "do_lemma", "LEMMATIZATION", callback=self.on_settings_changed)
         chk_pos = gui.checkBox(box, self, "do_pos", "POS TAGGING", callback=self.on_settings_changed)
         chk_pos.setToolTip("Extracts Universal POS tags (NOUN, VERB, ADJ...) used by Corpus Cleaner.")
@@ -182,6 +198,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         return {
             "do_lemma": self.do_lemma,
             "do_pos": self.do_pos,
+            "lemmatize_mode": self.lemmatize_mode,
         }
 
     corpus_requirements = {"text": "required"}
@@ -236,6 +253,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         settings = {
             "do_lemma": self.do_lemma,
             "do_pos": self.do_pos,
+            "lemmatize_mode": self.lemmatize_mode,
             "is_multi": self.is_multi,
             "num_threads": self.num_threads,
         }

@@ -28,6 +28,8 @@ class OWArticleInsights(CzechJournalsWidgetBase):
     resizing_enabled = True
 
     selected_index = Setting(0, schema_only=True)
+    use_custom_body_field = Setting(False, schema_only=True)
+    body_field = Setting("", schema_only=True)
 
     class Inputs:
         corpus = Input("Corpus", Corpus) if Corpus else None
@@ -70,6 +72,15 @@ class OWArticleInsights(CzechJournalsWidgetBase):
 
     def _on_link_clicked(self, url):
         handle_link_clicked(self, url)
+
+    def _on_body_field_changed(self):
+        if hasattr(self, "combo_body_field"):
+            self.combo_body_field.setEnabled(bool(self.use_custom_body_field))
+            val = self.combo_body_field.currentData()
+            if val:
+                self.body_field = val
+        if hasattr(self, "article_list"):
+            handle_article_selected(self, self.article_list.currentRow())
 
     def send_report(self):
         items = [

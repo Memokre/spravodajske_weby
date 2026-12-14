@@ -17,14 +17,8 @@ INSTALL_REQUIRES = [
     "networkx>=3.0",
     "python-dateutil>=2.8",
     "PyQtWebEngine>=5.15",
-]
-
-SCRAPE_REQUIRES = [
     "playwright>=1.40,<2",
     "playwright-stealth>=1.0,<3",
-]
-
-NLP_REQUIRES = [
     "stanza>=1.8,<2",
     "torch>=2.2,<3",
     "transformers>=4.40,<6",
@@ -36,10 +30,7 @@ NLP_REQUIRES = [
 ]
 
 EXTRAS_REQUIRE = {
-    "scrape": SCRAPE_REQUIRES,
-    "nlp": NLP_REQUIRES,
     "docs": ["markdown-it-py"],
-    "all": SCRAPE_REQUIRES + NLP_REQUIRES,
 }
 
 ENTRY_POINTS = {

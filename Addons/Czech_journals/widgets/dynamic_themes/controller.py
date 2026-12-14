@@ -118,6 +118,7 @@ def _build_baseline_child_items(widget, baseline_members, italic_font):
         for col in range(8):
             child.setBackground(col, bg_brush)
             child.setForeground(col, fg_brush)
+        child.setToolTip(0, title)
         child.setData(0, Qt.UserRole, {
             "type": "baseline_article",
             "idx": orig_b_idx,
@@ -176,11 +177,7 @@ def render_themes(widget):
             "type": "theme",
             "indices": list(th.get("member_indices", [])),
         })
-        rule_info = th.get("baseline_rule")
-        if rule_info:
-            anchors_str = ", ".join(rule_info.get("anchors", []))
-            broad_str = ", ".join(rule_info.get("broad", []))
-            theme_item.setToolTip(0, f"Baseline rule\nAnchors: {anchors_str}\nBroad: {broad_str}")
+        theme_item.setToolTip(0, th.get("theme_label", ""))
 
         for base_child in base_items:
             theme_item.addChild(base_child)
@@ -193,8 +190,9 @@ def render_themes(widget):
         for row_idx in members_sorted:
             m = meta_by_idx.get(row_idx, {})
             sim = assignments.get(row_idx, {}).get("centroid_similarity", 0.0)
+            art_title = m.get("title", f"Article {row_idx + 1}")
             child = QTreeWidgetItem([
-                m.get("title", f"Article {row_idx + 1}"),
+                art_title,
                 m.get("source", ""),
                 "",
                 m.get("date_str", ""),
@@ -203,6 +201,7 @@ def render_themes(widget):
                 m.get("author", ""),
                 "",
             ])
+            child.setToolTip(0, art_title)
             child.setData(0, Qt.UserRole, {
                 "type": "article",
                 "idx": row_idx,

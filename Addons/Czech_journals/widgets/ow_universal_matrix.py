@@ -73,6 +73,8 @@ class OWUniversalMatrix(CzechJournalsWidgetBase):
         self.available_axes = []
         self._cell_articles = {}
         self._selected_cells = []
+        self._row_max = 10000
+        self._col_max = 10000
 
         self._debounce_timer = QTimer(self)
         self._debounce_timer.setSingleShot(True)
@@ -179,12 +181,29 @@ class OWUniversalMatrix(CzechJournalsWidgetBase):
     def _update_spin_caps(self):
         row_max = count_axis_distinct_values(self.corpus, self.row_axis, self.v_info)
         col_max = count_axis_distinct_values(self.corpus, self.col_axis, self.v_info)
+        self._row_max = max(3, int(row_max))
+        self._col_max = max(3, int(col_max))
         self.spin_row_size.blockSignals(True)
         self.spin_col_size.blockSignals(True)
         self.spin_matrix_size.blockSignals(True)
-        self.spin_row_size.setMaximum(row_max)
-        self.spin_col_size.setMaximum(col_max)
-        self.spin_matrix_size.setMaximum(row_max)
+        self.spin_row_size.setMaximum(max(10000, self._row_max))
+        self.spin_col_size.setMaximum(max(10000, self._col_max))
+        self.spin_matrix_size.setMaximum(max(10000, self._row_max))
+        self.spin_row_size.blockSignals(False)
+        self.spin_col_size.blockSignals(False)
+        self.spin_matrix_size.blockSignals(False)
+        self._clamp_spin_sizes()
+
+    def _clamp_spin_sizes(self):
+        self.spin_row_size.blockSignals(True)
+        self.spin_col_size.blockSignals(True)
+        self.spin_matrix_size.blockSignals(True)
+        if self.spin_row_size.value() > self._row_max:
+            self.spin_row_size.setValue(self._row_max)
+        if self.spin_col_size.value() > self._col_max:
+            self.spin_col_size.setValue(self._col_max)
+        if self.spin_matrix_size.value() > self._row_max:
+            self.spin_matrix_size.setValue(self._row_max)
         self.row_size = self.spin_row_size.value()
         self.col_size = self.spin_col_size.value()
         self.matrix_size = self.spin_matrix_size.value()
@@ -209,6 +228,7 @@ class OWUniversalMatrix(CzechJournalsWidgetBase):
 
     def recompute_matrix(self):
         self._stop_workers()
+        self._clamp_spin_sizes()
         self.Warning.insufficient_data.clear()
         self.Error.processing_error.clear()
         self.Error.worker_failed.clear()

@@ -78,6 +78,24 @@ def handle_set_corpus(widget, corpus):
 
     widget.schema_helper = CorpusSchemaHelper(corpus.domain)
 
+    if hasattr(widget, "combo_body_field"):
+        widget.combo_body_field.blockSignals(True)
+        widget.combo_body_field.clear()
+        str_vars = [v for v in (list(corpus.domain.variables) + list(corpus.domain.metas)) if getattr(v, "is_string", False)]
+        for v in str_vars:
+            widget.combo_body_field.addItem(v.name, v.name)
+        idx_b = widget.combo_body_field.findData(getattr(widget, "body_field", ""))
+        if idx_b < 0:
+            for pref in ("filtered_content", "full_content", "body", "text"):
+                idx_b = widget.combo_body_field.findData(pref)
+                if idx_b >= 0:
+                    break
+        if idx_b >= 0:
+            widget.combo_body_field.setCurrentIndex(idx_b)
+            widget.body_field = widget.combo_body_field.currentData()
+        widget.combo_body_field.setEnabled(bool(getattr(widget, "use_custom_body_field", False)))
+        widget.combo_body_field.blockSignals(False)
+
     n_rows = len(corpus)
     widget.articles_cache = [None] * n_rows
     title_var = widget.schema_helper.title_var
@@ -126,6 +144,10 @@ def handle_article_selected(widget, row):
 
     widget.selected_index = row
     art = _get_article(widget, row)
+    if getattr(widget, "use_custom_body_field", False) and getattr(widget, "body_field", ""):
+        custom_txt = art.get("raw_metadata", {}).get(widget.body_field, "")
+        art = dict(art)
+        art["body"] = custom_txt
     register_html_resources(widget.article_view.document())
     widget.article_view.setHtml(render_article_html(art, view_mode="article"))
 

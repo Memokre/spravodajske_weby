@@ -4,7 +4,7 @@ import multiprocessing
 
 nlp = None
 
-def init_worker(log_queue=None, worker_id=None):
+def init_worker(log_queue=None, worker_id=None, pretokenized=True):
     global nlp
     pid = os.getpid()
     prefix = f"Worker #{worker_id}" if worker_id is not None else f"Worker (PID {pid})"
@@ -27,7 +27,7 @@ def init_worker(log_queue=None, worker_id=None):
             "processors": "tokenize,lemma,pos",
             "use_gpu": False,
             "verbose": False,
-            "tokenize_pretokenized": True,
+            "tokenize_pretokenized": bool(pretokenized),
         }
         if "download_method" in inspect.signature(stanza.Pipeline.__init__).parameters:
             kwargs["download_method"] = None
@@ -89,6 +89,29 @@ def process_words_batch(words):
     for w, sentence in zip(clean_words, sentences):
         results[w] = _sentence_to_result(sentence, w)
     return results
+
+def process_article_text(item):
+    global nlp
+    row_idx, text = item
+    if not text or not str(text).strip():
+        return row_idx, []
+    if nlp is None:
+        return row_idx, []
+    try:
+        doc = nlp(str(text))
+    except Exception:
+        return row_idx, []
+    tokens = []
+    for sentence in doc.sentences:
+        for wd in sentence.words:
+            w = wd.text or ""
+            if not w.strip():
+                continue
+            l = wd.lemma if wd.lemma else w
+            p = wd.upos if wd.upos else "X"
+            tokens.append({"w": w, "l": l, "p": p})
+    return row_idx, tokens
+
 
 def process_line(json_line):
     """Deprecated"""

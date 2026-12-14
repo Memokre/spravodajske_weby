@@ -13,6 +13,12 @@ SCRAPER_CONFIG = {
     "locale": "cs-CZ"
 }
 
+BOILERPLATE_MARKERS = [
+    r"Sledujte nás na Facebooku",
+    r"Sledujte nás na Twitteru",
+    r"Sledujte nás na Instagramu",
+]
+
 ARTICLE_URL_RE = re.compile(r"_\d{10}_[a-z0-9]{2,5}$", re.IGNORECASE)
 
 
@@ -88,7 +94,12 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                     continue
 
         body_el = soup.select_one(".b-detail, article, .article-content, .article-body, #article-content, main")
-        full_content = body_el.get_text(separator="\n", strip=True) if body_el else ""
+        full_content = ""
+        if body_el:
+            for junk in body_el.select("script, style, aside, .m-social, .c-social, .b-inline, [class*='social'], [class*='related'], [class*='share']"):
+                junk.decompose()
+            paras = [p.get_text(" ", strip=True) for p in body_el.find_all("p") if p.get_text(strip=True)]
+            full_content = "\n\n".join(paras) if paras else body_el.get_text(separator="\n", strip=True)
 
         if not full_content:
             return None

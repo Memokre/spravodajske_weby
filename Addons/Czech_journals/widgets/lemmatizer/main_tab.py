@@ -72,11 +72,13 @@ class LemmatizerLogic:
     def perform_lemmatization(self, corpus, settings, progress_cb):
         do_lemma = settings.get("do_lemma", True)
         do_pos = settings.get("do_pos", True)
+        lemmatize_mode = int(settings.get("lemmatize_mode", 0))
         is_multi = settings.get("is_multi", False)
         num_threads = settings.get("num_threads", 1) if is_multi else 1
 
         total = len(corpus)
-        self.logger(f"Processing {total} articles (Multiprocess: {is_multi}, Workers: {num_threads})...")
+        mode_name = "Detailed (Sentence Context)" if lemmatize_mode == 1 else "Fast (Word Cache)"
+        self.logger(f"Processing {total} articles [{mode_name}] (Multiprocess: {is_multi}, Workers: {num_threads})...")
         
         new_data_list = [None] * total
         uncached = []
@@ -148,7 +150,114 @@ class LemmatizerLogic:
         matched_articles = from_corpus_count + from_db_count
         self.logger(f"Article cache: matched {matched_articles} / {total} articles ({len(uncached)} uncached remaining).")
         
-        if uncached:
+        if uncached and lemmatize_mode == 1:
+            from Addons.Czech_journals.widgets.lemmatizer.lemmatizer_worker import process_article_text, init_worker
+            from Addons.Czech_journals.utils.models.stanza_utils import clear_stanza_locks
+            clear_stanza_locks()
+
+            self.logger(f"Detailed Mode: spawning {num_threads} Stanza worker(s) for {len(uncached)} article(s)...")
+            manager = mp.Manager()
+            pool = None
+            db_records = []
+            uncached_by_id = {item["id"]: item for item in uncached}
+            try:
+                log_queue = manager.Queue()
+                pool = mp.Pool(processes=num_threads, initializer=init_worker, initargs=(log_queue, None, False))
+                self.current_pool = pool
+
+                ready_workers = 0
+                start_wait = time.time()
+                while ready_workers < num_threads and (time.time() - start_wait) < 30.0:
+                    if self.should_stop_check():
+                        break
+                    while not log_queue.empty():
+                        try:
+                            log_data = log_queue.get_nowait()
+                            self.logger(log_data["msg"])
+                            if "ready" in log_data["msg"]:
+                                ready_workers += 1
+                        except Exception:
+                            break
+                    time.sleep(0.1)
+
+                async_tasks = [pool.apply_async(process_article_text, ((item["id"], item["text"]),)) for item in uncached]
+                last_log_time = time.time()
+                for idx, task in enumerate(async_tasks):
+                    if self.should_stop_check():
+                        self.logger("Process aborted. Saving progress...")
+                        break
+                    wait_deadline = time.time() + 180.0
+                    res_item = None
+                    while True:
+                        if self.should_stop_check():
+                            break
+                        if task.ready():
+                            res_item = task.get(timeout=1.0)
+                            break
+                        if time.time() >= wait_deadline:
+                            raise TimeoutError(f"Stanza worker timed out on article {idx + 1}/{len(uncached)}")
+                        time.sleep(0.1)
+                    if self.should_stop_check() or res_item is None:
+                        self.logger("Process aborted. Saving progress...")
+                        break
+
+                    row_idx, raw_tok_list = res_item
+                    item = uncached_by_id[row_idx]
+                    row_dict = item["row_dict"]
+                    url = item["url"]
+                    tags = []
+                    final_tokens = []
+                    for tok in raw_tok_list:
+                        w = tok["w"]
+                        l = tok["l"]
+                        p = tok["p"] if do_pos else ""
+                        tags.append({"w": w, "l": l, "p": p})
+                        target_word = l if do_lemma else w
+                        final_tokens.append({"t": target_word, "w": w, "l": l, "p": p, "n": "O"})
+                    row_dict["tagged_content"] = json.dumps(final_tokens, ensure_ascii=False)
+                    new_data_list[row_idx] = row_dict
+                    if url and do_lemma and do_pos and tags:
+                        db_records.append((json.dumps(tags, ensure_ascii=False), url))
+
+                    while not log_queue.empty():
+                        try:
+                            log_data = log_queue.get_nowait()
+                            self.logger(log_data["msg"])
+                        except Exception:
+                            break
+
+                    curr_time = time.time()
+                    if curr_time - last_log_time >= 1.0 or idx == len(async_tasks) - 1:
+                        if progress_cb:
+                            progress_cb((idx + 1) / len(async_tasks) * 95)
+                    if curr_time - last_log_time >= 3.0 or idx == len(async_tasks) - 1:
+                        pct = int(((idx + 1) / len(async_tasks)) * 100)
+                        self.logger(f"Processed {idx + 1} / {len(async_tasks)} articles ({pct}%)...")
+                        last_log_time = curr_time
+
+                if db_records:
+                    self.logger(f"Writing {len(db_records)} article tags to DB...")
+                    database.update_article_tags_batch(db_records)
+            except Exception as e:
+                self.logger(f"Stanza error: {str(e)}")
+                raise e
+            finally:
+                self.current_pool = None
+                if pool is not None:
+                    try:
+                        pool.terminate()
+                        pool.join()
+                    except Exception:
+                        pass
+                try:
+                    manager.shutdown()
+                except Exception:
+                    pass
+                if self.should_stop_check():
+                    return None
+            if progress_cb:
+                progress_cb(100.0)
+        elif uncached:
             from Addons.Czech_journals.widgets.lemmatizer.lemmatizer_worker import process_words_batch, init_worker
             import re
             import time
