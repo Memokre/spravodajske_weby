@@ -104,9 +104,16 @@ def handle_set_corpus(widget, corpus):
     if hasattr(widget.Outputs, "corpus") and widget.Outputs.corpus:
         widget.Outputs.corpus.send(corpus)
     if hasattr(widget.Outputs, "flattened_table") and widget.Outputs.flattened_table:
-        worker = _FlattenTableWorker(corpus, widget.schema_helper, widget.articles_cache)
+        if hasattr(widget, "stop_worker"):
+            widget.stop_worker("_flatten_worker")
+        worker = _FlattenTableWorker(corpus, widget.schema_helper, list(widget.articles_cache))
         widget._flatten_worker = worker
-        worker.finished.connect(lambda tbl, w=worker: widget.Outputs.flattened_table.send(tbl) if getattr(widget, "_flatten_worker", None) is w else None)
+        worker.finished.connect(
+            lambda tbl, w=worker: widget.Outputs.flattened_table.send(tbl)
+            if getattr(widget, "_flatten_worker", None) is w
+            else None,
+            Qt.QueuedConnection,
+        )
         worker.start()
 
     target = min(widget.selected_index, n_rows - 1)
@@ -152,9 +159,16 @@ def handle_selection_changed(widget):
     if hasattr(widget.Outputs, "corpus") and widget.Outputs.corpus:
         widget.Outputs.corpus.send(widget.corpus)
     if hasattr(widget.Outputs, "flattened_table") and widget.Outputs.flattened_table:
-        worker = _FlattenTableWorker(widget.corpus, widget.schema_helper, widget.articles_cache)
+        if hasattr(widget, "stop_worker"):
+            widget.stop_worker("_flatten_worker")
+        worker = _FlattenTableWorker(widget.corpus, widget.schema_helper, list(widget.articles_cache))
         widget._flatten_worker = worker
-        worker.finished.connect(lambda tbl, w=worker: widget.Outputs.flattened_table.send(tbl) if getattr(widget, "_flatten_worker", None) is w else None)
+        worker.finished.connect(
+            lambda tbl, w=worker: widget.Outputs.flattened_table.send(tbl)
+            if getattr(widget, "_flatten_worker", None) is w
+            else None,
+            Qt.QueuedConnection,
+        )
         worker.start()
 
 def handle_select_random(widget):
@@ -177,5 +191,5 @@ def handle_link_clicked(widget, url):
             show_emotion_popup(widget, art)
         elif action == "sentiment":
             show_sentiment_popup(widget, art)
-    else:
+    elif url.scheme().lower() in ("http", "https"):
         QDesktopServices.openUrl(url)

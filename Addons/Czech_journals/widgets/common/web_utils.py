@@ -1,5 +1,10 @@
 from AnyQt.QtWidgets import QWidget, QVBoxLayout
-from AnyQt.QtWebEngineWidgets import QWebEnginePage
+try:
+    from AnyQt.QtWebEngineWidgets import QWebEnginePage
+    HAVE_WEBENGINE = True
+except ImportError:
+    QWebEnginePage = object
+    HAVE_WEBENGINE = False
 
 
 class BridgeWebPage(QWebEnginePage):

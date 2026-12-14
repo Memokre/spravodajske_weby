@@ -67,7 +67,6 @@ def get_root_domain(url: str) -> str:
 
 def get_connection(path=DB_PATH):
     conn = sqlite3.connect(path, timeout=30.0)
-    conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA synchronous = NORMAL")
     conn.row_factory = sqlite3.Row
     return conn
@@ -170,6 +169,24 @@ def ensure_schema(conn):
     c.execute("CREATE INDEX IF NOT EXISTS idx_articles_domain ON articles(domain)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_articles_date_domain ON articles(date_published, domain)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_articles_domain_date ON articles(domain, date_published DESC)")
+    c.execute(
+        """
+        UPDATE articles
+        SET date_published = scraped_at
+        WHERE (date_published IS NULL OR TRIM(date_published) = '' OR UPPER(TRIM(date_published)) = 'N/A')
+          AND scraped_at IS NOT NULL
+          AND TRIM(scraped_at) != ''
+        """
+    )
+    c.execute(
+        """
+        UPDATE articles
+        SET date_published = CURRENT_TIMESTAMP,
+            scraped_at = CURRENT_TIMESTAMP
+        WHERE (date_published IS NULL OR TRIM(date_published) = '' OR UPPER(TRIM(date_published)) = 'N/A')
+          AND (scraped_at IS NULL OR TRIM(scraped_at) = '')
+        """
+    )
     conn.commit()
 
 _DB_INITIALIZED = False
@@ -181,14 +198,44 @@ def _migrate_legacy_package_db():
         return
     if os.path.abspath(LEGACY_DB_PATH) == os.path.abspath(DB_PATH):
         return
+    tmp_path = f"{DB_PATH}.migrating.tmp"
+    if os.path.exists(tmp_path):
+        try:
+            os.remove(tmp_path)
+        except Exception:
+            pass
     src_conn = None
     dst_conn = None
     try:
         src_conn = sqlite3.connect(LEGACY_DB_PATH, timeout=30.0)
-        dst_conn = sqlite3.connect(DB_PATH, timeout=30.0)
+        dst_conn = sqlite3.connect(tmp_path, timeout=30.0)
         src_conn.backup(dst_conn)
+        check = dst_conn.execute("PRAGMA integrity_check").fetchone()
+        if not check or check[0] != "ok":
+            raise sqlite3.DatabaseError(f"Integrity check failed: {check}")
+        has_articles = dst_conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='articles'"
+        ).fetchone()
+        if has_articles:
+            dst_conn.execute("SELECT COUNT(*) FROM articles").fetchone()
+        dst_conn.close()
+        dst_conn = None
+        src_conn.close()
+        src_conn = None
+        os.replace(tmp_path, DB_PATH)
     except Exception as e:
         print(f"Legacy DB migration warning: {e}")
+        if dst_conn is not None:
+            try:
+                dst_conn.close()
+            except Exception:
+                pass
+            dst_conn = None
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
     finally:
         if dst_conn is not None:
             dst_conn.close()
@@ -196,25 +243,43 @@ def _migrate_legacy_package_db():
             src_conn.close()
 
 
+import threading
+_INIT_LOCK = threading.RLock()
+_DB_INIT_ERROR = None
+
+
 def init_db():
-    global _DB_INITIALIZED
+    global _DB_INITIALIZED, _DB_INIT_ERROR
     if _DB_INITIALIZED:
         return
-    _migrate_legacy_package_db()
-    conn = get_connection()
-    ensure_schema(conn)
-    conn.close()
+    if _DB_INIT_ERROR is not None:
+        raise _DB_INIT_ERROR
+    with _INIT_LOCK:
+        if _DB_INITIALIZED:
+            return
+        if _DB_INIT_ERROR is not None:
+            raise _DB_INIT_ERROR
+        _migrate_legacy_package_db()
+        conn = get_connection()
+        try:
+            conn.execute("PRAGMA journal_mode = WAL")
+            ensure_schema(conn)
+        except Exception as e:
+            _DB_INIT_ERROR = e
+            raise
+        finally:
+            conn.close()
 
-    conn = get_connection()
-    try:
-        check = conn.execute("SELECT 1 FROM articles WHERE domain IS NULL OR domain = 'unknown' LIMIT 1").fetchone()
-        if check:
-            fix_unknown_entries()
-    except Exception:
-        pass
-    finally:
-        conn.close()
-    _DB_INITIALIZED = True
+        conn = get_connection()
+        try:
+            check = conn.execute("SELECT 1 FROM articles WHERE domain IS NULL OR domain = 'unknown' LIMIT 1").fetchone()
+            if check:
+                fix_unknown_entries()
+        except Exception as e:
+            print(f"DB startup unknown-domain cleanup warning: {e}")
+        finally:
+            conn.close()
+        _DB_INITIALIZED = True
 
 def get_database_file_size(path=DB_PATH):
     if os.path.exists(path):
@@ -266,9 +331,41 @@ def clear_model_cache_task(task_type=None):
         conn.close()
 
 
+def _is_db_corrupt(path: str) -> bool:
+    conn = None
+    try:
+        conn = sqlite3.connect(path, timeout=5.0)
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        res = conn.execute("PRAGMA quick_check(1)").fetchone()
+        return not res or res[0] != "ok"
+    except sqlite3.DatabaseError:
+        return True
+    except Exception:
+        return False
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
 def reset_db():
+    global _DB_INITIALIZED, _DB_INIT_ERROR
+    import time
     if os.path.exists(DB_PATH):
-        os.remove(DB_PATH)
+        corrupt = _is_db_corrupt(DB_PATH)
+        if corrupt:
+            ts = time.strftime("%Y%m%d-%H%M%S")
+            os.replace(DB_PATH, f"{DB_PATH}.corrupt-{ts}")
+        else:
+            os.remove(DB_PATH)
+    for suffix in ("-wal", "-shm"):
+        sidecar = f"{DB_PATH}{suffix}"
+        if os.path.exists(sidecar):
+            os.remove(sidecar)
+    _DB_INITIALIZED = False
+    _DB_INIT_ERROR = None
     init_db()
 
 def count_stanza_cache_older_than(days):
@@ -430,12 +527,13 @@ def get_cache_limits():
                 result["stanza_limit"] = max(1000, int(data.get("stanza_limit", 500000)))
                 result["model_enabled"] = bool(data.get("model_enabled", False))
                 result["model_limit"] = max(1000, int(data.get("model_limit", 100000)))
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"Warning: corrupt cache_limits.json ({e}), falling back to defaults.")
     return result
 
 
 def save_cache_limits(cfg):
+    import tempfile
     os.makedirs(DB_DIR, exist_ok=True)
     path = os.path.join(DB_DIR, "cache_limits.json")
     payload = {
@@ -444,8 +542,20 @@ def save_cache_limits(cfg):
         "model_enabled": bool(cfg.get("model_enabled", False)),
         "model_limit": max(1000, int(cfg.get("model_limit", 100000))),
     }
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2)
+    tmp_path = ""
+    try:
+        fd, tmp_path = tempfile.mkstemp(prefix=".cache_limits_", suffix=".tmp", dir=DB_DIR)
+        os.close(fd)
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+        os.replace(tmp_path, path)
+    except Exception:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
+        raise
     return payload
 
 

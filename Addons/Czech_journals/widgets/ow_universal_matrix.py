@@ -7,7 +7,10 @@ from AnyQt.QtWidgets import (
     QSpinBox, QSizePolicy
 )
 from AnyQt.QtCore import Qt, QTimer
-from AnyQt.QtWebEngineWidgets import QWebEngineView
+try:
+    from AnyQt.QtWebEngineWidgets import QWebEngineView
+except ImportError:
+    QWebEngineView = None
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets.settings import Setting

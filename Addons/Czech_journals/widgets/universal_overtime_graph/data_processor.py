@@ -162,10 +162,11 @@ def extract_timeline_dataframe(corpus, v_info, target_type, target_opts, is_stop
 
         ent_counter = Counter()
         for row in corpus:
+            row_seen = set()
             for cv in cat_vars:
                 raw = row[cv]
-                for p in split_ner_tokens(raw):
-                    ent_counter[p] += 1
+                row_seen.update(split_ner_tokens(raw))
+            ent_counter.update(row_seen)
 
         top_entities = [e for e, _ in ent_counter.most_common(top_n)]
         for i, ent_name in enumerate(top_entities):
@@ -350,7 +351,7 @@ def process_universal_timeline(
         return {ts: idxs for ts, idxs in grouped.items()}
 
     daily_indices = build_bucket_indices("D")
-    weekly_indices = build_bucket_indices("W-MON")
+    weekly_indices = build_bucket_indices("W-SUN")
 
     def trim_zeros(df_agg):
         if df_agg.empty:
@@ -383,10 +384,10 @@ def process_universal_timeline(
 
     if is_score_metric:
         df_daily = trim_zeros(df_vals.resample("D").max().fillna(0.0))
-        df_weekly = trim_zeros(df_vals.resample("W-MON").max().fillna(0.0))
+        df_weekly = trim_zeros(df_vals.resample("W-SUN").max().fillna(0.0))
     else:
         df_daily = trim_zeros(df_vals.resample("D").sum().fillna(0.0))
-        df_weekly = trim_zeros(df_vals.resample("W-MON").sum().fillna(0.0))
+        df_weekly = trim_zeros(df_vals.resample("W-SUN").sum().fillna(0.0))
 
     if len(df_daily) == 1:
         df_daily.loc[df_daily.index[-1] + pd.Timedelta(days=1)] = 0.0
@@ -417,7 +418,7 @@ def process_universal_timeline(
                 "article_indices": art_idxs,
                 "article_count": len(art_idxs),
             }
-            if normalize and total > 0:
+            if normalize and not is_score_metric and total > 0:
                 item["values"] = {c: (v / total * 100.0) for c, v in vals.items()}
                 item["total"] = 100.0
                 item["true_total"] = total

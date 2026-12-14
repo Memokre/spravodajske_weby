@@ -17,8 +17,10 @@ def is_model_downloaded(model_name):
         if not os.path.exists(centroids_path):
             return False
     if model_file.endswith("model_config.json"):
-        centroids_path = os.path.join(os.path.dirname(model_file), "topic_centroids.npy")
-        if not os.path.exists(centroids_path):
+        mdir = os.path.dirname(model_file)
+        centroids_path = os.path.join(mdir, "topic_centroids.npy")
+        transformer_dir = os.path.join(mdir, "transformer")
+        if not os.path.exists(centroids_path) or not os.path.isdir(transformer_dir):
             return False
     return True
 

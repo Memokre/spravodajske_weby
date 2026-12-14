@@ -1,3 +1,4 @@
+from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import OrderedUrlSet
 import asyncio
 from datetime import datetime, timedelta
 from typing import Set, Dict, Any, Optional
@@ -22,7 +23,7 @@ def _extract_text(tag) -> str:
 # --- 3. HARVEST FUNCTION ---
 
 async def get_front_page_links(page) -> Set[str]:
-    unique_urls = set()
+    unique_urls = OrderedUrlSet()
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
         await page.wait_for_selector("a[href*='/zpravy/']", timeout=10000)

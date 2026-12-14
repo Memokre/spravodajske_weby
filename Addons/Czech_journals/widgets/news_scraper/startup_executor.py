@@ -3,6 +3,27 @@ import calendar
 from Addons.Czech_journals.widgets.db_data_exporter.startup_executor import StartupExportWorker
 
 
+def _safe_int(val, default, lo=None, hi=None):
+    try:
+        v = int(val)
+    except (TypeError, ValueError):
+        return default
+    if lo is not None and v < lo:
+        return default
+    if hi is not None and v > hi:
+        return default
+    return v
+
+
+def _safe_iso_date(val):
+    if not val or not isinstance(val, str):
+        return None
+    try:
+        return datetime.date.fromisoformat(val.strip())
+    except ValueError:
+        return None
+
+
 def execute_startup_action(widget):
     if not widget.startup_action:
         return
@@ -10,20 +31,28 @@ def execute_startup_action(widget):
         widget.log_activity("Startup export skipped (outputs are frozen).")
         return
 
+    cfg = getattr(widget, "startup_settings", None)
+    if not isinstance(cfg, dict):
+        widget.log_activity("Warning: invalid startup_settings; skipping startup action.")
+        return
+
     widget.log_activity(f"Executing saved startup action: {widget.startup_action}")
     widget.tabs_widget.setCurrentIndex(2)
 
     if widget.startup_action == "scrape":
-        sources = widget.startup_settings.get("sources", [])
-        limit = widget.startup_settings.get("limit", 10)
-        limit_mode = widget.startup_settings.get("limit_mode", getattr(widget, "scraper_articles_limit_mode", 1))
-        only_new_articles = widget.startup_settings.get("only_new_articles")
-        if only_new_articles is None and "match_urls_from_db" in widget.startup_settings:
-            only_new_articles = not bool(widget.startup_settings.get("match_urls_from_db", True))
-        fill_from_db = widget.startup_settings.get("fill_from_db")
-        max_workers = widget.startup_settings.get("max_workers")
-        if max_workers is None and "is_multi" in widget.startup_settings:
-            max_workers = widget.startup_settings.get("num_threads", 4) if widget.startup_settings.get("is_multi") else 1
+        raw_sources = cfg.get("sources", [])
+        sources = list(raw_sources) if isinstance(raw_sources, (list, tuple)) else []
+        limit = _safe_int(cfg.get("limit", 10), 10, lo=1, hi=100000)
+        limit_mode = _safe_int(cfg.get("limit_mode", getattr(widget, "scraper_articles_limit_mode", 1)), 1, lo=0, hi=2)
+        only_new_articles = cfg.get("only_new_articles")
+        if only_new_articles is None and "match_urls_from_db" in cfg:
+            only_new_articles = not bool(cfg.get("match_urls_from_db", True))
+        fill_from_db = bool(cfg.get("fill_from_db", False)) if cfg.get("fill_from_db") is not None else None
+        max_workers = cfg.get("max_workers")
+        if max_workers is None and "is_multi" in cfg:
+            max_workers = _safe_int(cfg.get("num_threads", 4), 4, lo=1, hi=32) if cfg.get("is_multi") else 1
+        elif max_workers is not None:
+            max_workers = _safe_int(max_workers, 4, lo=1, hi=32)
         if sources:
             widget.scraper_tab.is_scraping = True
             widget.scraper_tab.update_button_style(scraping=True)
@@ -36,54 +65,52 @@ def execute_startup_action(widget):
                 max_workers=max_workers,
             )
     elif widget.startup_action == "export":
-        timeframe_mode = widget.startup_settings.get("timeframe_mode")
+        timeframe_mode = _safe_int(cfg.get("timeframe_mode"), None, lo=0, hi=5)
         start = None
         end = None
-        if timeframe_mode == 5 or widget.startup_settings.get("last_n_days"):
-            days = widget.startup_settings.get("last_n_days", 7)
+        if timeframe_mode == 5 or (timeframe_mode is None and cfg.get("last_n_days")):
+            days = _safe_int(cfg.get("last_n_days", 7), 7, lo=1, hi=36500)
             start_dt = datetime.datetime.now() - datetime.timedelta(days=days)
             start = datetime.datetime(start_dt.year, start_dt.month, start_dt.day)
             end = None
         elif timeframe_mode == 1:
-            y = widget.startup_settings.get("year", datetime.datetime.now().year)
-            m = widget.startup_settings.get("month", 1)
+            y = _safe_int(cfg.get("year"), datetime.datetime.now().year, lo=1990, hi=2100)
+            m = _safe_int(cfg.get("month"), 1, lo=1, hi=12)
             start = datetime.datetime(y, m, 1)
             end = datetime.datetime(y, m, calendar.monthrange(y, m)[1], 23, 59, 59)
         elif timeframe_mode == 2:
-            d_str = widget.startup_settings.get("date_newer")
-            if d_str:
-                dt = datetime.date.fromisoformat(d_str)
+            dt = _safe_iso_date(cfg.get("date_newer"))
+            if dt:
                 start = datetime.datetime(dt.year, dt.month, dt.day)
         elif timeframe_mode == 3:
-            d_str = widget.startup_settings.get("date_older")
-            if d_str:
-                dt = datetime.date.fromisoformat(d_str)
+            dt = _safe_iso_date(cfg.get("date_older"))
+            if dt:
                 end = datetime.datetime(dt.year, dt.month, dt.day, 23, 59, 59)
         elif timeframe_mode == 4:
-            df_str = widget.startup_settings.get("date_from")
-            dt_str = widget.startup_settings.get("date_to")
-            if df_str:
-                df = datetime.date.fromisoformat(df_str)
+            df = _safe_iso_date(cfg.get("date_from"))
+            dt = _safe_iso_date(cfg.get("date_to"))
+            if df:
                 start = datetime.datetime(df.year, df.month, df.day)
-            if dt_str:
-                dt = datetime.date.fromisoformat(dt_str)
+            if dt:
                 end = datetime.datetime(dt.year, dt.month, dt.day, 23, 59, 59)
         else:
-            start = widget.startup_settings.get("start")
-            end = widget.startup_settings.get("end")
+            start = cfg.get("start")
+            end = cfg.get("end")
 
-        limit = widget.startup_settings.get("limit", 100)
-        sort_newest = widget.startup_settings.get("sort_newest", True)
-        domains = widget.startup_settings.get("domains", [])
-        cache_filter = widget.startup_settings.get("cache_filter", 2)
-        all_domains = widget.startup_settings.get("all_domains", False)
+        raw_limit = cfg.get("limit", 100)
+        limit = None if raw_limit is None else _safe_int(raw_limit, 100, lo=1, hi=1000000)
+        sort_newest = bool(cfg.get("sort_newest", True))
+        raw_domains = cfg.get("domains", [])
+        domains = list(raw_domains) if isinstance(raw_domains, (list, tuple)) else []
+        cache_filter = _safe_int(cfg.get("cache_filter", 2), 2, lo=0, hi=2)
+        all_domains = bool(cfg.get("all_domains", False))
         if all_domains:
             domains = None
 
         if not domains and not all_domains:
             return
 
-        limit_mode = widget.startup_settings.get("limit_mode", getattr(widget, "db_articles_limit_mode", 1))
+        limit_mode = _safe_int(cfg.get("limit_mode", getattr(widget, "db_articles_limit_mode", 1)), 1, lo=0, hi=2)
         if hasattr(widget, "stop_worker"):
             widget.stop_worker("_startup_worker")
 

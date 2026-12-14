@@ -6,35 +6,33 @@ VERSION = "0.2.0"
 DESCRIPTION = "Czech Journals Add-on for Orange3: Czech news scraping, SQLite archive export, lemmatization, corpus cleaning, NER, sentiment and topic modeling, filtering, and corpus visualizations."
 
 INSTALL_REQUIRES = [
-    "Orange3",
-    "Orange3-Text",
-    "AnyQt",
-    "requests",
-    "beautifulsoup4",
-    "pandas",
-    "numpy",
-    "tenacity",
-    "dateparser",
-    "feedparser",
-    "lxml",
-    "html5lib",
-    "scikit-learn",
-    "scipy",
+    "Orange3>=3.36,<4",
+    "Orange3-Text>=1.14,<2",
+    "AnyQt>=0.2",
+    "beautifulsoup4>=4.12",
+    "pandas>=2.0,<3",
+    "numpy>=1.26,<3",
+    "scikit-learn>=1.4,<2",
+    "scipy>=1.12,<2",
+    "networkx>=3.0",
+    "python-dateutil>=2.8",
+    "PyQtWebEngine>=5.15",
 ]
 
 SCRAPE_REQUIRES = [
-    "playwright",
-    "playwright-stealth",
+    "playwright>=1.40,<2",
+    "playwright-stealth>=1.0,<3",
 ]
 
 NLP_REQUIRES = [
-    "stanza",
-    "torch",
-    "transformers",
-    "huggingface_hub",
-    "gensim",
-    "tomotopy",
-    "ufal.nametag",
+    "stanza>=1.8,<2",
+    "torch>=2.2,<3",
+    "transformers>=4.40,<6",
+    "huggingface_hub>=0.24,<2",
+    "onnxruntime>=1.17,<2",
+    "gensim>=4.3,<5",
+    "tomotopy>=0.12,<1",
+    "ufal.nametag>=1.2",
 ]
 
 EXTRAS_REQUIRE = {
@@ -78,7 +76,7 @@ if __name__ == "__main__":
         },
         install_requires=INSTALL_REQUIRES,
         extras_require=EXTRAS_REQUIRE,
-        python_requires=">=3.12,<3.13",
+        python_requires=">=3.11,<3.14",
         entry_points=ENTRY_POINTS,
         zip_safe=False,
     )

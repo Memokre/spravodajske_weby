@@ -119,6 +119,8 @@ def build_mapping_editor_ui(editor):
 
     editor.btn_add_main = QPushButton("+")
     editor.btn_add_main.setFixedSize(24, 24)
+    editor.btn_add_main.setToolTip("Add new main entity")
+    editor.btn_add_main.setAccessibleName("Add new main entity")
     style_button_icon_add(editor.btn_add_main)
     header_main.addWidget(editor.btn_add_main)
     panel_main_layout.addLayout(header_main)

@@ -26,6 +26,7 @@ _NEWS_PRESETS = {
         "cluster_threshold": 0.40,
         "novelty_threshold": 0.90,
         "ner_weight": 0.45,
+        "baseline_match_similarity": 0.30,
         "min_articles": 2,
         "min_sources": 2,
         "half_life_days": 2,
@@ -34,6 +35,7 @@ _NEWS_PRESETS = {
         "cluster_threshold": 0.26,
         "novelty_threshold": 0.82,
         "ner_weight": 0.25,
+        "baseline_match_similarity": 0.22,
         "min_articles": 3,
         "min_sources": 2,
         "half_life_days": 5,
@@ -42,6 +44,7 @@ _NEWS_PRESETS = {
         "cluster_threshold": 0.35,
         "novelty_threshold": 0.88,
         "ner_weight": 0.40,
+        "baseline_match_similarity": 0.26,
         "min_articles": 2,
         "min_sources": 1,
         "half_life_days": 3,
@@ -75,6 +78,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
     detect_passed = Setting(True, schema_only=True)
     fade_days = Setting(5, schema_only=True)
     ner_weight = Setting(0.45, schema_only=True)
+    baseline_match_similarity = Setting(0.30, schema_only=True)
     half_life_days = Setting(2, schema_only=True)
     partial_thresh = Setting(0.18, schema_only=True)
 
@@ -133,6 +137,8 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         self.lbl_novelty_thresh.setText(f"Novelty Threshold: {self.novelty_threshold:.2f}")
         if hasattr(self, "lbl_ner_weight"):
             self.lbl_ner_weight.setText(f"NER Weight: {int(round(self.ner_weight * 100))}%")
+        if hasattr(self, "lbl_baseline_sim"):
+            self.lbl_baseline_sim.setText(f"Baseline Match Similarity: {self.baseline_match_similarity:.2f}")
 
     def _clear_outputs(self):
         if self.Outputs.classified_target:
@@ -260,6 +266,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         self._stop_worker()
         self.Error.worker_failed.clear()
         self.Warning.no_baseline.clear()
+        self.Warning.state_mismatch.clear()
 
         if self.baseline_corpus is None or len(self.baseline_corpus) == 0:
             self.Warning.no_baseline()
@@ -278,7 +285,8 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
             self.exclude_target_from_baseline,
             len(self.target_corpus),
         )
-        cache_to_use = self._baseline_cache if sig == self._baseline_cache_sig else None
+        import copy
+        cache_to_use = copy.deepcopy(self._baseline_cache) if sig == self._baseline_cache_sig and self._baseline_cache is not None else None
         self._baseline_cache_sig = sig
 
         self.progressBarInit()
@@ -303,6 +311,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
             baseline_counts_cache=cache_to_use,
             append_baseline_related=self.append_baseline_related,
             append_baseline_statuses=self.append_baseline_statuses,
+            baseline_match_similarity=self.baseline_match_similarity,
         )
         self.worker.progress.connect(self.progressBarSet)
         self.worker.finished.connect(self._on_worker_finished)
@@ -338,6 +347,11 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         self.slider_ner_weight.setValue(max(0, min(50, int(round(self.ner_weight * 100)))))
         self.slider_ner_weight.blockSignals(False)
 
+        if hasattr(self, "slider_baseline_sim"):
+            self.slider_baseline_sim.blockSignals(True)
+            self.slider_baseline_sim.setValue(max(10, min(60, int(round(self.baseline_match_similarity * 100)))))
+            self.slider_baseline_sim.blockSignals(False)
+
         for spin_attr, val in (
             ("spin_min_articles_box", self.min_articles),
             ("spin_min_sources_box", self.min_sources),
@@ -367,6 +381,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
             self.cluster_threshold = profile["cluster_threshold"]
             self.novelty_threshold = profile["novelty_threshold"]
             self.ner_weight = profile["ner_weight"]
+            self.baseline_match_similarity = profile["baseline_match_similarity"]
             self.min_articles = profile["min_articles"]
             self.min_sources = profile["min_sources"]
             self.half_life_days = profile["half_life_days"]
@@ -420,8 +435,13 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         self._start_worker()
 
     def _update_baseline_dropdown_state(self):
+        enabled = bool(self.append_baseline_related)
         if hasattr(self, "baseline_status_dropdown") and self.baseline_status_dropdown is not None:
-            self.baseline_status_dropdown.setEnabled(bool(self.append_baseline_related))
+            self.baseline_status_dropdown.setEnabled(enabled)
+        if hasattr(self, "slider_baseline_sim") and self.slider_baseline_sim is not None:
+            self.slider_baseline_sim.setEnabled(enabled)
+        if hasattr(self, "lbl_baseline_sim") and self.lbl_baseline_sim is not None:
+            self.lbl_baseline_sim.setEnabled(enabled)
 
     def on_append_baseline_toggled(self):
         self._update_baseline_dropdown_state()
@@ -440,6 +460,14 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         self._mark_custom_preset()
         mark_workflow_unsaved(self)
         self._start_worker()
+
+    def on_baseline_sim_slider_changed(self, val):
+        self.baseline_match_similarity = round(val / 100.0, 2)
+        self._update_threshold_labels()
+        self._mark_custom_preset()
+        mark_workflow_unsaved(self)
+        if self.append_baseline_related:
+            self._start_worker()
 
     def _update_passed_visibility(self):
         if hasattr(self, "spin_fade_days_box") and self.spin_fade_days_box is not None:

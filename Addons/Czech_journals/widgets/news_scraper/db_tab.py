@@ -6,11 +6,94 @@ from AnyQt.QtWidgets import (
     QRadioButton, QButtonGroup, QScrollArea, QGridLayout, 
     QCheckBox, QPushButton
 )
-from AnyQt.QtCore import QDate, Qt
+from AnyQt.QtCore import QDate, Qt, QThread, pyqtSignal, QTimer
 import pandas as pd
 from Addons.Czech_journals.utils import database
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_utility, P, hover_color
+
+class NewsDbStatsWorker(QThread):
+    finished = pyqtSignal(object)
+    error = pyqtSignal(str)
+
+    def __init__(self, start, end):
+        super().__init__()
+        self.start_date = start
+        self.end_date = end
+        self.is_stopped = False
+
+    def stop(self):
+        self.is_stopped = True
+
+    def run(self):
+        try:
+            counts = database.get_domain_counts_filtered(self.start_date, self.end_date)
+            if not self.is_stopped:
+                self.finished.emit(counts)
+        except Exception as e:
+            if not self.is_stopped:
+                self.error.emit(str(e))
+
+
+class NewsDbLoadWorker(QThread):
+    finished = pyqtSignal(object)
+    error = pyqtSignal(str)
+
+    def __init__(self, start, end, limit, sort_newest, domains, cache_filter, limit_mode):
+        super().__init__()
+        self.start_date = start
+        self.end_date = end
+        self.limit = limit
+        self.sort_newest = sort_newest
+        self.domains = domains
+        self.cache_filter = cache_filter
+        self.limit_mode = limit_mode
+        self.is_stopped = False
+
+    def stop(self):
+        self.is_stopped = True
+
+    def run(self):
+        try:
+            rows = database.fetch_articles_filtered(
+                self.start_date,
+                self.end_date,
+                limit=self.limit,
+                sort_newest=self.sort_newest,
+                domains=self.domains,
+                cache_filter=self.cache_filter,
+                limit_mode=self.limit_mode,
+            )
+            if not self.is_stopped:
+                self.finished.emit(rows)
+        except Exception as e:
+            if not self.is_stopped:
+                self.error.emit(str(e))
+
+
+class NewsDbDeleteWorker(QThread):
+    finished = pyqtSignal(list)
+    error = pyqtSignal(str)
+
+    def __init__(self, domains, start, end):
+        super().__init__()
+        self.domains = domains
+        self.start_date = start
+        self.end_date = end
+        self.is_stopped = False
+
+    def stop(self):
+        self.is_stopped = True
+
+    def run(self):
+        try:
+            database.delete_articles_by_domain(self.domains, self.start_date, self.end_date)
+            if not self.is_stopped:
+                self.finished.emit(self.domains)
+        except Exception as e:
+            if not self.is_stopped:
+                self.error.emit(str(e))
+
 
 class DatabaseTab(QWidget):
     def __init__(self, parent_tab, main_widget):
@@ -18,6 +101,9 @@ class DatabaseTab(QWidget):
         self.main = main_widget
         self._updating = False
         self.checkboxes = []
+        self._stats_worker = None
+        self._load_worker = None
+        self._delete_worker = None
         
         layout = QVBoxLayout()
         layout.setContentsMargins(10, 10, 10, 10)
@@ -214,7 +300,7 @@ class DatabaseTab(QWidget):
         self.refresh_ui()
 
     def keyPressEvent(self, event):
-        if event.key() in (Qt.Key_Return, Qt.Key_Enter):
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter) and self.focusWidget() is self.btn_load:
             self.load_data()
         else:
             super().keyPressEvent(event)
@@ -304,43 +390,62 @@ class DatabaseTab(QWidget):
         for cb in self.checkboxes:
             cb.setChecked(False)
 
+    def stop_workers(self):
+        for attr in ("_stats_worker", "_load_worker", "_delete_worker"):
+            w = getattr(self, attr, None)
+            if w is not None and w.isRunning():
+                w.stop()
+                if not w.wait(500):
+                    w.terminate()
+                    w.wait()
+            setattr(self, attr, None)
+
     def refresh_ui(self):
         if self._updating:
             return
         self._updating = True
         self.loaded = True
-        
+        if self._stats_worker is not None and self._stats_worker.isRunning():
+            self._stats_worker.stop()
         start, end = self.get_dates()
-        counts = database.get_domain_counts_filtered(start, end)
-        
-        # Clear existing grid
-        while self.grid_layout.count():
-            item = self.grid_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-        self.checkboxes = []
-        
-        if not counts:
-            self.grid_layout.addWidget(QLabel("(No data found in DB for this period)"), 0, 0)
-            self.btn_load.setEnabled(True)
-            self.btn_load.setText("REFRESH DATABASE VIEW")
-            self.btn_load.setStyleSheet(f"QPushButton {{ font-weight: bold; background-color: {P.ACCENT}; color: white; border-radius: 4px; }} QPushButton:hover {{ background-color: {hover_color(P.ACCENT)}; }}")
-        else:
-            self.btn_load.setEnabled(True)
-            self.btn_load.setText("EXPORT ARTICLES")
-            self.btn_load.setStyleSheet(f"QPushButton {{ font-weight: bold; background-color: {P.ACCENT}; color: white; border-radius: 4px; }} QPushButton:hover {{ background-color: {hover_color(P.ACCENT)}; }}")
-            
-            sorted_items = sorted(counts.items())
-            for i, (dom, count) in enumerate(sorted_items):
-                cb = QCheckBox(f"{dom} ({count})")
-                is_checked = (not self.main.db_selected_domains) or (dom in self.main.db_selected_domains)
-                cb.setChecked(is_checked)
-                cb.setProperty("domain", dom)
-                cb.stateChanged.connect(self.on_checkbox_changed)
-                self.grid_layout.addWidget(cb, i // 2, i % 2)
-                self.checkboxes.append(cb)
-        
+        self._stats_worker = NewsDbStatsWorker(start, end)
+        self._stats_worker.finished.connect(self._on_stats_loaded)
+        self._stats_worker.error.connect(self._on_stats_error)
+        self._stats_worker.start()
+
+    def _on_stats_error(self, err):
         self._updating = False
+        self.main.log_activity(f"Error loading database stats: {err}")
+
+    def _on_stats_loaded(self, counts):
+        try:
+            while self.grid_layout.count():
+                item = self.grid_layout.takeAt(0)
+                if item.widget():
+                    item.widget().deleteLater()
+            self.checkboxes = []
+
+            if not counts:
+                self.grid_layout.addWidget(QLabel("(No data found in DB for this period)"), 0, 0)
+                self.btn_load.setEnabled(True)
+                self.btn_load.setText("REFRESH DATABASE VIEW")
+                self.btn_load.setStyleSheet(f"QPushButton {{ font-weight: bold; background-color: {P.ACCENT}; color: white; border-radius: 4px; }} QPushButton:hover {{ background-color: {hover_color(P.ACCENT)}; }}")
+            else:
+                self.btn_load.setEnabled(True)
+                self.btn_load.setText("EXPORT ARTICLES")
+                self.btn_load.setStyleSheet(f"QPushButton {{ font-weight: bold; background-color: {P.ACCENT}; color: white; border-radius: 4px; }} QPushButton:hover {{ background-color: {hover_color(P.ACCENT)}; }}")
+
+                sorted_items = sorted(counts.items())
+                for i, (dom, count) in enumerate(sorted_items):
+                    cb = QCheckBox(f"{dom} ({count})")
+                    is_checked = (not self.main.db_selected_domains) or (dom in self.main.db_selected_domains)
+                    cb.setChecked(is_checked)
+                    cb.setProperty("domain", dom)
+                    cb.stateChanged.connect(self.on_checkbox_changed)
+                    self.grid_layout.addWidget(cb, i // 2, i % 2)
+                    self.checkboxes.append(cb)
+        finally:
+            self._updating = False
 
     def on_checkbox_changed(self):
         if self._updating:
@@ -354,32 +459,46 @@ class DatabaseTab(QWidget):
     def load_data(self):
         start, end = self.get_dates()
         selected_doms = self.get_selected_domains()
-        
-        if not selected_doms: 
+
+        if not selected_doms:
             self.refresh_ui()
             return
 
+        if self._load_worker is not None and self._load_worker.isRunning():
+            self._load_worker.stop()
         limit_mode = getattr(self.main, "db_articles_limit_mode", 1)
-        rows = database.fetch_articles_filtered(
-            start, end, 
-            limit=self.spin_limit.value(), 
+        self.btn_load.setEnabled(False)
+        self.btn_load.setText("EXPORTING ARTICLES...")
+        self._load_worker = NewsDbLoadWorker(
+            start,
+            end,
+            limit=self.spin_limit.value(),
             sort_newest=bool(self.main.db_sort_newest),
             domains=selected_doms,
             cache_filter=getattr(self.main, "db_cache_filter", 2),
-            limit_mode=limit_mode
+            limit_mode=limit_mode,
         )
-        
+        self._load_worker.finished.connect(self._on_articles_loaded)
+        self._load_worker.error.connect(self._on_articles_error)
+        self._load_worker.start()
+
+    def _on_articles_loaded(self, rows):
+        self.btn_load.setEnabled(True)
         if rows:
-            # Override 'source' column with 'domain' column for the export
             for r in rows:
                 r['source'] = r.get('domain', r.get('source'))
-                
             self.main.log_activity(f"Exported {len(rows)} articles from DB.")
             self.main.process_output(pd.DataFrame(rows))
-            
-            from AnyQt.QtCore import QTimer
             self.btn_load.setText("ARTICLES EXPORTED!")
             QTimer.singleShot(2000, lambda: self.btn_load.setText("EXPORT ARTICLES"))
+        else:
+            self.btn_load.setText("EXPORT ARTICLES")
+            self.main.log_activity("No articles matched the filter criteria.")
+
+    def _on_articles_error(self, err):
+        self.btn_load.setEnabled(True)
+        self.btn_load.setText("EXPORT ARTICLES")
+        self.main.log_activity(f"Database export error: {err}")
 
     def delete_data(self):
         selected_doms = self.get_selected_domains()
@@ -388,13 +507,20 @@ class DatabaseTab(QWidget):
 
         from AnyQt.QtWidgets import QMessageBox
         confirm = QMessageBox.question(
-            self, "Confirm Delete", 
-            f"Are you sure you want to delete articles for the following domains?\n\n" + "\n".join(selected_doms),
-            QMessageBox.Yes | QMessageBox.No
+            self, "Confirm Delete",
+            "Are you sure you want to delete articles for the following domains?\n\n" + "\n".join(selected_doms),
+            QMessageBox.Yes | QMessageBox.No,
         )
-        
+
         if confirm == QMessageBox.Yes:
+            if self._delete_worker is not None and self._delete_worker.isRunning():
+                return
             start, end = self.get_dates()
-            database.delete_articles_by_domain(selected_doms, start, end)
-            self.main.log_activity(f"Deleted articles for domains: {', '.join(selected_doms)}")
-            self.refresh_ui()
+            self._delete_worker = NewsDbDeleteWorker(selected_doms, start, end)
+            self._delete_worker.finished.connect(self._on_delete_finished)
+            self._delete_worker.error.connect(lambda err: self.main.log_activity(f"Delete error: {err}"))
+            self._delete_worker.start()
+
+    def _on_delete_finished(self, deleted_doms):
+        self.main.log_activity(f"Deleted articles for domains: {', '.join(deleted_doms)}")
+        self.refresh_ui()

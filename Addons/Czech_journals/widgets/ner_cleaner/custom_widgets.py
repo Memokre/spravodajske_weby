@@ -98,6 +98,8 @@ class RemovableItemWidget(QWidget):
 
         self.btn_del = QPushButton("×")
         self.btn_del.setFixedSize(20, 20)
+        self.btn_del.setToolTip(f"Remove {text}")
+        self.btn_del.setAccessibleName(f"Remove {text}")
         style_button_delete(self.btn_del)
         self.btn_del.clicked.connect(delete_cb)
         layout.addWidget(self.btn_del, 0, Qt.AlignVCenter)

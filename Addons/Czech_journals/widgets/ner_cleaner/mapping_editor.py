@@ -296,8 +296,16 @@ class MappingEditorWidget(QWidget):
             QMessageBox.critical(self, "Error", f"Failed to load rules from database: {e}")
 
     def stop_workers(self):
+        if not hasattr(self, "_dying_workers"):
+            self._dying_workers = set()
         for w in list(self._active_workers):
             if w.isRunning():
-                w.stop()
-                w.wait(200)
+                if hasattr(w, "stop"):
+                    w.stop()
+                self._dying_workers.add(w)
+                try:
+                    w.finished.connect(lambda wk=w: (self._dying_workers.discard(wk), wk.deleteLater()))
+                except Exception:
+                    pass
+                w.quit()
         self._active_workers.clear()

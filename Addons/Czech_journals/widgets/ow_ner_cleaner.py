@@ -102,17 +102,32 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
         self.ner_selector.set_excluded_lookup(self.mapping_editor.get_assigned_lookup())
 
     def _migrate_rules(self):
-        for m in list(self.mapping_rules.keys()):
-            if isinstance(self.mapping_rules[m], list):
-                self.mapping_rules[m] = {
-                    "variants": self.mapping_rules[m],
+        if not isinstance(self.mapping_rules, dict):
+            self.mapping_rules = {}
+            return
+        migrated = {}
+        changed = False
+        for m, val in self.mapping_rules.items():
+            if isinstance(val, list):
+                migrated[m] = {
+                    "variants": list(val),
                     "ignore": False,
                     "override": "Original",
-                    "auto_run": False
+                    "auto_run": False,
                 }
-            elif isinstance(self.mapping_rules[m], dict):
-                if "auto_run" not in self.mapping_rules[m]:
-                    self.mapping_rules[m]["auto_run"] = bool(self.mapping_rules[m].get("variants"))
+                changed = True
+            elif isinstance(val, dict):
+                entry = dict(val)
+                if "auto_run" not in entry:
+                    entry["auto_run"] = False
+                    changed = True
+                migrated[m] = entry
+            else:
+                changed = True
+        if changed:
+            self.mapping_rules = migrated
+            from Addons.Czech_journals.utils import funcs
+            funcs.mark_workflow_unsaved(self)
 
     def _on_min_freq_changed(self, val):
         self.min_freq = val
@@ -211,19 +226,16 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
             pass
 
         if self._apply_worker and self._apply_worker.isRunning():
-            self._apply_worker.stop()
-            if not self._apply_worker.wait(300):
-                self._apply_worker.terminate()
-                self._apply_worker.wait()
-            self._apply_worker = None
+            self.stop_worker("_apply_worker")
 
+        import copy
         self.mapping_editor.btn_apply.setEnabled(False)
         self.mapping_editor.btn_apply.setText("Applying...")
         self.progressBarInit()
         self._apply_worker = NERCleanApplyWorker(
             self.corpus,
-            self.mapping_rules,
-            self.extracted_entities,
+            copy.deepcopy(self.mapping_rules),
+            copy.deepcopy(self.extracted_entities),
             self.min_freq
         )
         self._apply_worker.progress.connect(self.progressBarSet)

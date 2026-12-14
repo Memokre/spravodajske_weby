@@ -21,7 +21,7 @@ def main():
             print("MISSING")
             return
         print("DOWNLOADING", flush=True)
-        print("PROGRESS:15", flush=True)
+        print("PROGRESS:-1", flush=True)
         try:
             ensure_stanza_models(lang)
             print("PROGRESS:100", flush=True)

@@ -32,39 +32,74 @@ def check_nametag():
     print("NOT_FOUND")
     return False
 
+def _is_connection_error(exc: Exception) -> bool:
+    import socket
+    import urllib.error
+    if isinstance(exc, (ConnectionError, TimeoutError, socket.timeout, urllib.error.URLError)):
+        return True
+    msg = str(exc).lower()
+    return any(tok in msg for tok in ("connection", "timed out", "timeout", "offline", "name resolution", "dns", "max retries"))
+
+
 def download_nametag():
+    import tempfile
+    zip_temp = ""
+    ner_temp = ""
     try:
         os.makedirs(NAMETAG_DIR, exist_ok=True)
         print("DOWNLOADING")
-        zip_temp = os.path.join(NAMETAG_DIR, "temp_cnec.zip")
+        fd, zip_temp = tempfile.mkstemp(prefix=".cnec_", suffix=".zip.tmp", dir=NAMETAG_DIR)
+        os.close(fd)
+        ner_temp = NAMETAG_FILE + ".tmp"
 
-        def reporthook(count, block_size, total_size):
-            if total_size > 0:
-                percent = int(count * block_size * 100 / total_size)
-                if percent <= 100:
-                    print(f"PROGRESS:{percent}", flush=True)
+        with urllib.request.urlopen(NAMETAG_URL, timeout=30) as resp:
+            total_size = int(resp.headers.get("Content-Length") or 0)
+            downloaded = 0
+            last_pct = -1
+            with open(zip_temp, "wb") as out_f:
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    out_f.write(chunk)
+                    downloaded += len(chunk)
+                    if total_size > 0:
+                        pct = min(100, int(downloaded * 100 / total_size))
+                        if pct != last_pct:
+                            last_pct = pct
+                            print(f"PROGRESS:{pct}", flush=True)
 
-        urllib.request.urlretrieve(NAMETAG_URL, zip_temp, reporthook)
-        
-        with zipfile.ZipFile(zip_temp, 'r') as z:
+        found = False
+        with zipfile.ZipFile(zip_temp, "r") as z:
             for member in z.namelist():
                 if member.endswith("czech-cnec2.0-140304.ner"):
-                    with z.open(member) as source, open(NAMETAG_FILE, 'wb') as target:
-                        target.write(source.read())
+                    with z.open(member) as source, open(ner_temp, "wb") as target:
+                        while True:
+                            buf = source.read(65536)
+                            if not buf:
+                                break
+                            target.write(buf)
+                    found = True
                     break
 
-        if os.path.exists(zip_temp):
-            os.remove(zip_temp)
-
-        if os.path.exists(NAMETAG_FILE) and os.path.getsize(NAMETAG_FILE) > 1000000:
-            print("SUCCESS")
-            return True
-        else:
+        if not found or not os.path.exists(ner_temp) or os.path.getsize(ner_temp) <= 1000000:
             print("ERROR_DOWNLOAD:Downloaded file is incomplete or corrupted.")
             return False
+
+        os.replace(ner_temp, NAMETAG_FILE)
+        ner_temp = ""
+        print("SUCCESS")
+        return True
     except Exception as e:
         print(f"ERROR_DOWNLOAD:{e}")
         return False
+    finally:
+        for tmp_f in (zip_temp, ner_temp):
+            if tmp_f and os.path.exists(tmp_f):
+                try:
+                    os.remove(tmp_f)
+                except Exception:
+                    pass
 
 def check_robeczech():
     try:
@@ -94,8 +129,9 @@ def download_robeczech():
     try:
         os.makedirs(target_dir, exist_ok=True)
         print("DOWNLOADING")
-        print("PROGRESS:10", flush=True)
+        print("PROGRESS:-1", flush=True)
         download_success = False
+        primary_error = None
         try:
             snapshot_download(
                 repo_id="Memokre/spravodajske_weby",
@@ -108,21 +144,28 @@ def download_robeczech():
                 for item_name in os.listdir(src_sub):
                     s_item = os.path.join(src_sub, item_name)
                     d_item = os.path.join(target_dir, item_name)
-                    if not os.path.exists(d_item):
-                        if os.path.isdir(s_item):
-                            shutil.copytree(s_item, d_item)
-                        else:
-                            shutil.copy2(s_item, d_item)
+                    if os.path.isdir(s_item):
+                        shutil.copytree(s_item, d_item, dirs_exist_ok=True)
+                    else:
+                        shutil.copy2(s_item, d_item)
             from Addons.Czech_journals.utils.models import is_ner_model_available
             download_success = is_ner_model_available("robeczech")
-        except Exception:
+        except Exception as e:
+            primary_error = e
             download_success = False
 
         if not download_success:
-            snapshot_download(
-                repo_id=ROBECZECH_REPO,
-                local_dir=target_dir
-            )
+            if primary_error is not None and _is_connection_error(primary_error):
+                raise primary_error
+            try:
+                snapshot_download(
+                    repo_id=ROBECZECH_REPO,
+                    local_dir=target_dir
+                )
+            except Exception as fb_err:
+                if primary_error is not None:
+                    raise RuntimeError(f"Primary download failed ({primary_error}); fallback failed ({fb_err})") from fb_err
+                raise
         print("PROGRESS:100", flush=True)
         print("SUCCESS")
         return True

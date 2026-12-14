@@ -1,3 +1,4 @@
+from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import OrderedUrlSet
 import asyncio
 from datetime import datetime
 from typing import Set, Dict, Any, Optional
@@ -24,7 +25,7 @@ BOILERPLATE_MARKERS = [
 ]
 
 async def get_front_page_links(page) -> Set[str]:
-    unique_urls = set()
+    unique_urls = OrderedUrlSet()
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
         
@@ -52,7 +53,14 @@ async def get_front_page_links(page) -> Set[str]:
             await asyncio.sleep(2.0)
             links = await page.eval_on_selector_all("a", "els => els.map(e => e.href)")
 
-        article_links = [l for l in links if "parlamentnilisty.cz" in l and ("-" in l or "clanek" in l) and "/galerie/" not in l and "kodex" not in l]
+        import re
+        article_links = [
+            l for l in links
+            if "parlamentnilisty.cz" in l
+            and "/galerie/" not in l
+            and "kodex" not in l
+            and re.search(r"-\d+/?$", l.split("?")[0].split("#")[0])
+        ]
         from .base_scraper import AbstractScraper
         unique_urls.update([l for l in article_links if AbstractScraper.is_valid_article_url(l, base_domain="parlamentnilisty.cz")])
     except Exception as e:

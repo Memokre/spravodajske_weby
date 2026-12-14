@@ -1,5 +1,32 @@
 import numpy as np
 
+def _rank_similarities(sims, threshold):
+    finite_idx = [int(i) for i in range(len(sims)) if np.isfinite(sims[i])]
+    if not finite_idx:
+        return []
+    finite_idx.sort(key=lambda i: (-float(sims[i]), i))
+    best_sim = float(sims[finite_idx[0]])
+    if best_sim <= 0.0:
+        return []
+    candidates = [finite_idx[0]]
+    for idx in finite_idx[1:5]:
+        if (best_sim - float(sims[idx])) <= 0.04:
+            candidates.append(idx)
+        else:
+            break
+    top_indices = np.array(candidates, dtype=int)
+    top_sims = np.array([float(sims[i]) for i in top_indices], dtype=float)
+    scaled = (top_sims - best_sim) / 0.015
+    probs = np.exp(scaled)
+    probs /= np.sum(probs)
+    valid = []
+    for tid, p in zip(top_indices, probs):
+        p_val = float(p)
+        if p_val >= threshold or tid == top_indices[0]:
+            valid.append((int(tid), round(p_val, 4)))
+    return valid
+
+
 def infer_topic_distributions(model_info, data_items, threshold=0.001, level="sub", num_threads=4):
     mtype = model_info.get("type")
 
@@ -88,29 +115,7 @@ def infer_topic_distributions(model_info, data_items, threshold=0.001, level="su
         all_sims = np.dot(doc_embeddings, normed_centroids.T)
 
         for enc_idx, item_idx in enumerate(valid_indices):
-            sims = all_sims[enc_idx]
-            order = np.argsort(sims)[::-1]
-            best_sim = float(sims[order[0]])
-            if best_sim <= 0.0:
-                results[item_idx]["topics"] = []
-                continue
-            candidates = [order[0]]
-            for idx in order[1:5]:
-                if (best_sim - float(sims[idx])) <= 0.04:
-                    candidates.append(idx)
-                else:
-                    break
-            top_indices = np.array(candidates, dtype=int)
-            top_sims = sims[top_indices]
-            scaled = (top_sims - best_sim) / 0.015
-            probs = np.exp(scaled)
-            probs /= np.sum(probs)
-            valid = []
-            for tid, p in zip(top_indices, probs):
-                p_val = float(p)
-                if p_val >= threshold or tid == top_indices[0]:
-                    valid.append((int(tid), round(p_val, 4)))
-            results[item_idx]["topics"] = valid
+            results[item_idx]["topics"] = _rank_similarities(all_sims[enc_idx], threshold)
 
         return results
 
@@ -132,6 +137,9 @@ def infer_topic_distributions(model_info, data_items, threshold=0.001, level="su
             vecs = [kv[w] for w in tokens if w in kv]
             if not vecs:
                 continue
+            min_needed = min(3, max(1, len(tokens)))
+            if len(vecs) < min_needed and (len(vecs) / len(tokens)) < 0.2:
+                continue
             doc_vec = np.mean(vecs, axis=0, dtype=np.float32)
             if mean_vec is not None:
                 doc_vec = doc_vec - mean_vec
@@ -148,29 +156,7 @@ def infer_topic_distributions(model_info, data_items, threshold=0.001, level="su
         all_sims = np.dot(doc_matrix, normed_centroids.T)
 
         for enc_idx, item_idx in enumerate(valid_indices):
-            sims = all_sims[enc_idx]
-            order = np.argsort(sims)[::-1]
-            best_sim = float(sims[order[0]])
-            if best_sim <= 0.0:
-                results[item_idx]["topics"] = []
-                continue
-            candidates = [order[0]]
-            for idx in order[1:5]:
-                if (best_sim - float(sims[idx])) <= 0.04:
-                    candidates.append(idx)
-                else:
-                    break
-            top_indices = np.array(candidates, dtype=int)
-            top_sims = sims[top_indices]
-            scaled = (top_sims - best_sim) / 0.015
-            probs = np.exp(scaled)
-            probs /= np.sum(probs)
-            valid = []
-            for tid, p in zip(top_indices, probs):
-                p_val = float(p)
-                if p_val >= threshold or tid == top_indices[0]:
-                    valid.append((int(tid), round(p_val, 4)))
-            results[item_idx]["topics"] = valid
+            results[item_idx]["topics"] = _rank_similarities(all_sims[enc_idx], threshold)
 
         return results
 
@@ -182,7 +168,9 @@ def infer_topic_distributions(model_info, data_items, threshold=0.001, level="su
         model.infer(docs, workers=workers_count)
         results = []
         for i, doc in enumerate(docs):
-            if not data_items[i].get("tokens"):
+            toks = data_items[i].get("tokens", [])
+            in_vocab = sum(1 for t in toks if t in model.vocabs) if toks else 0
+            if not toks or in_vocab < min(2, len(toks)):
                 results.append({"id": data_items[i]["id"], "topics": []})
             else:
                 if is_pam:
@@ -204,6 +192,10 @@ def infer_topic_distributions(model_info, data_items, threshold=0.001, level="su
                 results.append({"id": item["id"], "topics": []})
             else:
                 bow = model.id2word.doc2bow(tokens)
+                in_vocab = sum(cnt for _, cnt in bow)
+                if not bow or in_vocab < min(2, len(tokens)):
+                    results.append({"id": item["id"], "topics": []})
+                    continue
                 dist = model[bow]
                 if isinstance(dist, tuple) and len(dist) == 3:
                     dist = dist[0]

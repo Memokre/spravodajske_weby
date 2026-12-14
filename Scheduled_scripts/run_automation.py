@@ -100,10 +100,13 @@ def main():
             event_bus=news_bus,
             max_workers=args.workers
         )
-        if stats: all_statuses.update(stats)
+        if stats:
+            all_statuses.update(stats)
         if res:
+            domain_to_display = {v: k for k, v in getattr(news_orchestrator, "SOURCE_BASE_DOMAINS", {}).items()}
             for r in res:
-                src = r.get("source", "Unknown")
+                raw_src = r.get("source") or r.get("domain") or "Unknown"
+                src = domain_to_display.get(raw_src, raw_src)
                 summary[src] = summary.get(src, 0) + 1
 
     print(f"\n" + "="*40)

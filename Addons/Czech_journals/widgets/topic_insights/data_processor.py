@@ -15,10 +15,17 @@ except Exception:
     save_insights_cache = None
 
 def get_cache_path(addon_root, model_name, level="sub"):
+    from Addons.Czech_journals.utils.models.loader import get_user_data_dir
     safe_name = model_name.replace(" ", "_").replace("/", "_").replace("\\", "_")
-    if level and level != "sub":
-        return os.path.join(addon_root, "DATA", "topicinsight", f"{safe_name}_{level}_map.json")
-    return os.path.join(addon_root, "DATA", "topicinsight", f"{safe_name}_map.json")
+    fname = f"{safe_name}_{level}_map.json" if (level and level != "sub") else f"{safe_name}_map.json"
+    return os.path.join(get_user_data_dir(), "topicinsight", fname)
+
+
+def _get_legacy_cache_path(addon_root, model_name, level="sub"):
+    safe_name = model_name.replace(" ", "_").replace("/", "_").replace("\\", "_")
+    fname = f"{safe_name}_{level}_map.json" if (level and level != "sub") else f"{safe_name}_map.json"
+    return os.path.join(addon_root, "DATA", "topicinsight", fname)
+
 
 def load_model_cache(addon_root, model_name, level="sub"):
     if get_insights_cache is not None:
@@ -29,14 +36,16 @@ def load_model_cache(addon_root, model_name, level="sub"):
         except Exception:
             pass
 
-    cache_path = get_cache_path(addon_root, model_name, level)
-    if not os.path.exists(cache_path):
-        return None
-    try:
-        with open(cache_path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return None
+    for cache_path in (get_cache_path(addon_root, model_name, level), _get_legacy_cache_path(addon_root, model_name, level)):
+        if not os.path.exists(cache_path):
+            continue
+        try:
+            with open(cache_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception as e:
+            print(f"Warning: corrupt topic_insights cache at {cache_path}: {e}")
+    return None
+
 
 def save_model_cache(addon_root, model_name, model_file, raw_topics, stored_n, level="sub"):
     if save_insights_cache is not None:
@@ -46,8 +55,10 @@ def save_model_cache(addon_root, model_name, model_file, raw_topics, stored_n, l
         except Exception:
             pass
 
+    import tempfile
     cache_path = get_cache_path(addon_root, model_name, level)
-    os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+    cache_dir = os.path.dirname(cache_path)
+    os.makedirs(cache_dir, exist_ok=True)
     entry = {
         "model_name": model_name,
         "model_file": os.path.basename(model_file),
@@ -55,11 +66,19 @@ def save_model_cache(addon_root, model_name, model_file, raw_topics, stored_n, l
         "stored_n": stored_n,
         "raw_topics": raw_topics
     }
+    tmp_path = ""
     try:
-        with open(cache_path, "w", encoding="utf-8") as f:
+        fd, tmp_path = tempfile.mkstemp(prefix=".ti_", suffix=".tmp", dir=cache_dir)
+        os.close(fd)
+        with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(entry, f, ensure_ascii=False, indent=2)
+        os.replace(tmp_path, cache_path)
     except Exception:
-        pass
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
 
 def apply_topic_map(raw_topics, model_config, limit=30):
     from Addons.Czech_journals.widgets.common.style import get_color_for_topic
@@ -238,10 +257,9 @@ def compute_corpus_matching(corpus, global_topics, use_weighted=True, is_stopped
 
         for j in range(len(tokens) - 1):
             bg_space = f"{tokens[j]} {tokens[j+1]}"
-            bg_under = f"{tokens[j]}_{tokens[j+1]}"
             token_counts[bg_space] = token_counts.get(bg_space, 0) + 1
-            token_counts[bg_under] = token_counts.get(bg_under, 0) + 1
 
+        doc_len = float(max(1, len(tokens)))
         doc_topics = {}
         if topics_var:
             raw_top = get_text_from_inst(inst, topics_var)
@@ -255,9 +273,15 @@ def compute_corpus_matching(corpus, global_topics, use_weighted=True, is_stopped
                                     t_name = t.get("name") or t.get("topic") or t.get("label")
                                     t_val = t.get("value") if "value" in t else t.get("score", t.get("weight", 0.0))
                                     if t_name:
-                                        doc_topics[str(t_name)] = float(t_val)
+                                        fv = float(t_val)
+                                        if math.isfinite(fv):
+                                            k_name = str(t_name)
+                                            doc_topics[k_name] = doc_topics.get(k_name, 0.0) + fv
                                 elif isinstance(t, (list, tuple)) and len(t) >= 2:
-                                    doc_topics[str(t[0])] = float(t[1])
+                                    fv = float(t[1])
+                                    if math.isfinite(fv):
+                                        k_name = str(t[0])
+                                        doc_topics[k_name] = doc_topics.get(k_name, 0.0) + fv
                         else:
                             if parsed_topics:
                                 best = None
@@ -266,24 +290,28 @@ def compute_corpus_matching(corpus, global_topics, use_weighted=True, is_stopped
                                     if isinstance(t, dict):
                                         t_name = t.get("name") or t.get("topic") or t.get("label")
                                         t_val = t.get("value") if "value" in t else t.get("score", t.get("weight", 0.0))
-                                        if t_name and float(t_val) > best_v:
-                                            best_v = float(t_val)
+                                        fv = float(t_val)
+                                        if t_name and math.isfinite(fv) and fv > best_v:
+                                            best_v = fv
                                             best = str(t_name)
                                     elif isinstance(t, (list, tuple)) and len(t) >= 2:
-                                        if float(t[1]) > best_v:
-                                            best_v = float(t[1])
+                                        fv = float(t[1])
+                                        if math.isfinite(fv) and fv > best_v:
+                                            best_v = fv
                                             best = str(t[0])
                                 if best:
                                     doc_topics[best] = 1.0
                     elif isinstance(parsed_topics, dict):
                         for k, v in parsed_topics.items():
-                            doc_topics[str(k)] = float(v)
+                            fv = float(v)
+                            if math.isfinite(fv):
+                                doc_topics[str(k)] = doc_topics.get(str(k), 0.0) + fv
                 except Exception:
                     pass
 
         matched_keys = {}
         for tname, tweight in doc_topics.items():
-            if tweight <= 0:
+            if not math.isfinite(tweight) or tweight <= 0:
                 continue
             if tname in topic_kw_map:
                 matched_keys[tname] = tweight
@@ -302,9 +330,10 @@ def compute_corpus_matching(corpus, global_topics, use_weighted=True, is_stopped
                 continue
             kw_map = topic_kw_map.get(tname, {})
             for token, count in token_counts.items():
-                if token in kw_map:
-                    orig_w = kw_map[token]
-                    topic_word_counts[tname][orig_w] += count * tweight
+                lookup = token if token in kw_map else (token.replace(" ", "_") if " " in token else "")
+                if lookup and lookup in kw_map:
+                    orig_w = kw_map[lookup]
+                    topic_word_counts[tname][orig_w] += (count / doc_len) * tweight
 
     out_topics = []
     for gt in global_topics:

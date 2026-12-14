@@ -19,13 +19,19 @@ def init_worker(log_queue=None, worker_id=None):
         pass
 
     try:
+        import inspect
         import stanza
         res_dir = os.path.expanduser('~/stanza_resources')
-        nlp = stanza.Pipeline('cs', dir=res_dir, processors='tokenize,lemma,pos', use_gpu=False, verbose=False, download_method=None, tokenize_pretokenized=True)
-    except TypeError:
-        import stanza
-        res_dir = os.path.expanduser('~/stanza_resources')
-        nlp = stanza.Pipeline('cs', dir=res_dir, processors='tokenize,lemma,pos', use_gpu=False, verbose=False, tokenize_pretokenized=True)
+        kwargs = {
+            "dir": res_dir,
+            "processors": "tokenize,lemma,pos",
+            "use_gpu": False,
+            "verbose": False,
+            "tokenize_pretokenized": True,
+        }
+        if "download_method" in inspect.signature(stanza.Pipeline.__init__).parameters:
+            kwargs["download_method"] = None
+        nlp = stanza.Pipeline('cs', **kwargs)
     except Exception as e:
         if log_queue:
             log_queue.put({"pid": pid, "msg": f"{prefix} failed to load: {e}"})

@@ -20,47 +20,51 @@ def save_article(article_data: Dict[str, Any]) -> bool:
     c = conn.cursor()
     try:
         domain = get_root_domain(article_data['url'])
-        # If tagged_content is passed in during save_article, we can save it, else ignore
+        scraped_at = str(article_data.get('scraped_at') or "").strip()
+        if not scraped_at:
+            scraped_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        raw_date = str(article_data.get('date') or article_data.get('date_published') or "").strip()
+        date_pub = scraped_at if (not raw_date or raw_date.upper() == "N/A") else raw_date
         has_tags = 'tagged_content' in article_data
         
         if has_tags:
             c.execute('''
-                INSERT INTO articles (url, domain, title, date_published, author, source, full_content, tagged_content)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO articles (url, domain, title, date_published, scraped_at, author, source, full_content, tagged_content)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(url) DO UPDATE SET
                     domain = excluded.domain,
                     title = excluded.title,
                     date_published = excluded.date_published,
+                    scraped_at = excluded.scraped_at,
                     author = excluded.author,
                     source = excluded.source,
                     full_content = excluded.full_content,
                     tagged_content = excluded.tagged_content
             ''', (
                 article_data['url'], domain, title,
-                article_data.get('date') or article_data.get('date_published'),
+                date_pub, scraped_at,
                 article_data.get('author'), domain, body,
                 article_data['tagged_content']
             ))
         else:
             c.execute('''
-                INSERT INTO articles (url, domain, title, date_published, author, source, full_content)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO articles (url, domain, title, date_published, scraped_at, author, source, full_content)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(url) DO UPDATE SET
                     domain = excluded.domain,
                     title = excluded.title,
                     date_published = excluded.date_published,
+                    scraped_at = excluded.scraped_at,
                     author = excluded.author,
                     source = excluded.source,
                     full_content = excluded.full_content
             ''', (
                 article_data['url'], domain, title,
-                article_data.get('date') or article_data.get('date_published'),
+                date_pub, scraped_at,
                 article_data.get('author'), domain, body
             ))
         conn.commit()
         return True
-    except Exception:
-        return False
     finally:
         conn.close()
 
@@ -94,8 +98,6 @@ def update_article_tags_batch(records: List[Tuple[str, str]]) -> bool:
         )
         conn.commit()
         return True
-    except Exception:
-        return False
     finally:
         conn.close()
 
@@ -115,8 +117,6 @@ def filter_new_urls(urls: List[str]) -> List[str]:
             c.execute(query, chunk)
             existing_urls.update(row[0] for row in c.fetchall())
         return [u for u in unique_candidates if u not in existing_urls]
-    except Exception:
-        return unique_candidates
     finally:
         conn.close()
 
@@ -137,8 +137,6 @@ def classify_urls(urls: List[str]) -> Tuple[List[Dict[str, Any]], List[str]]:
         found_urls = {a['url'] for a in found_articles}
         missing_urls = [u for u in unique_candidates if u not in found_urls]
         return found_articles, missing_urls
-    except Exception:
-        return [], unique_candidates
     finally:
         conn.close()
 
@@ -182,6 +180,22 @@ def get_domain_breakdown_filtered(start_date: datetime = None, end_date: datetim
     except: return []
     finally: conn.close()
 
+def _fold_author_key(name: str) -> str:
+    import unicodedata
+    s = unicodedata.normalize("NFKD", str(name or "").strip())
+    stripped = "".join(ch for ch in s if not unicodedata.combining(ch))
+    return " ".join(stripped.lower().split())
+
+
+def _author_variants(name: str) -> List[str]:
+    import unicodedata
+    s = " ".join(str(name or "").strip().split())
+    if not s:
+        return []
+    folded = "".join(ch for ch in unicodedata.normalize("NFKD", s) if not unicodedata.combining(ch))
+    return [s] if folded == s else [s, folded]
+
+
 def get_author_breakdown_filtered(start_date: datetime = None, end_date: datetime = None, domains: List[str] = None) -> List[Dict[str, Any]]:
     init_db()
     conn = get_connection()
@@ -206,13 +220,18 @@ def get_author_breakdown_filtered(start_date: datetime = None, end_date: datetim
             parts = [p.strip() for p in str(raw_auth).split(",") if p.strip()]
             seen_in_row = set()
             for p in parts:
-                if p in seen_in_row:
+                key = _fold_author_key(p)
+                if not key or key in seen_in_row:
                     continue
-                seen_in_row.add(p)
-                if p not in agg:
-                    agg[p] = {"author": p, "count": 0, "cached_count": 0}
-                agg[p]["count"] += tot
-                agg[p]["cached_count"] += cached
+                seen_in_row.add(key)
+                if key not in agg:
+                    agg[key] = {"author": p, "count": 0, "cached_count": 0}
+                else:
+                    cur = agg[key]["author"]
+                    if sum(ord(ch) > 127 for ch in p) > sum(ord(ch) > 127 for ch in cur):
+                        agg[key]["author"] = p
+                agg[key]["count"] += tot
+                agg[key]["cached_count"] += cached
         return sorted(agg.values(), key=lambda x: (-x["count"], x["author"].lower()))
     except Exception:
         return []
@@ -220,14 +239,17 @@ def get_author_breakdown_filtered(start_date: datetime = None, end_date: datetim
         conn.close()
 
 
+_EFFECTIVE_DATE_EXPR = "COALESCE(NULLIF(TRIM(date_published), ''), scraped_at)"
+
+
 def _build_query_parts(start_date=None, end_date=None, sources=None, domain=None, domains=None, authors=None, allow_coauthors=True, cache_filter=2):
     where_clauses = []
     params = []
     if start_date:
-        where_clauses.append("date_published >= ?")
+        where_clauses.append(f"{_EFFECTIVE_DATE_EXPR} >= ?")
         params.append(start_date.strftime("%Y-%m-%d"))
     if end_date:
-        where_clauses.append("date_published <= ?")
+        where_clauses.append(f"{_EFFECTIVE_DATE_EXPR} <= ?")
         params.append(end_date.strftime("%Y-%m-%d") + "T23:59:59")
     if sources:
         # Compatibility: treat sources as domains
@@ -249,13 +271,21 @@ def _build_query_parts(start_date=None, end_date=None, sources=None, domain=None
             if named_authors:
                 norm_expr = "(',' || REPLACE(REPLACE(COALESCE(author, ''), ', ', ','), ' ,', ',') || ',')"
                 for a in named_authors:
-                    auth_clauses.append(f"{norm_expr} LIKE ?")
-                    params.append(f"%,{a},%")
+                    variants = _author_variants(a)
+                    sub = []
+                    for v in variants:
+                        escaped = v.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                        sub.append(f"{norm_expr} LIKE ? ESCAPE '\\'")
+                        params.append(f"%,{escaped},%")
+                    auth_clauses.append("(" + " OR ".join(sub) + ")")
         else:
             if named_authors:
-                placeholders = ','.join(['?'] * len(named_authors))
+                expanded = []
+                for a in named_authors:
+                    expanded.extend(_author_variants(a))
+                placeholders = ','.join(['?'] * len(expanded))
                 auth_clauses.append(f"(COALESCE(author, '') NOT LIKE '%,%' AND TRIM(COALESCE(author, '')) IN ({placeholders}))")
-                params.extend(named_authors)
+                params.extend(expanded)
         if has_unknown:
             auth_clauses.append("(author IS NULL OR TRIM(author) = '' OR TRIM(author) = 'Neznámý')")
         if auth_clauses:
@@ -276,22 +306,24 @@ def fetch_articles_filtered(start_date=None, end_date=None, sources=None, limit=
 
     if limit:
         if limit_mode == 1:
-            query = f"SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY domain ORDER BY date_published {order}) as rn FROM articles {where_sql}) WHERE rn <= ? ORDER BY date_published {order}"
+            query = f"SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY domain ORDER BY {_EFFECTIVE_DATE_EXPR} {order}) as rn FROM articles {where_sql}) WHERE rn <= ? ORDER BY {_EFFECTIVE_DATE_EXPR} {order}"
             params.append(limit)
         elif limit_mode == 2:
-            query = f"SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY author ORDER BY date_published {order}) as rn FROM articles {where_sql}) WHERE rn <= ? ORDER BY date_published {order}"
+            query = f"SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY author ORDER BY {_EFFECTIVE_DATE_EXPR} {order}) as rn FROM articles {where_sql}) WHERE rn <= ? ORDER BY {_EFFECTIVE_DATE_EXPR} {order}"
             params.append(limit)
         else:
-            query = f"SELECT * FROM articles {where_sql} ORDER BY date_published {order} LIMIT ?"
+            query = f"SELECT * FROM articles {where_sql} ORDER BY {_EFFECTIVE_DATE_EXPR} {order} LIMIT ?"
             params.append(limit)
     else:
-        query = f"SELECT * FROM articles {where_sql} ORDER BY date_published {order}"
+        query = f"SELECT * FROM articles {where_sql} ORDER BY {_EFFECTIVE_DATE_EXPR} {order}"
     try:
         c.execute(query, params)
         rows = []
         for row in c.fetchall():
             d = dict(row)
             d.pop("rn", None)
+            if not str(d.get("date_published") or "").strip() and d.get("scraped_at"):
+                d["date_published"] = d["scraped_at"]
             for k in ("title", "author", "source", "url", "domain", "full_content", "tagged_content"):
                 if k in d and d[k] is None:
                     d[k] = ""

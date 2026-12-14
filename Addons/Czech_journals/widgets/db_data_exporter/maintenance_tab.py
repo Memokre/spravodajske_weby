@@ -22,11 +22,109 @@ class VacuumWorker(QThread):
             self.sig_error.emit(str(e))
 
 
+class MaintenanceStatsWorker(QThread):
+    sig_done = pyqtSignal(dict)
+
+    def __init__(self, word_days, model_days, tagged_days):
+        super().__init__()
+        self.word_days = word_days
+        self.model_days = model_days
+        self.tagged_days = tagged_days
+
+    def run(self):
+        out = {}
+        try:
+            out["size"] = database.get_database_file_size()
+        except Exception:
+            out["size"] = None
+        try:
+            out["counts"] = database.get_cache_table_counts()
+        except Exception:
+            out["counts"] = None
+        try:
+            out["word_old"] = database.count_stanza_cache_older_than(self.word_days)
+        except Exception:
+            out["word_old"] = None
+        try:
+            out["model_old"] = database.count_model_cache_only_older_than(self.model_days)
+        except Exception:
+            out["model_old"] = None
+        try:
+            out["tagged_old"] = database.count_tagged_articles_older_than(self.tagged_days)
+        except Exception:
+            out["tagged_old"] = None
+        self.sig_done.emit(out)
+
+
+class MaintenanceActionWorker(QThread):
+    sig_done = pyqtSignal(str, object)
+    sig_error = pyqtSignal(str, str)
+
+    def __init__(self, action, payload=None):
+        super().__init__()
+        self.action = action
+        self.payload = payload
+
+    def run(self):
+        try:
+            if self.action == "clear_type":
+                ct = self.payload
+                if ct == "stanza":
+                    database.clear_stanza_cache()
+                elif ct == "lemmas":
+                    database.clear_lemmatized_articles()
+                elif ct == "ner":
+                    database.clear_model_cache_task("NER")
+                elif ct == "sentiment":
+                    database.clear_model_cache_task(("POLARITY", "EMOTION"))
+                elif ct == "entity_sentiment":
+                    database.clear_entity_sentiment_cache()
+                elif ct == "topic":
+                    database.clear_topic_cache()
+                elif ct == "insights":
+                    database.clear_insights_cache()
+                elif ct == "ner_rules":
+                    database.clear_ner_cleaner_rules()
+                elif ct == "themes":
+                    database.clear_theme_cache()
+                elif ct == "all_models":
+                    database.clear_model_cache_task()
+                elif ct == "all":
+                    database.clear_all_caches()
+                self.sig_done.emit(self.action, ct)
+            elif self.action == "clear_old_word":
+                deleted = database.clear_stanza_cache_older_than(self.payload)
+                self.sig_done.emit(self.action, deleted)
+            elif self.action == "clear_old_model":
+                deleted = database.clear_model_cache_only_older_than(self.payload)
+                self.sig_done.emit(self.action, deleted)
+            elif self.action == "count_old_tagged":
+                qualifying = database.count_tagged_articles_older_than(self.payload)
+                self.sig_done.emit(self.action, qualifying)
+            elif self.action == "clear_old_tagged":
+                cleared = database.clear_tagged_articles_older_than(self.payload)
+                self.sig_done.emit(self.action, cleared)
+            elif self.action == "check_limits":
+                model_cnt, stanza_cnt = database.get_cache_table_counts()
+                self.sig_done.emit(self.action, (model_cnt, stanza_cnt))
+            elif self.action == "apply_limits":
+                new_cfg = self.payload
+                saved = database.save_cache_limits(new_cfg)
+                deleted_stanza = database.prune_lemmas_cache() if new_cfg["stanza_enabled"] else 0
+                deleted_model = database.prune_model_cache() if new_cfg["model_enabled"] else 0
+                self.sig_done.emit(self.action, (saved, deleted_stanza, deleted_model, new_cfg))
+        except Exception as e:
+            self.sig_error.emit(self.action, str(e))
+
+
 class MaintenanceTab(QWidget):
     def __init__(self, parent_tab, main_widget):
         super().__init__(parent_tab)
         self.main = main_widget
         self.vacuum_worker = None
+        self.stats_worker = None
+        self.clear_worker = None
+        self.loaded = False
 
         layout = QVBoxLayout()
         layout.setContentsMargins(8, 6, 8, 6)
@@ -205,6 +303,38 @@ class MaintenanceTab(QWidget):
         layout.addWidget(box_limits)
         layout.addStretch()
 
+    def refresh_all_async(self):
+        if self.stats_worker is not None and self.stats_worker.isRunning():
+            return
+        self.stats_worker = MaintenanceStatsWorker(
+            self.spin_word_days.value(),
+            self.spin_model_days.value(),
+            self.spin_tagged_days.value(),
+        )
+        self.stats_worker.sig_done.connect(self._on_stats_loaded)
+        self.stats_worker.start()
+
+    def _on_stats_loaded(self, out):
+        self.loaded = True
+        size = out.get("size")
+        if size is not None:
+            mb = size / (1024 * 1024)
+            self.lbl_file_size.setText(f"Current Database File Size: {mb:.2f} MB")
+        counts = out.get("counts")
+        if counts is not None:
+            model_cnt, stanza_cnt = counts
+            self.lbl_cache_stats.setText(
+                f"Stanza Word Cache: {stanza_cnt:,} entries | Model Cache: {model_cnt:,} entries"
+            )
+        else:
+            self.lbl_cache_stats.setText("Cache counts unavailable.")
+        word_old = out.get("word_old")
+        self.lbl_word_count.setText(f"{word_old:,} entries qualify" if word_old is not None else "Could not fetch count.")
+        model_old = out.get("model_old")
+        self.lbl_model_count.setText(f"{model_old:,} entries qualify" if model_old is not None else "Could not fetch count.")
+        tagged_old = out.get("tagged_old")
+        self.lbl_old_tagged_count.setText(f"{tagged_old:,} articles qualify" if tagged_old is not None else "Could not fetch count.")
+
     def update_storage_size_label(self):
         size = database.get_database_file_size()
         mb = size / (1024 * 1024)
@@ -228,6 +358,20 @@ class MaintenanceTab(QWidget):
         chk.setChecked(False)
         box.setCheckBox(chk)
         return box.exec() == QMessageBox.Yes, chk.isChecked()
+
+    def stop_workers(self):
+        for attr in ("vacuum_worker", "clear_worker", "stats_worker"):
+            w = getattr(self, attr, None)
+            if w is not None and w.isRunning():
+                if not hasattr(self, "_dying_workers"):
+                    self._dying_workers = set()
+                self._dying_workers.add(w)
+                try:
+                    w.finished.connect(lambda wk=w: (self._dying_workers.discard(wk), wk.deleteLater()))
+                except Exception:
+                    pass
+                w.quit()
+            setattr(self, attr, None)
 
     def _run_vacuum_if_requested(self, do_vacuum):
         if not do_vacuum:
@@ -256,6 +400,17 @@ class MaintenanceTab(QWidget):
         self.main.log_activity(f"Vacuum failed: {err}")
         QMessageBox.critical(self, "Vacuum Error", f"Defragmentation failed: {err}")
 
+    def _start_action_worker(self, action, payload, on_done, on_error=None):
+        if self.clear_worker is not None and self.clear_worker.isRunning():
+            return
+        self.clear_worker = MaintenanceActionWorker(action, payload)
+        self.clear_worker.sig_done.connect(on_done)
+        if on_error is not None:
+            self.clear_worker.sig_error.connect(on_error)
+        else:
+            self.clear_worker.sig_error.connect(lambda _act, err: self.main.log_activity(f"Maintenance error: {err}"))
+        self.clear_worker.start()
+
     def confirm_cache_clear(self, cache_type):
         type_names = {
             "stanza": "Stanza Word Cache",
@@ -276,39 +431,24 @@ class MaintenanceTab(QWidget):
             f"Do you want to proceed?\n\nAre you sure you want to clear {name}?\nRaw scraped articles will remain preserved in the database.",
         )
         if confirmed:
-            try:
-                if cache_type == "stanza":
-                    database.clear_stanza_cache()
-                elif cache_type == "lemmas":
-                    database.clear_lemmatized_articles()
-                elif cache_type == "ner":
-                    database.clear_model_cache_task("NER")
-                elif cache_type == "sentiment":
-                    database.clear_model_cache_task(("POLARITY", "EMOTION"))
-                elif cache_type == "entity_sentiment":
-                    database.clear_entity_sentiment_cache()
-                elif cache_type == "topic":
-                    database.clear_topic_cache()
-                elif cache_type == "insights":
-                    database.clear_insights_cache()
-                elif cache_type == "ner_rules":
-                    database.clear_ner_cleaner_rules()
-                elif cache_type == "themes":
-                    database.clear_theme_cache()
-                elif cache_type == "all_models":
-                    database.clear_model_cache_task()
-                elif cache_type == "all":
-                    database.clear_all_caches()
+            self._start_action_worker(
+                "clear_type",
+                cache_type,
+                lambda _act, _res, nm=name, vac=do_vacuum: self._on_cache_type_cleared(nm, vac),
+                lambda _act, err, nm=name: self._on_action_error(f"clear {nm}", err),
+            )
 
-                self.main.log_activity(f"Successfully cleared: {name}")
-                self.update_storage_size_label()
-                if hasattr(self.main, "export_tab"):
-                    self.main.export_tab.refresh_export_ui()
-                QMessageBox.information(self, "Success", f"{name} cleared successfully!")
-                self._run_vacuum_if_requested(do_vacuum)
-            except Exception as e:
-                self.main.log_activity(f"Error clearing {name}: {e}")
-                QMessageBox.critical(self, "Error", f"Failed to clear {name}: {e}")
+    def _on_cache_type_cleared(self, name, do_vacuum):
+        self.main.log_activity(f"Successfully cleared: {name}")
+        self.refresh_all_async()
+        if hasattr(self.main, "export_tab"):
+            self.main.export_tab.refresh_export_ui()
+        QMessageBox.information(self, "Success", f"{name} cleared successfully!")
+        self._run_vacuum_if_requested(do_vacuum)
+
+    def _on_action_error(self, label, err):
+        self.main.log_activity(f"Error {label}: {err}")
+        QMessageBox.critical(self, "Error", f"Failed to {label}: {err}")
 
     def confirm_clear_old_word_cache(self):
         days = self.spin_word_days.value()
@@ -318,18 +458,20 @@ class MaintenanceTab(QWidget):
         )
         if not confirmed:
             return
-        try:
-            deleted = database.clear_stanza_cache_older_than(days)
-            self.main.log_activity(f"Cleared {deleted:,} Stanza Word Cache entries older than {days} days.")
-            self.update_storage_size_label()
-            self.refresh_old_word_cache_count()
-            if hasattr(self.main, "export_tab"):
-                self.main.export_tab.refresh_export_ui()
-            QMessageBox.information(self, "Done", f"Removed {deleted:,} Stanza Word Cache entries not accessed in the last {days} day(s).")
-            self._run_vacuum_if_requested(do_vacuum)
-        except Exception as e:
-            self.main.log_activity(f"Error clearing old word cache: {e}")
-            QMessageBox.critical(self, "Error", f"Failed to clear old word cache: {e}")
+        self._start_action_worker(
+            "clear_old_word",
+            days,
+            lambda _act, deleted, d=days, vac=do_vacuum: self._on_old_word_cleared(deleted, d, vac),
+            lambda _act, err: self._on_action_error("clear old word cache", err),
+        )
+
+    def _on_old_word_cleared(self, deleted, days, do_vacuum):
+        self.main.log_activity(f"Cleared {deleted:,} Stanza Word Cache entries older than {days} days.")
+        self.refresh_all_async()
+        if hasattr(self.main, "export_tab"):
+            self.main.export_tab.refresh_export_ui()
+        QMessageBox.information(self, "Done", f"Removed {deleted:,} Stanza Word Cache entries not accessed in the last {days} day(s).")
+        self._run_vacuum_if_requested(do_vacuum)
 
     def confirm_clear_old_model_cache(self):
         days = self.spin_model_days.value()
@@ -339,53 +481,43 @@ class MaintenanceTab(QWidget):
         )
         if not confirmed:
             return
-        try:
-            deleted = database.clear_model_cache_only_older_than(days)
-            self.main.log_activity(f"Cleared {deleted:,} Model Cache entries older than {days} days.")
-            self.update_storage_size_label()
-            self.refresh_old_model_cache_count()
-            if hasattr(self.main, "export_tab"):
-                self.main.export_tab.refresh_export_ui()
-            QMessageBox.information(self, "Done", f"Removed {deleted:,} Model Cache entries not accessed in the last {days} day(s).")
-            self._run_vacuum_if_requested(do_vacuum)
-        except Exception as e:
-            self.main.log_activity(f"Error clearing old model cache: {e}")
-            QMessageBox.critical(self, "Error", f"Failed to clear old model cache: {e}")
+        self._start_action_worker(
+            "clear_old_model",
+            days,
+            lambda _act, deleted, d=days, vac=do_vacuum: self._on_old_model_cleared(deleted, d, vac),
+            lambda _act, err: self._on_action_error("clear old model cache", err),
+        )
+
+    def _on_old_model_cleared(self, deleted, days, do_vacuum):
+        self.main.log_activity(f"Cleared {deleted:,} Model Cache entries older than {days} days.")
+        self.refresh_all_async()
+        if hasattr(self.main, "export_tab"):
+            self.main.export_tab.refresh_export_ui()
+        QMessageBox.information(self, "Done", f"Removed {deleted:,} Model Cache entries not accessed in the last {days} day(s).")
+        self._run_vacuum_if_requested(do_vacuum)
 
     def refresh_old_word_cache_count(self):
-        days = self.spin_word_days.value()
-        try:
-            cnt = database.count_stanza_cache_older_than(days)
-            self.lbl_word_count.setText(f"{cnt:,} entries qualify")
-        except Exception:
-            self.lbl_word_count.setText("Could not fetch count.")
+        self.refresh_all_async()
 
     def refresh_old_model_cache_count(self):
-        days = self.spin_model_days.value()
-        try:
-            cnt = database.count_model_cache_only_older_than(days)
-            self.lbl_model_count.setText(f"{cnt:,} entries qualify")
-        except Exception:
-            self.lbl_model_count.setText("Could not fetch count.")
+        self.refresh_all_async()
 
     def refresh_old_cache_count(self):
-        self.refresh_old_word_cache_count()
-        self.refresh_old_model_cache_count()
+        self.refresh_all_async()
 
     def refresh_old_tagged_count(self):
-        days = self.spin_tagged_days.value()
-        try:
-            cnt = database.count_tagged_articles_older_than(days)
-            self.lbl_old_tagged_count.setText(f"{cnt:,} articles qualify")
-        except Exception:
-            self.lbl_old_tagged_count.setText("Could not fetch count.")
+        self.refresh_all_async()
 
     def confirm_clear_old_tagged(self):
         days = self.spin_tagged_days.value()
-        try:
-            qualifying = database.count_tagged_articles_older_than(days)
-        except Exception:
-            qualifying = 0
+        self._start_action_worker(
+            "count_old_tagged",
+            days,
+            lambda _act, qualifying, d=days: self._on_old_tagged_counted(qualifying, d),
+            lambda _act, err: self._on_action_error("count old tagged content", err),
+        )
+
+    def _on_old_tagged_counted(self, qualifying, days):
         if qualifying == 0:
             QMessageBox.information(
                 self, "Nothing to Clear",
@@ -399,23 +531,25 @@ class MaintenanceTab(QWidget):
         )
         if not confirmed:
             return
-        try:
-            cleared = database.clear_tagged_articles_older_than(days)
-            self.main.log_activity(f"Cleared tagged_content from {cleared:,} articles older than {days} days.")
-            self.update_storage_size_label()
-            self.refresh_old_tagged_count()
-            if hasattr(self.main, "export_tab"):
-                self.main.export_tab.refresh_export_ui()
-            if hasattr(self.main, "article_maintenance_tab"):
-                self.main.article_maintenance_tab.loaded = False
-            QMessageBox.information(
-                self, "Done",
-                f"Cleared tagged content from {cleared:,} article(s)."
-            )
-            self._run_vacuum_if_requested(do_vacuum)
-        except Exception as e:
-            self.main.log_activity(f"Error clearing old tagged content: {e}")
-            QMessageBox.critical(self, "Error", f"Failed to clear old tagged content: {e}")
+        self._start_action_worker(
+            "clear_old_tagged",
+            days,
+            lambda _act, cleared, d=days, vac=do_vacuum: self._on_old_tagged_cleared(cleared, d, vac),
+            lambda _act, err: self._on_action_error("clear old tagged content", err),
+        )
+
+    def _on_old_tagged_cleared(self, cleared, days, do_vacuum):
+        self.main.log_activity(f"Cleared tagged_content from {cleared:,} articles older than {days} days.")
+        self.refresh_all_async()
+        if hasattr(self.main, "export_tab"):
+            self.main.export_tab.refresh_export_ui()
+        if hasattr(self.main, "article_maintenance_tab"):
+            self.main.article_maintenance_tab.loaded = False
+        QMessageBox.information(
+            self, "Done",
+            f"Cleared tagged content from {cleared:,} article(s)."
+        )
+        self._run_vacuum_if_requested(do_vacuum)
 
     def _on_limits_edited(self):
         self.spin_stanza_limit.setEnabled(self.chk_stanza_limit.isChecked())
@@ -460,11 +594,14 @@ class MaintenanceTab(QWidget):
             "model_enabled": self.chk_model_limit.isChecked(),
             "model_limit": self.spin_model_limit.value(),
         }
-        try:
-            model_cnt, stanza_cnt = database.get_cache_table_counts()
-        except Exception:
-            model_cnt, stanza_cnt = 0, 0
+        self._start_action_worker(
+            "check_limits",
+            new_cfg,
+            lambda _act, counts, cfg=new_cfg: self._on_limits_checked(counts, cfg),
+        )
 
+    def _on_limits_checked(self, counts, new_cfg):
+        model_cnt, stanza_cnt = counts if counts else (0, 0)
         excess_stanza = max(0, stanza_cnt - new_cfg["stanza_limit"]) if new_cfg["stanza_enabled"] else 0
         excess_model = max(0, model_cnt - new_cfg["model_limit"]) if new_cfg["model_enabled"] else 0
 
@@ -485,10 +622,14 @@ class MaintenanceTab(QWidget):
             if confirm != QMessageBox.Yes:
                 return
 
-        self._saved_limits = database.save_cache_limits(new_cfg)
-        deleted_stanza = database.prune_lemmas_cache() if new_cfg["stanza_enabled"] else 0
-        deleted_model = database.prune_model_cache() if new_cfg["model_enabled"] else 0
+        self._start_action_worker(
+            "apply_limits",
+            new_cfg,
+            lambda _act, res: self._on_limits_applied(*res),
+        )
 
+    def _on_limits_applied(self, saved, deleted_stanza, deleted_model, new_cfg):
+        self._saved_limits = saved
         self.btn_limits_apply.setEnabled(False)
         self.btn_limits_cancel.setEnabled(False)
         self.main.log_activity(
@@ -499,5 +640,4 @@ class MaintenanceTab(QWidget):
             self.main.log_activity(
                 f"Pruned {deleted_stanza or 0} Stanza and {deleted_model or 0} Model cache entries."
             )
-            self.update_storage_size_label()
-            self.refresh_old_cache_count()
+            self.refresh_all_async()

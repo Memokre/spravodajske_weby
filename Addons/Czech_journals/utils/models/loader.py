@@ -5,17 +5,40 @@ import numpy as np
 def get_addon_root():
     return os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
+
+def get_user_data_dir():
+    from Addons.Czech_journals.utils.database.core import DB_DIR
+    return os.path.dirname(DB_DIR)
+
+
+def get_models_root_dir():
+    return os.path.join(get_user_data_dir(), "models")
+
+
+def _resolve_model_subdir(sub):
+    primary = os.path.join(get_models_root_dir(), sub)
+    legacy = os.path.join(get_addon_root(), "DATA", "models", sub)
+    if os.path.isdir(primary) and os.listdir(primary):
+        return primary
+    if os.path.isdir(legacy) and os.listdir(legacy):
+        return legacy
+    return primary
+
+
 def get_topic_models_dir():
-    return os.path.join(get_addon_root(), "DATA", "models", "TOPIC_MODELING")
+    return _resolve_model_subdir("TOPIC_MODELING")
+
 
 def get_topic_maps_dir():
     return os.path.join(get_addon_root(), "DATA", "topicmaps")
 
+
 def get_ner_models_dir():
-    return os.path.join(get_addon_root(), "DATA", "models", "NER")
+    return _resolve_model_subdir("NER")
+
 
 def get_sentiment_models_dir():
-    return os.path.join(get_addon_root(), "DATA", "models", "SENTIMENT")
+    return _resolve_model_subdir("SENTIMENT")
 
 def get_sentiment_model_path(model_name):
     lowered = model_name.lower()
@@ -31,18 +54,37 @@ def get_sentiment_model_path(model_name):
         return os.path.join(get_sentiment_models_dir(), "robeczech_sentiment")
     return os.path.join(get_sentiment_models_dir(), model_name)
 
+def _is_valid_json_file(path):
+    if not os.path.isfile(path) or os.path.getsize(path) == 0:
+        return False
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            json.load(f)
+        return True
+    except Exception:
+        return False
+
+
+def _has_nonempty_weight(path, candidates):
+    for name in candidates:
+        fp = os.path.join(path, name)
+        if os.path.isfile(fp) and os.path.getsize(fp) > 1024:
+            return True
+    return False
+
+
 def is_sentiment_model_available(model_name):
     path = get_sentiment_model_path(model_name)
     if not path or not os.path.isdir(path):
         return False
-    has_config = os.path.isfile(os.path.join(path, "config.json"))
-    has_weights = (
-        os.path.isfile(os.path.join(path, "model_quantized.onnx")) or
-        os.path.isfile(os.path.join(path, "model.onnx")) or
-        os.path.isfile(os.path.join(path, "pytorch_model_quantized.pt")) or
-        os.path.isfile(os.path.join(path, "model.safetensors")) or
-        os.path.isfile(os.path.join(path, "pytorch_model.bin"))
-    )
+    has_config = _is_valid_json_file(os.path.join(path, "config.json"))
+    has_weights = _has_nonempty_weight(path, (
+        "model_quantized.onnx",
+        "model.onnx",
+        "pytorch_model_quantized.pt",
+        "model.safetensors",
+        "pytorch_model.bin",
+    ))
     return has_config and has_weights
 
 def get_ner_model_path(engine_name):
@@ -66,13 +108,13 @@ def is_ner_model_available(engine_name):
     if "robeczech" in lowered:
         if not os.path.isdir(path):
             return False
-        has_config = os.path.isfile(os.path.join(path, "config.json"))
-        has_weights = (
-            os.path.isfile(os.path.join(path, "model_quantized.onnx")) or
-            os.path.isfile(os.path.join(path, "pytorch_model_quantized.pt")) or
-            os.path.isfile(os.path.join(path, "model.safetensors")) or
-            os.path.isfile(os.path.join(path, "pytorch_model.bin"))
-        )
+        has_config = _is_valid_json_file(os.path.join(path, "config.json"))
+        has_weights = _has_nonempty_weight(path, (
+            "model_quantized.onnx",
+            "pytorch_model_quantized.pt",
+            "model.safetensors",
+            "pytorch_model.bin",
+        ))
         return has_config and has_weights
     return False
 
@@ -107,12 +149,14 @@ def load_topic_model(model_file, model_type):
             raise FileNotFoundError(f"topic_centroids.npy missing for {model_type} at {centroids_path}")
         centroids = np.load(centroids_path)
 
-        hf_name = config.get("hf_name", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2")
         local_transformer_dir = os.path.join(model_dir, "transformer")
-        model_source = local_transformer_dir if os.path.exists(local_transformer_dir) else hf_name
+        if not os.path.isdir(local_transformer_dir):
+            raise FileNotFoundError(
+                f"Local transformer directory missing for {model_type} at {local_transformer_dir}. Please download the model first."
+            )
 
         from transformers import AutoTokenizer
-        tokenizer = AutoTokenizer.from_pretrained(model_source)
+        tokenizer = AutoTokenizer.from_pretrained(local_transformer_dir, local_files_only=True)
 
         onnx_model_path = os.path.join(model_dir, "model_quantized.onnx")
         use_onnx = os.path.isfile(onnx_model_path)
@@ -142,7 +186,7 @@ def load_topic_model(model_file, model_type):
             }
 
         from transformers import AutoModel
-        model = AutoModel.from_pretrained(model_source)
+        model = AutoModel.from_pretrained(local_transformer_dir, local_files_only=True)
         model.eval()
 
         return {
@@ -160,6 +204,7 @@ def load_topic_model(model_file, model_type):
 
     if model_file.endswith(".model"):
         from gensim.models import LdaModel
+        # Gensim LdaModel.load uses pickle; only load models from trusted sources.
         model = LdaModel.load(model_file)
         return {
             "type": "gensim",
@@ -172,6 +217,7 @@ def load_topic_model(model_file, model_type):
     if is_vector:
         from gensim.models import KeyedVectors
         if model_file.endswith(".kv"):
+            # Gensim KeyedVectors.load uses pickle; only load models from trusted sources.
             try:
                 kv = KeyedVectors.load(model_file, mmap="r")
             except Exception:

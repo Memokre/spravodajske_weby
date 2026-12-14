@@ -59,18 +59,32 @@ def execute_startup_export(widget):
     if getattr(widget, "freeze_outputs", False):
         widget.log_activity("Startup export skipped (outputs are frozen).")
         return
-    if not getattr(widget, "startup_export", False) or not getattr(widget, "startup_settings", {}):
+    settings = getattr(widget, "startup_settings", None)
+    if not getattr(widget, "startup_export", False) or not isinstance(settings, dict) or not settings:
         return
 
     widget.log_activity("Executing saved startup export in background...")
-    settings = widget.startup_settings
     start = settings.get("start")
     end = settings.get("end")
-    limit = settings.get("limit", 100)
-    sort_newest = settings.get("sort_newest", True)
-    domains = settings.get("domains", [])
-    cache_filter = settings.get("cache_filter", 2)
-    limit_mode = settings.get("limit_mode", 0)
+    raw_limit = settings.get("limit", 100)
+    if raw_limit is None:
+        limit = None
+    else:
+        try:
+            limit = max(1, int(raw_limit))
+        except (TypeError, ValueError):
+            limit = 100
+    sort_newest = bool(settings.get("sort_newest", True))
+    raw_domains = settings.get("domains", [])
+    domains = list(raw_domains) if isinstance(raw_domains, (list, tuple)) else []
+    try:
+        cache_filter = int(settings.get("cache_filter", 2))
+    except (TypeError, ValueError):
+        cache_filter = 2
+    try:
+        limit_mode = int(settings.get("limit_mode", 0))
+    except (TypeError, ValueError):
+        limit_mode = 0
     if settings.get("all_domains", False):
         domains = None
 

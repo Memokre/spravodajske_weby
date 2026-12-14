@@ -43,12 +43,13 @@ def extract_robeczech(model_path, items, enabled_cats):
     raw_results = []
     total = len(items)
 
-    CHUNK_SIZE = 2000
-    OVERLAP = 200
+    MAX_TOKENS = 480
+    MIN_SCORE = 0.50
 
     all_chunks = []
     chunk_to_item = []
 
+    import re
     print("LOG:Chunking texts for RobeCzech inference...", flush=True)
     for item in items:
         text = item.get("text", "")
@@ -57,13 +58,38 @@ def extract_robeczech(model_path, items, enabled_cats):
         if not text or len(text.strip()) == 0:
             continue
 
-        start = 0
-        while start < len(text):
-            end = start + CHUNK_SIZE
-            chunk = text[start:end]
-            all_chunks.append(chunk)
+        sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', text.strip()) if s.strip()]
+        if not sentences:
+            sentences = [text.strip()]
+        cur = []
+        for sent in sentences:
+            cand = " ".join(cur + [sent]) if cur else sent
+            if len(tokenizer.encode(cand, add_special_tokens=False)) <= MAX_TOKENS:
+                cur.append(sent)
+            else:
+                if cur:
+                    all_chunks.append(" ".join(cur))
+                    chunk_to_item.append(item_id)
+                    cur = []
+                if len(tokenizer.encode(sent, add_special_tokens=False)) <= MAX_TOKENS:
+                    cur = [sent]
+                else:
+                    wbuf = []
+                    for w in sent.split():
+                        wcand = " ".join(wbuf + [w]) if wbuf else w
+                        if len(tokenizer.encode(wcand, add_special_tokens=False)) <= MAX_TOKENS:
+                            wbuf.append(w)
+                        else:
+                            if wbuf:
+                                all_chunks.append(" ".join(wbuf))
+                                chunk_to_item.append(item_id)
+                            wbuf = [w]
+                    if wbuf:
+                        all_chunks.append(" ".join(wbuf))
+                        chunk_to_item.append(item_id)
+        if cur:
+            all_chunks.append(" ".join(cur))
             chunk_to_item.append(item_id)
-            start += (CHUNK_SIZE - OVERLAP)
 
     results_map = {item.get("id"): OrderedDict([(cat, []) for cat in ["PERSON", "ORGANIZATION", "LOCATION", "MISC"]]) for item in items}
 
@@ -86,6 +112,9 @@ def extract_robeczech(model_path, items, enabled_cats):
 
         if isinstance(preds, list):
             for ent in preds:
+                score = float(ent.get("score", 1.0))
+                if score < MIN_SCORE:
+                    continue
                 group = ent.get("entity_group", "")
                 cat = map_hf_group(group)
                 if cat in extracted:

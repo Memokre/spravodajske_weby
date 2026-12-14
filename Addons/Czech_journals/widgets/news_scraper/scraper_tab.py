@@ -245,9 +245,8 @@ class ScraperTab(QWidget):
                 QMessageBox.critical(self, "Error", f"Failed to recreate database: {e}")
 
     def keyPressEvent(self, event):
-        if event.key() in (Qt.Key_Return, Qt.Key_Enter):
-            if not self.is_scraping:
-                self.toggle_scraping()
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter) and self.focusWidget() is self.btn_toggle:
+            self.toggle_scraping()
         else:
             super().keyPressEvent(event)
 

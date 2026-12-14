@@ -210,6 +210,8 @@ def compute_matrix_crosstab(corpus, v_info, row_axis, col_axis, metric_mode="COU
     if is_symmetric:
         degrees = {}
         for k in row_doc_counts:
+            if is_stopped_cb and is_stopped_cb():
+                return None, None, None, None, None
             d = 0
             for (k1, k2), cnt in pair_counts.items():
                 if cnt >= min_cell_count and (k1 == k or k2 == k) and k1 != k2:
@@ -316,13 +318,28 @@ def compute_matrix_crosstab(corpus, v_info, row_axis, col_axis, metric_mode="COU
     raw_counts = []
     cell_articles = {}
 
+    displayed_row_sums = {}
+    for r_k in row_keys:
+        displayed_row_sums[r_k] = sum(
+            pair_counts.get((r_k, c_k), 0)
+            for c_k in col_keys
+            if pair_counts.get((r_k, c_k), 0) >= min_cell_count
+        )
+    displayed_col_sums = {}
+    for c_k in col_keys:
+        displayed_col_sums[c_k] = sum(
+            pair_counts.get((r_k, c_k), 0)
+            for r_k in row_keys
+            if pair_counts.get((r_k, c_k), 0) >= min_cell_count
+        )
+
     for r_idx, r_k in enumerate(row_keys):
         r_vals = []
         r_raw = []
-        r_tot = row_totals[r_k] if row_totals[r_k] > 0 else 1.0
+        r_tot = displayed_row_sums[r_k] if displayed_row_sums[r_k] > 0 else 1.0
         for c_idx, c_k in enumerate(col_keys):
             cnt = pair_counts.get((r_k, c_k), 0)
-            c_tot = col_totals[c_k] if col_totals[c_k] > 0 else 1.0
+            c_tot = displayed_col_sums[c_k] if displayed_col_sums[c_k] > 0 else 1.0
 
             r_raw.append(cnt)
 

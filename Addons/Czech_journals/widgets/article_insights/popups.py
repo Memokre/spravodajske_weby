@@ -1,3 +1,4 @@
+import html as _html_mod
 from AnyQt.QtWidgets import QDialog, QVBoxLayout, QPushButton, QTextBrowser
 from AnyQt.QtCore import Qt
 from Addons.Czech_journals.widgets.common.style import P
@@ -49,12 +50,13 @@ def show_topics_popup(parent, article_data):
     rows = []
     if topics:
         for t in topics:
-            name = t.get("name", "")
+            name = _html_mod.escape(str(t.get("name", "")))
             score = t.get("score", 0.0)
             score_pct = int(score * 100) if score > 0 else 0
             rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 7px 10px; font-weight: 600; color: {P.GREEN_700};'>{name}</td><td style='padding: 7px 10px; text-align: right; color: {P.SLATE_500};'>{score_pct}% ({score:.3f})</td></tr>")
     elif primary:
-        rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 7px 10px; font-weight: 600; color: {P.GREEN_700};'>{primary}</td><td style='padding: 7px 10px; text-align: right; color: {P.SLATE_500};'>Primary</td></tr>")
+        safe_primary = _html_mod.escape(str(primary))
+        rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 7px 10px; font-weight: 600; color: {P.GREEN_700};'>{safe_primary}</td><td style='padding: 7px 10px; text-align: right; color: {P.SLATE_500};'>Primary</td></tr>")
 
     html = f"""
     <div style='font-family: Segoe UI, Arial, sans-serif; padding: 6px;'>
@@ -82,7 +84,7 @@ def show_entities_popup(parent, article_data):
     for key, label, col, bg in labels:
         items = entities.get(key, [])
         if items:
-            pills = "".join(f"<span style='background: {bg}; color: {col}; padding: 2px 8px; border-radius: 10px; margin: 2px 4px 2px 0; display: inline-block; font-size: 11px; font-weight: 500;'>{name}</span> " for name in items)
+            pills = "".join(f"<span style='background: {bg}; color: {col}; padding: 2px 8px; border-radius: 10px; margin: 2px 4px 2px 0; display: inline-block; font-size: 11px; font-weight: 500;'>{_html_mod.escape(str(name))}</span> " for name in items)
             sections.append(f"<div style='margin-bottom: 12px;'><b style='color: {col}; font-size: 12px;'>{label} ({len(items)}):</b><div style='margin-top: 4px;'>{pills}</div></div>")
 
     html = f"""
@@ -104,11 +106,13 @@ def show_emotion_popup(parent, article_data):
     if probs:
         for emo_name, score in sorted(probs.items(), key=lambda x: x[1], reverse=True):
             pct = int(score * 100)
-            rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 6px 10px; text-transform: capitalize; color: {P.SLATE_800}; font-weight: 500;'>{emo_name}</td><td style='padding: 6px 10px; text-align: right; color: {P.FUCHSIA_800}; font-weight: bold;'>{pct}%</td></tr>")
+            safe_emo = _html_mod.escape(str(emo_name))
+            rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 6px 10px; text-transform: capitalize; color: {P.SLATE_800}; font-weight: 500;'>{safe_emo}</td><td style='padding: 6px 10px; text-align: right; color: {P.FUCHSIA_800}; font-weight: bold;'>{pct}%</td></tr>")
     elif emotion:
         score = sentiment.get("emotion_score", 0.0)
         pct = int(score * 100) if score > 0 else 100
-        rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 6px 10px; text-transform: capitalize; color: {P.SLATE_800}; font-weight: 500;'>{emotion}</td><td style='padding: 6px 10px; text-align: right; color: {P.FUCHSIA_800}; font-weight: bold;'>{pct}%</td></tr>")
+        safe_emo = _html_mod.escape(str(emotion))
+        rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 6px 10px; text-transform: capitalize; color: {P.SLATE_800}; font-weight: 500;'>{safe_emo}</td><td style='padding: 6px 10px; text-align: right; color: {P.FUCHSIA_800}; font-weight: bold;'>{pct}%</td></tr>")
 
     html = f"""
     <div style='font-family: Segoe UI, Arial, sans-serif; padding: 6px;'>
@@ -135,13 +139,15 @@ def show_sentiment_popup(parent, article_data):
     if probs:
         for pol_name, p_val in sorted(probs.items(), key=lambda x: x[1], reverse=True):
             pct = int(p_val * 100)
-            rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 6px 10px; text-transform: capitalize; color: {P.SLATE_800}; font-weight: 500;'>{pol_name}</td><td style='padding: 6px 10px; text-align: right; font-weight: bold;'>{pct}%</td></tr>")
+            safe_pol = _html_mod.escape(str(pol_name))
+            rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 6px 10px; text-transform: capitalize; color: {P.SLATE_800}; font-weight: 500;'>{safe_pol}</td><td style='padding: 6px 10px; text-align: right; font-weight: bold;'>{pct}%</td></tr>")
     else:
-        rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 6px 10px; text-transform: capitalize; color: {P.SLATE_800}; font-weight: 500;'>{polarity}</td><td style='padding: 6px 10px; text-align: right; font-weight: bold;'>{score_pct}%</td></tr>")
+        safe_pol = _html_mod.escape(str(polarity))
+        rows.append(f"<tr style='border-bottom: 1px solid {P.SLATE_100};'><td style='padding: 6px 10px; text-transform: capitalize; color: {P.SLATE_800}; font-weight: 500;'>{safe_pol}</td><td style='padding: 6px 10px; text-align: right; font-weight: bold;'>{score_pct}%</td></tr>")
 
     html = f"""
     <div style='font-family: Segoe UI, Arial, sans-serif; padding: 6px;'>
-      <h3 style='color: {col}; margin: 0 0 8px 0;'>Sentiment Polarity: {polarity.capitalize()}</h3>
+      <h3 style='color: {col}; margin: 0 0 8px 0;'>Sentiment Polarity: {_html_mod.escape(str(polarity).capitalize())}</h3>
       <table style='width: 100%; border-collapse: collapse; font-size: 13px;'>
         {''.join(rows)}
       </table>

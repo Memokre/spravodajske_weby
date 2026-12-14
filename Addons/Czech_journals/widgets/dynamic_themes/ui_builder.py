@@ -107,6 +107,14 @@ def build_dynamic_themes_ui(widget):
     widget.slider_ner_weight.valueChanged.connect(widget.on_ner_weight_changed)
     box_params.layout().addWidget(widget.slider_ner_weight)
 
+    widget.lbl_baseline_sim = QLabel("")
+    box_params.layout().addWidget(widget.lbl_baseline_sim)
+    widget.slider_baseline_sim = QSlider(Qt.Horizontal)
+    widget.slider_baseline_sim.setRange(10, 60)
+    widget.slider_baseline_sim.setValue(int(round(widget.baseline_match_similarity * 100)))
+    widget.slider_baseline_sim.valueChanged.connect(widget.on_baseline_sim_slider_changed)
+    box_params.layout().addWidget(widget.slider_baseline_sim)
+
     gui.separator(box_params)
     widget.spin_min_articles_box = gui.spin(
         box_params,

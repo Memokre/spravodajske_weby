@@ -82,6 +82,19 @@ class StatsTab(QWidget):
         self.btn_refresh.clicked.connect(self.refresh_stats)
         layout.addWidget(self.btn_refresh)
 
+    def stop_workers(self):
+        if self.worker is not None and self.worker.isRunning():
+            if not hasattr(self, "_dying_workers"):
+                self._dying_workers = set()
+            w = self.worker
+            self._dying_workers.add(w)
+            try:
+                w.finished.connect(lambda wk=w: (self._dying_workers.discard(wk), wk.deleteLater()))
+            except Exception:
+                pass
+            w.quit()
+        self.worker = None
+
     def refresh_stats(self):
         if self.worker is not None and self.worker.isRunning():
             return

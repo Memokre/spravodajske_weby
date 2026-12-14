@@ -258,9 +258,10 @@ class OWTopicInsights(CzechJournalsWidgetBase):
         render_anatomy(self)
 
     def on_worker_error(self, err):
+        import html
         self.progressBarFinished()
         self.Error.extraction_error(str(err))
-        self.browser.setHtml(f"<h1>Error Occurred</h1><pre style='color:red'>{err}</pre>")
+        self.browser.setHtml(f"<h1>Error Occurred</h1><pre style='color:red'>{html.escape(str(err))}</pre>")
 
     def send_report(self):
         model_name = self.model_config.get("model_name", "None") if isinstance(self.model_config, dict) else "None"

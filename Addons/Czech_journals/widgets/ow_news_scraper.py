@@ -42,17 +42,16 @@ class OWNewsScraper(CzechJournalsBaseWidget):
     startup_action = Setting("", schema_only=True)
     startup_settings = Setting({}, schema_only=True)
     
-    # Scraper Tab Settings
+    settings_version = 1
     scraper_article_limit = Setting(10, schema_only=True)
     scraper_articles_limit_mode = Setting(1, schema_only=True)
     scraper_selected_sources = Setting([], schema_only=True)
-    is_multi = Setting(True, schema_only=True)
-    num_threads = Setting(4, schema_only=True)
+    is_multi = Setting(True)
+    num_threads = Setting(4)
 
-    # DB Tab Settings
     db_timeframe_mode = Setting(0, schema_only=True)
-    db_spin_year = Setting(datetime.datetime.now().year, schema_only=True)
-    db_combo_month = Setting(datetime.datetime.now().month - 1, schema_only=True)
+    db_spin_year = Setting(0, schema_only=True)
+    db_combo_month = Setting(-1, schema_only=True)
     db_date_newer = Setting("", schema_only=True)
     db_date_older = Setting("", schema_only=True)
     db_date_from = Setting("", schema_only=True)
@@ -82,6 +81,11 @@ class OWNewsScraper(CzechJournalsBaseWidget):
 
     def __init__(self):
         super().__init__()
+        now = datetime.datetime.now()
+        if not getattr(self, "db_spin_year", 0):
+            self.db_spin_year = now.year
+        if getattr(self, "db_combo_month", -1) < 0:
+            self.db_combo_month = now.month - 1
         
         # Set 3:1 ratio for controls vs log panel
         self.main_h_layout.setStretchFactor(self.controls_panel, 3)
@@ -126,9 +130,9 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         except Exception as e:
             self.scraper_tab.show_db_error()
             if "SchemaMigrationError" in str(e.__class__) or "Failed to migrate" in str(e):
-                self.log_activity(f"<b><font color='red'>CRITICAL DB ERROR: {e}</font></b>")
+                self.log_activity(f"CRITICAL DB ERROR: {e}")
             else:
-                self.log_activity(f"<b><font color='red'>DB INIT ERROR: {e}</font></b>")
+                self.log_activity(f"DB INIT ERROR: {e}")
         
         self._worker_thread = None
         self._worker = None
@@ -199,12 +203,49 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         if self._worker:
             self._worker.stop()
 
-    def _cleanup_thread(self):
-        if self._worker:
-            self._worker.stop()
-        if self._worker_thread and self._worker_thread.isRunning():
-            self._worker_thread.quit()
-            self._worker_thread.wait(2000)
+    def _cleanup_thread(self, target_worker=None, target_thread=None):
+        w = target_worker if target_worker is not None else self._worker
+        t = target_thread if target_thread is not None else self._worker_thread
+        if w is not None:
+            try:
+                w.stop()
+            except Exception:
+                pass
+        if t is not None:
+            if t.isRunning():
+                if not hasattr(self, "_dying_workers"):
+                    self._dying_workers = set()
+                self._dying_workers.add((w, t))
+
+                def _on_old_done(pair=(w, t)):
+                    if hasattr(self, "_dying_workers"):
+                        self._dying_workers.discard(pair)
+                    try:
+                        if pair[0] is not None:
+                            pair[0].deleteLater()
+                        pair[1].deleteLater()
+                    except Exception:
+                        pass
+                    pending = getattr(self, "_pending_scrape_args", None)
+                    if pending is not None:
+                        self._pending_scrape_args = None
+                        self.start_scraping(*pending)
+
+                try:
+                    t.finished.connect(_on_old_done)
+                except Exception:
+                    pass
+                t.quit()
+            else:
+                try:
+                    if w is not None:
+                        w.deleteLater()
+                    t.deleteLater()
+                except Exception:
+                    pass
+        if target_worker is None and target_thread is None:
+            self._worker = None
+            self._worker_thread = None
 
     def start_scraping(self, sources_tuples, limit, limit_mode=None, only_new_articles=None, fill_from_db=None, max_workers=None):
         if limit_mode is None:
@@ -215,10 +256,17 @@ class OWNewsScraper(CzechJournalsBaseWidget):
             fill_from_db = getattr(self, 'fill_from_db', False)
         if max_workers is None:
             max_workers = self.num_threads if self.is_multi else 1
-        self._cleanup_thread()
+        if self._worker_thread is not None and self._worker_thread.isRunning():
+            self._pending_scrape_args = (sources_tuples, limit, limit_mode, only_new_articles, fill_from_db, max_workers)
+            self._cleanup_thread()
+            self.log_activity("Stopping previous scrape before starting new run...")
+            return
+
+        self._scrape_gen = getattr(self, "_scrape_gen", 0) + 1
+        gen = self._scrape_gen
         self.progressBarInit()
-        self._worker_thread = QThread()
-        self._worker = MergedWorker(
+        thread = QThread()
+        worker = MergedWorker(
             sources_tuples,
             limit,
             only_new_articles,
@@ -226,34 +274,47 @@ class OWNewsScraper(CzechJournalsBaseWidget):
             limit_mode=limit_mode,
             max_workers=max_workers,
         )
-        self._worker.moveToThread(self._worker_thread)
-        self._worker_thread.started.connect(self._worker.run)
-        
-        self._worker.sig_log.connect(self.log_activity)
-        self._worker.sig_progress.connect(self.progressBarSet)
-        self._worker.sig_status.connect(self.on_status_updated)
-        self._worker.sig_finished.connect(self.on_scraping_finished)
-        self._worker.sig_partial_data.connect(self.process_output)
-        self._worker.sig_error.connect(self.on_scraping_error)
-        
-        self._worker_thread.start()
+        self._worker_thread = thread
+        self._worker = worker
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
 
-    def on_scraping_error(self, err_msg):
+        worker.sig_log.connect(self.log_activity)
+        worker.sig_progress.connect(lambda p, g=gen: self.progressBarSet(p) if g == self._scrape_gen else None)
+        worker.sig_status.connect(lambda s, c, g=gen: self.on_status_updated(s, c) if g == self._scrape_gen else None)
+        worker.sig_finished.connect(lambda res, g=gen, w=worker, t=thread: self.on_scraping_finished(res, g, w, t))
+        worker.sig_partial_data.connect(lambda d, g=gen: self.process_output(d) if g == self._scrape_gen else None)
+        worker.sig_error.connect(lambda e, g=gen, w=worker, t=thread: self.on_scraping_error(e, g, w, t))
+
+        thread.start()
+
+    def on_scraping_error(self, err_msg, gen=None, worker=None, thread=None):
+        if gen is not None and gen != getattr(self, "_scrape_gen", gen):
+            return
         self.progressBarFinished()
-        self.log_activity(f"<b><font color='red'>SCRAPING ERROR: {err_msg}</font></b>")
+        if worker is self._worker:
+            self._cleanup_thread()
+        else:
+            self._cleanup_thread(worker, thread)
+        self.log_activity(f"SCRAPING ERROR: {err_msg}")
         if not getattr(self, "freeze_outputs", False):
             self._last_emitted_corpus = None
             self._clear_outputs()
         self.Error.worker_failed(f"Scraping failed: {err_msg}")
 
-    def on_scraping_finished(self, finished_payload):
+    def on_scraping_finished(self, finished_payload, gen=None, worker=None, thread=None):
+        if gen is not None and gen != getattr(self, "_scrape_gen", gen):
+            return
         if isinstance(finished_payload, tuple) and len(finished_payload) == 2:
             all_results, statuses = finished_payload
         else:
             all_results, statuses = [], finished_payload
-            
+
         self.progressBarFinished()
-        self._cleanup_thread()
+        if worker is self._worker or worker is None:
+            self._cleanup_thread()
+        else:
+            self._cleanup_thread(worker, thread)
         self.scraper_tab.on_finished(statuses)
         if all_results:
             self.Warning.empty_corpus.clear()
@@ -314,9 +375,10 @@ class OWNewsScraper(CzechJournalsBaseWidget):
     def onDeleteWidget(self):
         self._cleanup_thread()
         self.stop_worker("_startup_worker")
-        if hasattr(self, "db_tab") and self.db_tab:
-            if hasattr(self.db_tab, "stop_workers"):
-                self.db_tab.stop_workers()
+        for tab_attr in ("db_tab", "stats_tab"):
+            tab = getattr(self, tab_attr, None)
+            if tab is not None and hasattr(tab, "stop_workers"):
+                tab.stop_workers()
         super().onDeleteWidget()
 
 if __name__ == "__main__":

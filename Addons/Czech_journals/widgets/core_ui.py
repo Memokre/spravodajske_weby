@@ -1,4 +1,5 @@
 import datetime
+import html
 from AnyQt.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QTextEdit, QPushButton, QLabel
 from AnyQt.QtCore import Qt, pyqtSignal, QThread
 from Orange.widgets.widget import OWWidget, Msg
@@ -143,10 +144,23 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
             if worker.isRunning():
                 if hasattr(worker, "requestInterruption"):
                     worker.requestInterruption()
+                if not hasattr(self, "_dying_workers"):
+                    self._dying_workers = set()
+                self._dying_workers.add(worker)
+
+                def _cleanup_dying(w=worker):
+                    if hasattr(self, "_dying_workers"):
+                        self._dying_workers.discard(w)
+                    try:
+                        w.deleteLater()
+                    except Exception:
+                        pass
+
+                try:
+                    worker.finished.connect(_cleanup_dying)
+                except Exception:
+                    pass
                 worker.quit()
-                if not worker.wait(wait_ms):
-                    worker.terminate()
-                    worker.wait(1000)
         except Exception:
             pass
         setattr(self, worker_attr, None)
@@ -248,6 +262,7 @@ class CzechJournalsBaseWidget(CzechJournalsWidgetBase, openclass=True):
 
         self.activity_log_box = QTextEdit()
         self.activity_log_box.setReadOnly(True)
+        self.activity_log_box.document().setMaximumBlockCount(2000)
         self.activity_log_box.setStyleSheet(
             "background-color: palette(base); color: palette(text); "
             "font-family: monospace; border: 1px solid palette(mid);"
@@ -256,11 +271,13 @@ class CzechJournalsBaseWidget(CzechJournalsWidgetBase, openclass=True):
 
     def log_activity(self, message: str):
         """Safely append a timestamped message to the Activity Log from any thread."""
+        from Addons.Czech_journals.utils.logger import get_logger
+        get_logger("ui").info(str(message))
         timestamp = datetime.datetime.now().strftime("%H:%M:%S")
         formatted_message = f"[{timestamp}] {message}"
         self._log_signal.emit(formatted_message)
 
     def _append_log_text(self, text: str):
-        self.activity_log_box.append(text)
+        self.activity_log_box.append(html.escape(str(text)))
         scrollbar = self.activity_log_box.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())

@@ -16,6 +16,7 @@ from Addons.Czech_journals.widgets.db_data_exporter.workers import (
     DbExportStanzaWorker,
     DbExportModelWorker,
     DbStatsWorker,
+    DbDeleteArticlesWorker,
 )
 
 
@@ -30,6 +31,8 @@ class ExportTab(QWidget):
         self.on_table_changed()
         self.on_limit_toggle_changed()
         self.on_timeframe_toggle_changed()
+        self.on_domains_toggle_changed()
+        self.on_authors_toggle_changed()
         self.on_mode_changed()
 
     def stop_workers(self):
@@ -89,6 +92,15 @@ class ExportTab(QWidget):
         self.combo_mode.setEnabled(enabled)
         self.stack.setEnabled(enabled)
         self.refresh_export_ui()
+
+    def on_domains_toggle_changed(self):
+        enabled = bool(getattr(self.main, "db_domains_enabled", True))
+        self.list_domain.set_filtering_enabled(enabled)
+
+    def on_authors_toggle_changed(self):
+        enabled = bool(getattr(self.main, "db_authors_enabled", True))
+        self.list_author.set_filtering_enabled(enabled)
+        self.chk_coauthors.setEnabled(enabled)
 
     def get_dates(self):
         if not getattr(self.main, "db_timeframe_enabled", True):
@@ -157,14 +169,18 @@ class ExportTab(QWidget):
     def export_articles(self):
         self.stop_workers()
         start, end = self.get_dates()
-        selected_doms = self.get_selected_domains()
-        selected_authors = self.get_selected_authors()
-        if not selected_doms or (self.list_author.total_count() > 0 and not selected_authors):
+        domains_enabled = bool(getattr(self.main, "db_domains_enabled", True))
+        authors_enabled = bool(getattr(self.main, "db_authors_enabled", True))
+        selected_doms = self.get_selected_domains() if domains_enabled else []
+        selected_authors = self.get_selected_authors() if authors_enabled else []
+        if (domains_enabled and not selected_doms) or (
+            authors_enabled and self.list_author.total_count() > 0 and not selected_authors
+        ):
             self._on_articles_exported([])
             return
 
-        domains_arg = None if len(selected_doms) == self.list_domain.total_count() else selected_doms
-        authors_arg = None if len(selected_authors) == self.list_author.total_count() else selected_authors
+        domains_arg = None if (not domains_enabled or len(selected_doms) == self.list_domain.total_count()) else selected_doms
+        authors_arg = None if (not authors_enabled or len(selected_authors) == self.list_author.total_count()) else selected_authors
 
         sort_newest = True
         if hasattr(self, "combo_sort"):
@@ -318,20 +334,26 @@ class ExportTab(QWidget):
         )
         if confirm == QMessageBox.Yes:
             start, end = self.get_dates()
-            database.delete_articles_by_domain(selected_doms, start, end)
-            self.main.log_activity(f"Deleted articles for domains: {', '.join(selected_doms)}")
-            self.refresh_export_ui()
-            if hasattr(self.main, "maintenance_tab"):
-                self.main.maintenance_tab.update_storage_size_label()
+            self.worker = DbDeleteArticlesWorker(selected_doms, start, end)
+            self.worker.finished.connect(self._on_articles_deleted)
+            self.worker.error.connect(lambda err: self.main.log_activity(f"Delete error: {err}"))
+            self.worker.start()
+
+    def _on_articles_deleted(self, deleted_doms):
+        self.main.log_activity(f"Deleted articles for domains: {', '.join(deleted_doms)}")
+        self.refresh_export_ui()
+        if hasattr(self.main, "maintenance_tab"):
+            self.main.maintenance_tab.refresh_all_async()
 
     def save_startup_action(self):
         start, end = self.get_dates()
-        selected = self.get_selected_domains()
-        if not selected:
+        domains_enabled = bool(getattr(self.main, "db_domains_enabled", True))
+        selected = self.get_selected_domains() if domains_enabled else []
+        if domains_enabled and not selected:
             QMessageBox.warning(self, "Error", "Please select at least one domain to export.")
             return
 
-        all_checked = len(selected) == len(self.combo_domain.options)
+        all_checked = (not domains_enabled) or (len(selected) == self.list_domain.total_count())
         settings = build_startup_export_dict(
             self.combo_mode.currentIndex(),
             start,
@@ -361,4 +383,4 @@ class ExportTab(QWidget):
         self.main.log_activity("Saved auto-export startup action!")
         if hasattr(self.main, "on_start_tab"):
             self.main.on_start_tab.refresh_ui()
-        self.main.tabs_widget.setCurrentIndex(2)
+        self.main.tabs_widget.setCurrentIndex(3)

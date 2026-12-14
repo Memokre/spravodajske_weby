@@ -1,4 +1,7 @@
 from typing import Callable, Dict, List, Any
+from Addons.Czech_journals.utils.logger import get_logger
+
+_log = get_logger("event_bus")
 
 class ScraperEvents:
     """Standardized event types for the scraper system."""
@@ -30,7 +33,7 @@ class EventBus:
                 try:
                     callback(*args, **kwargs)
                 except Exception as e:
-                    print(f"Error in subscriber for {event_type}: {e}")
+                    _log.exception("Error in subscriber for %s: %s", event_type, e)
 
     def clear(self):
         """Removes all subscribers."""

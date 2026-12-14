@@ -117,7 +117,7 @@ def load_classification_model(model_path, device, num_threads=2):
         sys.stderr.flush()
         base_model = AutoModelForSequenceClassification.from_config(config)
         model = torch.ao.quantization.quantize_dynamic(base_model, {torch.nn.Linear}, dtype=torch.qint8)
-        state_dict = torch.load(quantized_weights, map_location="cpu")
+        state_dict = torch.load(quantized_weights, map_location="cpu", weights_only=True)
         model.load_state_dict(state_dict)
     else:
         sys.stderr.write(f"STATUS:Engine: Standard FP32 (CPU) | Active Threads: {num_threads}\n")
@@ -133,7 +133,7 @@ def load_classification_model(model_path, device, num_threads=2):
         "device": torch.device("cpu")
     }
 
-def split_text_into_chunks(text, max_chars=1000, overlap=120):
+def split_text_into_chunks(text, tokenizer=None, max_tokens=240, max_chars=900):
     if text is None:
         return []
     if not isinstance(text, str):
@@ -142,17 +142,50 @@ def split_text_into_chunks(text, max_chars=1000, overlap=120):
     if not text:
         return []
 
-    if len(text) <= max_chars:
-        return [text]
+    import re
+    sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', text) if s.strip()]
+    if not sentences:
+        sentences = [text]
+
+    def _fits(cand):
+        if tokenizer is not None:
+            try:
+                return len(tokenizer.encode(cand, add_special_tokens=False)) <= max_tokens
+            except Exception:
+                pass
+        return len(cand) <= max_chars
 
     chunks = []
-    start = 0
-    while start < len(text):
-        end = start + max_chars
-        c = text[start:end].strip()
-        if c:
-            chunks.append(c)
-        start += (max_chars - overlap)
+    cur = []
+    for sent in sentences:
+        cand = " ".join(cur + [sent]) if cur else sent
+        if _fits(cand):
+            cur.append(sent)
+        else:
+            if cur:
+                ctext = " ".join(cur)
+                chunks.append((ctext, max(1, len(ctext))))
+                cur = []
+            if _fits(sent):
+                cur = [sent]
+            else:
+                words = sent.split()
+                wbuf = []
+                for w in words:
+                    wcand = " ".join(wbuf + [w]) if wbuf else w
+                    if _fits(wcand):
+                        wbuf.append(w)
+                    else:
+                        if wbuf:
+                            wt = " ".join(wbuf)
+                            chunks.append((wt, max(1, len(wt))))
+                        wbuf = [w]
+                if wbuf:
+                    wt = " ".join(wbuf)
+                    chunks.append((wt, max(1, len(wt))))
+    if cur:
+        ctext = " ".join(cur)
+        chunks.append((ctext, max(1, len(ctext))))
     return chunks
 
 def run_batched_inference(items, engine_dict, label_map, stage_prefix, batch_size=16, max_len=256):
@@ -163,15 +196,17 @@ def run_batched_inference(items, engine_dict, label_map, stage_prefix, batch_siz
     item_chunk_count = {}
     item_urls = {}
     flat_chunks = []
+    flat_weights = []
     chunk_to_item = []
 
     for item in items:
         iid = item["id"]
         item_urls[iid] = item.get("url", "")
-        chunks = split_text_into_chunks(item.get("text", ""))
+        chunks = split_text_into_chunks(item.get("text", ""), tokenizer=tokenizer, max_tokens=max_len - 16)
         item_chunk_count[iid] = len(chunks)
-        for c in chunks:
-            flat_chunks.append(c)
+        for c_text, c_weight in chunks:
+            flat_chunks.append(c_text)
+            flat_weights.append(c_weight)
             chunk_to_item.append(iid)
 
     finished_buffer = []
@@ -179,25 +214,23 @@ def run_batched_inference(items, engine_dict, label_map, stage_prefix, batch_siz
 
     for iid, count in item_chunk_count.items():
         if count == 0:
-            default_label = "neutral"
-            neutral_probs = {lbl: 0.0 for lbl in label_map.values()}
-            if "neutral" in neutral_probs:
-                neutral_probs["neutral"] = 1.0
             item_res = {
-                "label": default_label,
-                "score": 0.0,
-                "probs": neutral_probs
+                "label": "",
+                "score": float("nan"),
+                "probs": {}
             }
             finished_buffer.append({"id": iid, "url": item_urls[iid], "data": item_res})
             completed_items += 1
 
     item_probs = {iid: [] for iid, count in item_chunk_count.items() if count > 0}
+    item_weights = {iid: [] for iid, count in item_chunk_count.items() if count > 0}
     item_chunks_done = {iid: 0 for iid, count in item_chunk_count.items() if count > 0}
     total_chunks = len(flat_chunks)
 
     if total_chunks > 0:
         for i in range(0, total_chunks, batch_size):
             batch_texts = flat_chunks[i:i + batch_size]
+            batch_weights = flat_weights[i:i + batch_size]
             batch_item_ids = chunk_to_item[i:i + batch_size]
 
             if engine_type == "onnx":
@@ -230,11 +263,13 @@ def run_batched_inference(items, engine_dict, label_map, stage_prefix, batch_siz
                     out = engine_dict["model"](input_ids=input_ids, attention_mask=attention_mask)
                     probs = torch.softmax(out.logits, dim=-1).cpu().numpy()
 
-            for p, iid in zip(probs, batch_item_ids):
+            for p, w, iid in zip(probs, batch_weights, batch_item_ids):
                 item_probs[iid].append(p)
+                item_weights[iid].append(w)
                 item_chunks_done[iid] += 1
                 if item_chunks_done[iid] == item_chunk_count[iid]:
-                    mean_prob = np.mean(item_probs[iid], axis=0)
+                    w_arr = np.asarray(item_weights[iid], dtype=float)
+                    mean_prob = np.average(item_probs[iid], axis=0, weights=w_arr)
                     res_probs = {}
                     for c_idx, val in enumerate(mean_prob):
                         lbl = label_map.get(c_idx, f"class_{c_idx}")

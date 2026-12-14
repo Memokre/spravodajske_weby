@@ -227,12 +227,13 @@ def extract_sentiment_records(corpus, is_stopped_cb=None):
         "emotion": {}
     }
 
+    pol_labeled = sum(pol_counts.values())
     for k in POLARITY_KEYS:
         cnt = pol_counts[k]
-        pct = (cnt / total * 100.0) if total > 0 else 0.0
+        pct = (cnt / pol_labeled * 100.0) if pol_labeled > 0 else 0.0
         p_list = pol_vals[k]
-        avg_p = (pol_prob_sums[k] / total) if total > 0 else 0.0
-        med_p = float(np.median(p_list)) if p_list else 0.50
+        avg_p = (pol_prob_sums[k] / pol_labeled) if pol_labeled > 0 else 0.0
+        med_p = float(np.median(p_list)) if p_list else 0.0
         stats["polarity"][k] = {
             "count": cnt,
             "percent": round(pct, 1),
@@ -240,12 +241,13 @@ def extract_sentiment_records(corpus, is_stopped_cb=None):
             "median_prob": round(med_p, 2)
         }
 
+    emo_labeled = sum(emo_counts.values())
     for k in EMOTION_KEYS:
         cnt = emo_counts[k]
-        pct = (cnt / total * 100.0) if total > 0 else 0.0
+        pct = (cnt / emo_labeled * 100.0) if emo_labeled > 0 else 0.0
         e_list = emo_vals[k]
-        avg_p = (emo_prob_sums[k] / total) if total > 0 else 0.0
-        med_p = float(np.median(e_list)) if e_list else 0.50
+        avg_p = (emo_prob_sums[k] / emo_labeled) if emo_labeled > 0 else 0.0
+        med_p = float(np.median(e_list)) if e_list else 0.0
         stats["emotion"][k] = {
             "count": cnt,
             "percent": round(pct, 1),

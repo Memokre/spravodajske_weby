@@ -24,15 +24,25 @@ class QueryExecutionWorker(QThread):
         self.aggregation_mode = aggregation_mode
         self.top_paths = top_paths
         self.unique_traversal_nodes = unique_traversal_nodes
+        self.is_stopped = False
+
+    def stop(self):
+        self.is_stopped = True
+
+    def cancel(self):
+        self.is_stopped = True
 
     def run(self):
         try:
+            if self.is_stopped:
+                return
             if self.graph is None or not self.node_catalog:
                 rel_table, sub_corpus, reformatted_table = build_orange_outputs(
                     [], self.corpus, self.aggregation_mode, self.output_type, self.node_catalog,
                     query_mode=self.query_mode, start_node=self.start_node, graph=self.graph
                 )
-                self.finished.emit([], rel_table, sub_corpus, reformatted_table)
+                if not self.is_stopped:
+                    self.finished.emit([], rel_table, sub_corpus, reformatted_table)
                 return
 
             if self.query_mode == 0:
@@ -66,12 +76,15 @@ class QueryExecutionWorker(QThread):
                     output_types=self.output_type
                 )
 
+            if self.is_stopped:
+                return
             effective_output_type = "ALL" if self.query_mode == 1 else self.output_type
             effective_agg_mode = 0 if self.query_mode == 1 else self.aggregation_mode
             rel_table, sub_corpus, reformatted_table = build_orange_outputs(
                 results, self.corpus, effective_agg_mode, effective_output_type, self.node_catalog,
                 query_mode=self.query_mode, start_node=self.start_node, graph=self.graph
             )
-            self.finished.emit(results, rel_table, sub_corpus, reformatted_table)
+            if not self.is_stopped:
+                self.finished.emit(results, rel_table, sub_corpus, reformatted_table)
         except Exception as e:
             self.error.emit(str(e))

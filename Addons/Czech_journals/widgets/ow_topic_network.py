@@ -211,14 +211,9 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
         self._reindex_data()
 
     def _cancel_workers(self):
-        if self.index_worker is not None and self.index_worker.isRunning():
-            self.index_worker.cancel()
-            self.index_worker.wait()
-            self.index_worker = None
-
-        if self.query_worker is not None and self.query_worker.isRunning():
-            self.query_worker.wait()
-            self.query_worker = None
+        self._query_gen = getattr(self, "_query_gen", 0) + 1
+        self.stop_worker("index_worker")
+        self.stop_worker("query_worker")
 
     def _reindex_data(self):
         if self.corpus is None or len(self.corpus) == 0:
@@ -298,8 +293,12 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
             return
 
         if self.query_worker is not None and self.query_worker.isRunning():
-            return
+            self._pending_query = True
+            self.stop_worker("query_worker")
 
+        self._query_gen = getattr(self, "_query_gen", 0) + 1
+        gen = self._query_gen
+        self._pending_query = False
         self._clear_pending()
         self.results_stack.setCurrentIndex(1)
         self.btn_calculate.setEnabled(False)
@@ -320,9 +319,25 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
             top_paths=self.top_paths,
             unique_traversal_nodes=self.unique_traversal_nodes
         )
-        self.query_worker.finished.connect(self._on_query_finished)
-        self.query_worker.error.connect(self._on_query_error)
+        self.query_worker.finished.connect(lambda r, rt, sc, rft, g=gen: self._handle_query_finished(r, rt, sc, rft, g))
+        self.query_worker.error.connect(lambda err, g=gen: self._handle_query_error(err, g))
         self.query_worker.start()
+
+    def _handle_query_finished(self, r, rt, sc, rft, gen):
+        if gen != getattr(self, "_query_gen", gen):
+            return
+        self._on_query_finished(r, rt, sc, rft)
+        if getattr(self, "_pending_query", False):
+            self._pending_query = False
+            self.execute_query()
+
+    def _handle_query_error(self, err_msg, gen):
+        if gen != getattr(self, "_query_gen", gen):
+            return
+        self._on_query_error(err_msg)
+        if getattr(self, "_pending_query", False):
+            self._pending_query = False
+            self.execute_query()
 
     def _on_query_error(self, err_msg):
         self.results_stack.setCurrentIndex(0)

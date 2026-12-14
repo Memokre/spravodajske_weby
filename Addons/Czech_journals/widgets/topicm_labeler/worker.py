@@ -15,6 +15,9 @@ try:
 except ImportError:
     Corpus = None
 
+from Addons.Czech_journals.widgets.common.download_worker import terminate_process
+
+
 class LabelerWorker(QThread):
     progress = pyqtSignal(float)
     log_msg = pyqtSignal(str)
@@ -36,6 +39,12 @@ class LabelerWorker(QThread):
         self.addon_root = addon_root or os.path.abspath(os.path.join(self.widgets_dir, '..'))
         self.data_models_dir = os.path.join(self.addon_root, "DATA", "models")
         self.data_maps_dir = os.path.join(self.addon_root, "DATA", "topicmaps")
+        self.process = None
+        self.is_stopped = False
+
+    def stop(self):
+        self.is_stopped = True
+        terminate_process(self.process)
 
     def load_topic_map(self):
         if not os.path.exists(self.data_maps_dir):
@@ -187,31 +196,57 @@ class LabelerWorker(QThread):
                 cmd = [sys.executable, worker_script, model_file, self.model_name, str(self.threshold), level_arg, str(self.num_threads)]
 
                 
-                process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8')
-                
+                self.process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8')
+                process = self.process
+
                 import threading
                 current_progress = 40.0
-                
+
                 class CommThread(threading.Thread):
                     def __init__(self):
-                        super().__init__()
+                        super().__init__(daemon=True)
                         self.stdout = ""
                         self.stderr = ""
                     def run(self):
-                        self.stdout, self.stderr = process.communicate(input=json.dumps(all_data))
-                        
+                        try:
+                            self.stdout, self.stderr = process.communicate(input=json.dumps(all_data))
+                        except Exception:
+                            pass
+
                 t = CommThread()
                 t.start()
-                
-                while t.is_alive():
-                    t.join(0.5)
-                    if current_progress < 69.0:
-                        current_progress += 0.1
-                        self.progress.emit(current_progress)
-                
+
+                try:
+                    while t.is_alive():
+                        if self.is_stopped:
+                            terminate_process(process)
+                            break
+                        t.join(0.5)
+                        if current_progress < 69.0:
+                            current_progress += 0.1
+                            self.progress.emit(current_progress)
+                    t.join(timeout=2.0)
+                finally:
+                    if self.is_stopped:
+                        terminate_process(process)
+                    for pipe in (process.stdout, process.stderr):
+                        if pipe is not None:
+                            try:
+                                pipe.close()
+                            except Exception:
+                                pass
+                    try:
+                        process.wait(timeout=2.0)
+                    except Exception:
+                        terminate_process(process)
+                    self.process = None
+
+                if self.is_stopped:
+                    return
+
                 stdout = t.stdout
                 stderr = t.stderr
-                
+
                 if process.returncode != 0:
                     raise RuntimeError(f"Inference process failed:\n{stderr}")
                     
@@ -290,17 +325,27 @@ class TopicModelDownloadWorker(QThread):
         self.model_name = model_name
         self.hf_repo = hf_repo
         self.hf_folder = hf_folder
+        self.process = None
+        self.is_stopped = False
+
+    def stop(self):
+        self.is_stopped = True
+        terminate_process(self.process)
 
     def run(self):
         downloader_script = os.path.abspath(
             os.path.join(os.path.dirname(__file__), "..", "..", "utils", "models", "downloader.py")
         )
         cmd = [sys.executable, downloader_script, self.hf_repo, self.hf_folder]
+        result = False
         try:
             self.log_msg.emit(f"Starting download for {self.model_name} ({self.hf_folder})...")
-            self.progress.emit(10)
-            process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            for line in iter(process.stdout.readline, ''):
+            self.progress.emit(-1)
+            self.process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            for line in iter(self.process.stdout.readline, ''):
+                if self.is_stopped:
+                    terminate_process(self.process)
+                    return
                 line = line.strip()
                 if not line:
                     continue
@@ -313,20 +358,39 @@ class TopicModelDownloadWorker(QThread):
                 elif line == "SUCCESS":
                     self.progress.emit(100)
                     self.log_msg.emit(f"{self.model_name} downloaded successfully.")
-                    self.finished.emit(self.model_name, True)
+                    result = True
                     return
                 elif line.startswith("ERROR:"):
                     self.log_msg.emit(f"Download error: {line}")
-                    self.finished.emit(self.model_name, False)
+                    result = False
                     return
                 else:
                     self.log_msg.emit(line)
-            process.wait()
-            if process.returncode == 0:
+            self.process.wait()
+            if self.process.returncode == 0:
                 self.progress.emit(100)
-                self.finished.emit(self.model_name, True)
+                result = True
             else:
-                self.finished.emit(self.model_name, False)
+                result = False
         except Exception as e:
-            self.log_msg.emit(f"Failed to start downloader: {e}")
-            self.finished.emit(self.model_name, False)
+            if not self.is_stopped:
+                self.log_msg.emit(f"Failed to start downloader: {e}")
+            result = False
+        finally:
+            if self.process is not None:
+                try:
+                    if self.process.stdout is not None:
+                        self.process.stdout.close()
+                except Exception:
+                    pass
+                try:
+                    if self.process.poll() is None:
+                        if self.is_stopped:
+                            terminate_process(self.process)
+                        else:
+                            self.process.wait(timeout=2.0)
+                except Exception:
+                    pass
+                self.process = None
+            if not self.is_stopped:
+                self.finished.emit(self.model_name, result)

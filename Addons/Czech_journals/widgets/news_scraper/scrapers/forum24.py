@@ -1,3 +1,4 @@
+from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import OrderedUrlSet
 import asyncio
 from typing import Set, Dict, Any, Optional
 
@@ -10,7 +11,7 @@ SCRAPER_CONFIG = {
 }
 
 async def get_front_page_links(page) -> Set[str]:
-    unique_urls = set()
+    unique_urls = OrderedUrlSet()
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
         

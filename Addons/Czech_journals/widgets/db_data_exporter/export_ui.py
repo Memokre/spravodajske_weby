@@ -13,7 +13,7 @@ from Addons.Czech_journals.widgets.common.style import style_button_primary, sty
 class SearchableChecklist(QWidget):
     changed = pyqtSignal(list)
 
-    def __init__(self, title, parent=None):
+    def __init__(self, title, parent=None, toggle_master=None, toggle_setting=None, toggle_callback=None):
         super().__init__(parent)
         self._updating = False
         self._options = []
@@ -24,6 +24,16 @@ class SearchableChecklist(QWidget):
 
         hdr = QHBoxLayout()
         hdr.setSpacing(4)
+        self.chk_enabled = None
+        if toggle_master is not None and toggle_setting:
+            self.chk_enabled = gui.checkBox(
+                None,
+                toggle_master,
+                toggle_setting,
+                "",
+                callback=toggle_callback,
+            )
+            hdr.addWidget(self.chk_enabled)
         self.lbl_title = QLabel(f"<b>{title}</b>")
         self.lbl_count = QLabel("0 / 0")
         self.lbl_count.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px;")
@@ -104,6 +114,14 @@ class SearchableChecklist(QWidget):
     def total_count(self):
         return self.list_widget.count()
 
+    def set_filtering_enabled(self, enabled):
+        self.lbl_title.setEnabled(enabled)
+        self.lbl_count.setEnabled(enabled)
+        self.btn_all.setEnabled(enabled)
+        self.btn_none.setEnabled(enabled)
+        self.search_edit.setEnabled(enabled)
+        self.list_widget.setEnabled(enabled)
+
 
 def build_export_tab_ui(tab):
     layout = QVBoxLayout()
@@ -167,9 +185,21 @@ def _build_articles_panel(tab):
 
     filter_cols = QHBoxLayout()
     filter_cols.setSpacing(10)
-    tab.list_domain = SearchableChecklist("Domains", parent=tab)
+    tab.list_domain = SearchableChecklist(
+        "Domains",
+        parent=tab,
+        toggle_master=tab.main,
+        toggle_setting="db_domains_enabled",
+        toggle_callback=tab.on_domains_toggle_changed,
+    )
     tab.list_domain.changed.connect(tab.on_domain_changed)
-    tab.list_author = SearchableChecklist("Authors", parent=tab)
+    tab.list_author = SearchableChecklist(
+        "Authors",
+        parent=tab,
+        toggle_master=tab.main,
+        toggle_setting="db_authors_enabled",
+        toggle_callback=tab.on_authors_toggle_changed,
+    )
     tab.list_author.changed.connect(tab.on_author_changed)
     filter_cols.addWidget(tab.list_domain, 1)
     filter_cols.addWidget(tab.list_author, 1)
@@ -284,6 +314,15 @@ def _build_articles_panel(tab):
         callback=tab.refresh_export_ui,
     )
     a_row2.addWidget(tab.combo_cache)
+    a_row2.addSpacing(15)
+    tab.chk_simplified_schema = gui.checkBox(
+        None,
+        tab.main,
+        "db_simplified_schema",
+        "Use simplified schema",
+    )
+    a_row2.addWidget(tab.chk_simplified_schema)
+    a_row2.addStretch()
     box_articles_filter.layout().addLayout(a_row2)
 
     l_articles.addStretch()

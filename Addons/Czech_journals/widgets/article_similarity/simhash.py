@@ -236,10 +236,14 @@ def cluster_articles(
         if len(ordered) >= min_cluster_size:
             member_items = []
             max_pair_dist = 0
+            for idx_a, m_a in enumerate(ordered):
+                h_a = records[m_a]["simhash"]
+                for m_b in ordered[idx_a + 1:]:
+                    d_ab = hamming_distance_128(h_a, records[m_b]["simhash"])
+                    if d_ab > max_pair_dist:
+                        max_pair_dist = d_ab
             for m in ordered:
                 dist = hamming_distance_128(canonical_hash, records[m]["simhash"])
-                if dist > max_pair_dist:
-                    max_pair_dist = dist
                 member_items.append({
                     "row_idx": records[m]["row_idx"],
                     "title": records[m]["title"],

@@ -109,7 +109,7 @@ class ArticleTextTab(BaseInspectorTab):
         if url_str.startswith("action:"):
             from .controller import handle_link_clicked
             handle_link_clicked(self.parent_widget, url)
-        else:
+        elif url.scheme().lower() in ("http", "https"):
             QDesktopServices.openUrl(url)
 
     def update_content(self, article_data, corpus_caps):

@@ -27,6 +27,8 @@ class SelectedEntityRowWidget(QWidget):
 
         btn_remove = QPushButton("×")
         btn_remove.setFixedSize(20, 20)
+        btn_remove.setToolTip(f"Remove {name}")
+        btn_remove.setAccessibleName(f"Remove {name}")
         btn_remove.setStyleSheet(
             f"QPushButton {{ font-size: 14px; font-weight: bold; color: {P.SLATE_300}; border: none; background: transparent; padding: 0; }}"
             f"QPushButton:hover {{ color: {P.DANGER}; }}"

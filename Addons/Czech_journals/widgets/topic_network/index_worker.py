@@ -203,7 +203,24 @@ class RelationshipIndexWorker(QThread):
 
                 unique_items = current_items
                 if len(unique_items) > self.max_items_per_article:
-                    unique_items = unique_items[:self.max_items_per_article]
+                    by_cat = {}
+                    for nm, tp in unique_items:
+                        by_cat.setdefault(tp, []).append((nm, tp))
+                    balanced = []
+                    idx_round = 0
+                    while len(balanced) < self.max_items_per_article:
+                        added = False
+                        for tp in list(by_cat.keys()):
+                            lst = by_cat[tp]
+                            if idx_round < len(lst):
+                                balanced.append(lst[idx_round])
+                                added = True
+                                if len(balanced) >= self.max_items_per_article:
+                                    break
+                        if not added:
+                            break
+                        idx_round += 1
+                    unique_items = balanced
 
                 for name, n_type in unique_items:
                     node_id = f"{n_type}::{name}"

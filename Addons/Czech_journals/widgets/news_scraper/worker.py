@@ -62,10 +62,18 @@ class MergedWorker(QThread):
                     self.update_activity()
                     self.sig_progress.emit(p)
 
+                def on_status(src, col):
+                    self.update_activity()
+                    self.sig_status.emit(src, col)
+
+                def on_data(data):
+                    self.update_activity()
+                    self.sig_partial_data.emit(data)
+
                 news_bus.subscribe(ScraperEvents.LOG, on_log)
                 news_bus.subscribe(ScraperEvents.PROGRESS, on_progress)
-                news_bus.subscribe(ScraperEvents.STATUS_CHANGE, self.sig_status.emit)
-                news_bus.subscribe(ScraperEvents.DATA_READY, self.sig_partial_data.emit)
+                news_bus.subscribe(ScraperEvents.STATUS_CHANGE, on_status)
+                news_bus.subscribe(ScraperEvents.DATA_READY, on_data)
 
                 res, stats = run_hardcoded(
                     source_names=hardcoded_sources,
@@ -81,9 +89,11 @@ class MergedWorker(QThread):
 
                 if self._timed_out:
                     if getattr(self, 'fill_from_db', False):
-                        self.sig_log.emit("<b>[TIMEOUT] Filling missing articles from database...</b>")
+                        self.sig_log.emit("[PARTIAL] Timeout reached; filling remaining quota from database...")
                     else:
-                        self.sig_log.emit("<b>[TIMEOUT] Outputting data collected prior to timeout...</b>")
+                        self.sig_log.emit("[PARTIAL] Timeout reached; outputting partial data collected prior to timeout...")
+                elif self._is_stopped:
+                    self.sig_log.emit("[PARTIAL] Scraper stopped; outputting partial data collected so far...")
 
                 if getattr(self, 'fill_from_db', False):
                     from Addons.Czech_journals.utils import database

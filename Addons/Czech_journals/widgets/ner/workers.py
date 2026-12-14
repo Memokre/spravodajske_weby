@@ -162,7 +162,9 @@ class NERInferenceWorker(QThread):
                 cats_arg = "PERSON,ORGANIZATION,LOCATION,MISC"
                 cmd = [sys.executable, worker_script, self.engine, model_path, cats_arg, str(self.lemmatize_entities), str(self.num_threads)]
 
-                process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8')
+                from Addons.Czech_journals.widgets.common.download_worker import terminate_process
+                self.process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8')
+                process = self.process
 
                 def _write_stdin():
                     try:
@@ -176,7 +178,7 @@ class NERInferenceWorker(QThread):
                             pass
                 
                 import threading
-                writer_thread = threading.Thread(target=_write_stdin)
+                writer_thread = threading.Thread(target=_write_stdin, daemon=True)
                 writer_thread.start()
 
                 stdout_data_container = []
@@ -185,44 +187,60 @@ class NERInferenceWorker(QThread):
                         stdout_data_container.append(process.stdout.read())
                     except:
                         pass
-                reader_thread = threading.Thread(target=_read_stdout)
+                reader_thread = threading.Thread(target=_read_stdout, daemon=True)
                 reader_thread.start()
 
                 worker_errors = []
-                for line in iter(process.stderr.readline, ''):
+                try:
+                    for line in iter(process.stderr.readline, ''):
+                        if self.is_stopped:
+                            terminate_process(process)
+                            return
+                        line = line.strip()
+                        if not line:
+                            continue
+                        if line.startswith("PROGRESS_NER:") or line.startswith("PROGRESS:"):
+                            try:
+                                prog_str = line.split(":", 1)[1]
+                                curr, tot = prog_str.split("/")
+                                fraction = float(curr) / float(tot)
+                                if self.lemmatize_entities:
+                                    self.progress.emit(5 + fraction * 45)
+                                else:
+                                    self.progress.emit(5 + fraction * 90)
+                            except Exception:
+                                pass
+                        elif line.startswith("PROGRESS_NORM:"):
+                            try:
+                                prog_str = line.split(":", 1)[1]
+                                curr, tot = prog_str.split("/")
+                                fraction = float(curr) / float(tot)
+                                self.progress.emit(50 + fraction * 45)
+                            except Exception:
+                                pass
+                        elif line.startswith("LOG:"):
+                            self.log_msg.emit(line[4:])
+                        else:
+                            worker_errors.append(line)
+                finally:
                     if self.is_stopped:
-                        process.terminate()
-                        return
-                    line = line.strip()
-                    if not line:
-                        continue
-                    if line.startswith("PROGRESS_NER:") or line.startswith("PROGRESS:"):
-                        try:
-                            prog_str = line.split(":", 1)[1]
-                            curr, tot = prog_str.split("/")
-                            fraction = float(curr) / float(tot)
-                            if self.lemmatize_entities:
-                                self.progress.emit(5 + fraction * 45)
-                            else:
-                                self.progress.emit(5 + fraction * 90)
-                        except Exception:
-                            pass
-                    elif line.startswith("PROGRESS_NORM:"):
-                        try:
-                            prog_str = line.split(":", 1)[1]
-                            curr, tot = prog_str.split("/")
-                            fraction = float(curr) / float(tot)
-                            self.progress.emit(50 + fraction * 45)
-                        except Exception:
-                            pass
-                    elif line.startswith("LOG:"):
-                        self.log_msg.emit(line[4:])
-                    else:
-                        worker_errors.append(line)
+                        terminate_process(process)
+                    writer_thread.join(timeout=2.0)
+                    reader_thread.join(timeout=2.0)
+                    for pipe in (process.stdout, process.stderr):
+                        if pipe is not None:
+                            try:
+                                pipe.close()
+                            except Exception:
+                                pass
+                    try:
+                        process.wait(timeout=2.0)
+                    except Exception:
+                        terminate_process(process)
+                    self.process = None
 
-                writer_thread.join()
-                reader_thread.join()
-                process.wait()
+                if self.is_stopped:
+                    return
                 if process.returncode != 0:
                     err_text = "\n".join(worker_errors)
                     raise RuntimeError(f"NER inference worker failed with code {process.returncode}\nStderr:\n{err_text}")

@@ -14,6 +14,7 @@ from Addons.Czech_journals.widgets.entity_sentiment.workers import EntitySentime
 from Addons.Czech_journals.widgets.entity_sentiment.data_processor import extract_entity_list
 from Addons.Czech_journals.widgets.sentiment.workers import SentimentDownloadWorker
 from Addons.Czech_journals.utils.models import is_sentiment_model_available
+from Addons.Czech_journals.widgets.common.download_worker import update_download_progress
 from Addons.Czech_journals.widgets.common.style import P
 
 class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
@@ -78,8 +79,19 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
         ner_cap = corpus_capabilities(self.corpus).get("features", {}).get("ner")
         return ner_cap is not None and ner_cap.status in ("present", "partial")
 
+    def _stop_running_worker(self):
+        self._run_gen = getattr(self, "_run_gen", 0) + 1
+        if self.worker is not None and self.worker.isRunning():
+            self.worker.stop()
+            if not self.worker.wait(500):
+                self.worker.terminate()
+                self.worker.wait(500)
+            self.progressBarFinished()
+        self.worker = None
+
     @Inputs.corpus
     def set_corpus(self, corpus):
+        self._stop_running_worker()
         self.corpus = corpus
         self.Warning.no_entities.clear()
         self.Error.worker_failed.clear()
@@ -258,7 +270,9 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
         self.log_activity("Downloading RobeCzech model...")
 
         self.downloader = SentimentDownloadWorker("robeczech")
-        self.downloader.progress.connect(self.download_progress.setValue)
+        self.downloader.progress.connect(
+            lambda v, bar=self.download_progress: update_download_progress(bar, v)
+        )
         self.downloader.log_msg.connect(self.log_activity)
         self.downloader.finished.connect(self.on_download_finished)
         self.downloader.start()
@@ -286,12 +300,8 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
         self.Warning.processing_warning.clear()
         self.Error.processing_error.clear()
 
-        if self.worker is not None and self.worker.isRunning():
-            self.worker.stop()
-            if not self.worker.wait(500):
-                self.worker.terminate()
-                self.worker.wait()
-            self.worker = None
+        self._stop_running_worker()
+        gen = self._run_gen
 
         self._last_applied_settings = self.get_current_settings()
         self._set_analyzing()
@@ -316,16 +326,18 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
             track_roles=self.track_roles,
             track_anaphora=self.track_anaphora
         )
-        self.worker.progress.connect(self.set_inference_progress)
+        self.worker.progress.connect(lambda v, g=gen: self.set_inference_progress(v) if g == self._run_gen else None)
         self.worker.log_msg.connect(self.log_activity)
-        self.worker.finished.connect(self.on_worker_finished)
-        self.worker.error.connect(self.on_worker_error)
+        self.worker.finished.connect(lambda et, mt, ec, g=gen: self.on_worker_finished(et, mt, ec, g))
+        self.worker.error.connect(lambda msg, g=gen: self.on_worker_error(msg, g))
         self.worker.start()
 
     def set_inference_progress(self, val):
         self.progressBarSet(val)
 
-    def on_worker_finished(self, ent_table, ment_table, enriched_corpus):
+    def on_worker_finished(self, ent_table, ment_table, enriched_corpus, gen=None):
+        if gen is not None and gen != self._run_gen:
+            return
         self.progressBarFinished()
         self._set_applied()
 
@@ -340,7 +352,9 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
             self.Outputs.mentions_data.send(None)
             self.Outputs.corpus.send(None)
 
-    def on_worker_error(self, message):
+    def on_worker_error(self, message, gen=None):
+        if gen is not None and gen != self._run_gen:
+            return
         self.progressBarFinished()
         self._set_apply_pending()
         self.log_activity(f"[C-15] ERROR: {message}")

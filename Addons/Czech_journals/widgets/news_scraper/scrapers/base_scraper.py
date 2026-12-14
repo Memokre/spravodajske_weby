@@ -5,8 +5,10 @@ from abc import ABC, abstractmethod
 from urllib.parse import urlparse
 from playwright.async_api import async_playwright, Playwright, Browser, BrowserContext, Page
 try:
-    from playwright_stealth import Stealth 
-except ImportError:
+    from playwright_stealth import Stealth
+except ImportError as _stealth_err:
+    import warnings
+    warnings.warn(f"playwright_stealth unavailable ({_stealth_err}); stealth evasion disabled.")
     Stealth = None
 
 # Resource types to block to save bandwidth
@@ -31,6 +33,35 @@ def merge_perex_body(perex: str, body: str) -> str:
         return b
     return f"{p}\n\n{b}"
 
+class OrderedUrlSet:
+    def __init__(self, items=None):
+        self._items = []
+        self._seen = set()
+        if items:
+            self.update(items)
+
+    def add(self, item: str) -> None:
+        if item not in self._seen:
+            self._seen.add(item)
+            self._items.append(item)
+
+    def update(self, items) -> None:
+        for item in items:
+            self.add(item)
+
+    def __iter__(self):
+        return iter(self._items)
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def __bool__(self) -> bool:
+        return bool(self._items)
+
+    def __contains__(self, item) -> bool:
+        return item in self._seen
+
+
 class AbstractScraper(ABC):
     """
     Unified interface for all site-specific scrapers.
@@ -48,22 +79,35 @@ class AbstractScraper(ABC):
         pass
 
     @staticmethod
+    def is_allowed_url(url: str, base_domain: str = None) -> bool:
+        try:
+            parsed = urlparse(url)
+            if parsed.scheme != "https":
+                return False
+            host = (parsed.hostname or "").lower()
+            if not host:
+                return False
+            if base_domain:
+                bd = base_domain.lower().lstrip(".")
+                if host != bd and not host.endswith("." + bd):
+                    return False
+            return True
+        except Exception:
+            return False
+
+    @staticmethod
     def is_valid_article_url(url: str, base_domain: str = None) -> bool:
         """
         Validates if a harvested URL is likely a real article.
-        Rules out common non-article patterns (tags, categories, galleries, external domains).
+        Rules out common non-text patterns (tags, categories, galleries, external domains).
         """
         try:
+            if not AbstractScraper.is_allowed_url(url, base_domain=base_domain):
+                return False
             parsed = urlparse(url)
             path = parsed.path
-            netloc = parsed.netloc
+            netloc = (parsed.hostname or "").lower()
 
-            # 1. Enforce base domain if provided
-            if base_domain:
-                if base_domain not in netloc:
-                    return False
-
-            # 2. Exclude common non-text media subdomains
             if netloc.startswith('video.') or netloc == 'premium.ikiosek.cz':
                 return False
 
@@ -173,15 +217,38 @@ class AbstractScraper(ABC):
             full_content = merge_perex_body(perex, body_text)
 
             date = ""
-            date_elem = await page.query_selector(date_selector)
-            if date_elem:
+            full_date_sel = f"{date_selector}, meta[property='article:published_time'], meta[property='og:published_time'], meta[name='pubdate']"
+            for date_elem in await page.query_selector_all(full_date_sel):
                 tag_name = await date_elem.evaluate("el => el.tagName")
+                cand = ""
                 if tag_name == "META":
-                    date = await date_elem.get_attribute("content") or ""
+                    cand = await date_elem.get_attribute("content") or ""
                 elif tag_name == "TIME":
-                    date = await date_elem.get_attribute("datetime") or ""
-                if not date:
-                    date = await date_elem.inner_text() or ""
+                    cand = await date_elem.get_attribute("datetime") or ""
+                if not cand:
+                    cand = await date_elem.inner_text() or ""
+                if cand and cand.strip():
+                    date = cand.strip()
+                    break
+            if not date:
+                try:
+                    date = await page.evaluate("""() => {
+                        for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
+                            try {
+                                const d = JSON.parse(s.textContent || '');
+                                const arr = Array.isArray(d) ? d : [d];
+                                for (const item of arr) {
+                                    if (item && item.datePublished) return String(item.datePublished);
+                                }
+                            } catch (e) {}
+                        }
+                        return '';
+                    }""") or ""
+                except Exception:
+                    date = ""
+            if not date:
+                from datetime import datetime
+                date = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
             author_names = []
             meta_author = await page.query_selector("meta[name='author'], meta[property='article:author']")
@@ -249,10 +316,14 @@ class AbstractScraper(ABC):
             import urllib.parse
             target = page.url.split("url=")[1].split("&")[0]
             decoded = urllib.parse.unquote(target)
-            try:
-                await page.goto(decoded, wait_until="domcontentloaded", timeout=60000)
-            except Exception:
-                pass
+            cur_host = (urlparse(page.url).hostname or "").lower()
+            parts = cur_host.split(".")
+            cur_base = ".".join(parts[-2:]) if len(parts) >= 2 else cur_host
+            if AbstractScraper.is_allowed_url(decoded, base_domain=cur_base):
+                try:
+                    await page.goto(decoded, wait_until="domcontentloaded", timeout=60000)
+                except Exception:
+                    pass
         return "nastaveni-souhlasu" not in page.url
 
 class BrowserManager:
@@ -270,14 +341,12 @@ class BrowserManager:
         """Initializes the global browser instance."""
         self.playwright = await async_playwright().start()
 
-        # Standard arguments for stability + Global Evasion
         launch_args = [
-            "--no-sandbox",
             "--disable-infobars",
             "--disable-dev-shm-usage",
             "--disable-extensions",
             "--disable-gpu",
-            "--disable-blink-features=AutomationControlled" 
+            "--disable-blink-features=AutomationControlled"
         ]
 
         self.browser = await self.playwright.chromium.launch(

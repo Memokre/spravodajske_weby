@@ -35,6 +35,8 @@ class ExportDialog(QDialog):
 
         btn_close = QPushButton("✕")
         btn_close.setFixedSize(24, 24)
+        btn_close.setToolTip("Close dialog")
+        btn_close.setAccessibleName("Close dialog")
         btn_close.setStyleSheet(f"""
             QPushButton {{
                 border: none;

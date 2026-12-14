@@ -18,13 +18,20 @@ def _clear_stanza_locks(res_dir):
                     pass
 
 def get_stanza_pipeline():
+    import inspect
     import stanza
     from Addons.Czech_journals.utils.models.stanza_utils import ensure_stanza_models
     res_dir = ensure_stanza_models('cs')
-    try:
-        return stanza.Pipeline('cs', dir=res_dir, processors='tokenize,pos,lemma', tokenize_no_ssplit=True, verbose=False, use_gpu=False, download_method=None)
-    except TypeError:
-        return stanza.Pipeline('cs', dir=res_dir, processors='tokenize,pos,lemma', tokenize_no_ssplit=True, verbose=False, use_gpu=False)
+    kwargs = {
+        "dir": res_dir,
+        "processors": "tokenize,pos,lemma",
+        "tokenize_no_ssplit": True,
+        "verbose": False,
+        "use_gpu": False,
+    }
+    if "download_method" in inspect.signature(stanza.Pipeline.__init__).parameters:
+        kwargs["download_method"] = None
+    return stanza.Pipeline('cs', **kwargs)
 
 def lemmatize_single_phrase(mention, nlp):
     if not mention or not mention.strip():

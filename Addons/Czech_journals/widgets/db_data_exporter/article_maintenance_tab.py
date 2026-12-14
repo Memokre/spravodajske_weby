@@ -267,11 +267,17 @@ class ArticleMaintenanceTab(QWidget):
             QMessageBox.Yes | QMessageBox.No,
         )
         if confirm == QMessageBox.Yes:
+            from Addons.Czech_journals.widgets.db_data_exporter.workers import DbDeleteArticlesWorker
             start, end = self.get_dates()
-            database.delete_articles_by_domain(selected_doms, start, end)
-            self.main.log_activity(f"Deleted articles for domains: {', '.join(selected_doms)}")
-            self.refresh_all()
-            if hasattr(self.main, "export_tab"):
-                self.main.export_tab.refresh_export_ui()
-            if hasattr(self.main, "maintenance_tab"):
-                self.main.maintenance_tab.update_storage_size_label()
+            self._del_worker = DbDeleteArticlesWorker(selected_doms, start, end)
+            self._del_worker.finished.connect(self._on_articles_deleted)
+            self._del_worker.error.connect(lambda err: self.main.log_activity(f"Delete error: {err}"))
+            self._del_worker.start()
+
+    def _on_articles_deleted(self, deleted_doms):
+        self.main.log_activity(f"Deleted articles for domains: {', '.join(deleted_doms)}")
+        self.refresh_all()
+        if hasattr(self.main, "export_tab"):
+            self.main.export_tab.refresh_export_ui()
+        if hasattr(self.main, "maintenance_tab"):
+            self.main.maintenance_tab.refresh_all_async()

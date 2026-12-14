@@ -3,7 +3,7 @@ import random
 from typing import Callable, List, Dict, Any, Optional
 import time
 
-from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import BrowserManager
+from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import AbstractScraper, BrowserManager
 from Addons.Czech_journals.utils import database
 from Addons.Czech_journals.widgets.news_scraper.event_bus import EventBus, ScraperEvents
 from Addons.Czech_journals.widgets.news_scraper.scrapers import (
@@ -30,6 +30,27 @@ SCRAPERS = {
     "Euro.cz": euro,
     "Peníze.cz": penize,
     "Forum24": forum24
+}
+
+SOURCE_BASE_DOMAINS = {
+    "Seznam Zprávy": "seznamzpravy.cz",
+    "České noviny": "ceskenoviny.cz",
+    "Novinky.cz": "novinky.cz",
+    "Echo24": "echo24.cz",
+    "iDnes": "idnes.cz",
+    "Lidovky": "lidovky.cz",
+    "Kurzy": "kurzy.cz",
+    "Denik.cz": "denik.cz",
+    "Aktuálně": "aktualne.cz",
+    "Tiscali": "tiscali.cz",
+    "ČT24": "ceskatelevize.cz",
+    "iRozhlas.cz": "irozhlas.cz",
+    "E15.cz": "e15.cz",
+    "Parlamentní Listy": "parlamentnilisty.cz",
+    "Hospodářské noviny": "hn.cz",
+    "Euro.cz": "euro.cz",
+    "Peníze.cz": "penize.cz",
+    "Forum24": "forum24.cz",
 }
 
 def get_available_sources() -> List[str]:
@@ -126,6 +147,15 @@ async def _run_round_robin(
         if event_bus:
             event_bus.publish(event_type, *args, **kwargs)
 
+    last_data_emit = 0.0
+
+    def emit_data_throttled(force=False):
+        nonlocal last_data_emit
+        now = time.time()
+        if force or (now - last_data_emit) >= 2.0:
+            last_data_emit = now
+            emit(ScraperEvents.DATA_READY, list(all_results))
+
     def update_status(name, color):
         statuses[name] = color
         emit(ScraperEvents.STATUS_CHANGE, name, color)
@@ -194,8 +224,22 @@ async def _run_round_robin(
                 try:
                     ctx = await get_or_create_context(name, config)
                     page = await ctx.new_page()
-                    raw_links = await asyncio.wait_for(module.get_front_page_links(page), timeout=35.0)
-                    raw_list = list(raw_links)
+                    harvest_task = asyncio.create_task(module.get_front_page_links(page))
+                    deadline = time.time() + 35.0
+                    while not harvest_task.done():
+                        if stop_check() or time.time() >= deadline:
+                            harvest_task.cancel()
+                            try:
+                                await harvest_task
+                            except (asyncio.CancelledError, Exception):
+                                pass
+                            if stop_check():
+                                return
+                            raise asyncio.TimeoutError()
+                        await asyncio.sleep(0.25)
+                    raw_links = harvest_task.result()
+                    base_dom = SOURCE_BASE_DOMAINS.get(name)
+                    raw_list = [u for u in raw_links if AbstractScraper.is_valid_article_url(u, base_domain=base_dom)]
                     emit(ScraperEvents.LOG, f"[{name}] Found {len(raw_list)} links on front page.")
 
                     if not raw_list:
@@ -214,7 +258,7 @@ async def _run_round_robin(
                             if db_take:
                                 results_by_source[name].extend(db_take)
                                 all_results.extend(db_take)
-                                emit(ScraperEvents.DATA_READY, list(all_results))
+                                emit_data_throttled()
                         else:
                             cached_by_url = {d['url']: d for d in found_data if 'url' in d}
                             final_queue = [cached_by_url[u] if u in cached_by_url else u for u in raw_list]
@@ -268,15 +312,24 @@ async def _run_round_robin(
             emit(ScraperEvents.LOG, f"=== PHASE 2: SCRAPING {total_items_to_process} ARTICLES (Max Workers: {max_workers}) ===")
 
             cooldowns = {name: 0.0 for name in source_names}
+            consec_failures = {name: 0 for name in source_names}
+            MAX_CONSEC_FAILURES = 5
             active_tasks = set()
 
             async def worker_task(name, url, config, module):
+                failed_this = False
                 try:
                     page = None
                     try:
                         ctx = await get_or_create_context(name, config)
                         page = await ctx.new_page()
                         data = await asyncio.wait_for(module.scrape_article(page, url), timeout=25.0)
+                        base_dom = SOURCE_BASE_DOMAINS.get(name)
+                        if page.url and page.url != "about:blank" and not AbstractScraper.is_allowed_url(page.url, base_domain=base_dom):
+                            emit(ScraperEvents.LOG, f"[{name}] Dropped (Redirected outside allowed domain): {page.url[:60]}")
+                            emit(ScraperEvents.ARTICLE_FAILED, name, url)
+                            failed_this = True
+                            return
                         data = clean_article_boilerplate(data, scraper_module=module)
                         is_valid, reason = is_valid_article(data, scraper_module=module)
                         if is_valid:
@@ -287,23 +340,28 @@ async def _run_round_robin(
                                 data["source"] = normalized_source
                             saved = await asyncio.to_thread(database.save_article, data)
                             if saved:
+                                consec_failures[name] = 0
                                 results_by_source[name].append(data)
                                 all_results.append(data)
                                 emit(ScraperEvents.PROGRESS, min(100.0, (len(all_results) / total_progress_target) * 100))
                                 emit(ScraperEvents.LOG, f"[{name}] Saved: {data.get('title', 'Unknown')[:30]}...")
-                                emit(ScraperEvents.DATA_READY, list(all_results))
+                                emit_data_throttled()
                             else:
                                 emit(ScraperEvents.LOG, f"[{name}] Skipped (Not saved to DB): {url[:40]}...")
                                 emit(ScraperEvents.ARTICLE_FAILED, name, url)
+                                failed_this = True
                         else:
                             emit(ScraperEvents.LOG, f"[{name}] Dropped (Invalid: {reason}): {url[:40]}...")
                             emit(ScraperEvents.ARTICLE_FAILED, name, url)
+                            failed_this = True
                     except asyncio.TimeoutError:
                         emit(ScraperEvents.LOG, f"[{name}] Scrape Timeout (25s): {url[:40]}...")
                         emit(ScraperEvents.ARTICLE_FAILED, name, url)
+                        failed_this = True
                     except Exception as e:
                         emit(ScraperEvents.LOG, f"[{name}] Scrape Error: {e}")
                         emit(ScraperEvents.ARTICLE_FAILED, name, url)
+                        failed_this = True
                         if "closed" in str(e).lower():
                             await reset_context(name)
                     finally:
@@ -314,8 +372,18 @@ async def _run_round_robin(
                                 pass
                 except Exception as critical_e:
                     emit(ScraperEvents.LOG, f"[{name}] Critical Worker Error: {critical_e}")
+                    failed_this = True
                 finally:
-                    cooldowns[name] = time.time() + random.uniform(1.0, 3.0)
+                    if failed_this:
+                        consec_failures[name] = consec_failures.get(name, 0) + 1
+                        if consec_failures[name] >= MAX_CONSEC_FAILURES:
+                            if queues.get(name):
+                                queues[name].clear()
+                            update_status(name, "red")
+                            emit(ScraperEvents.LOG, f"[{name}] Circuit breaker tripped after {MAX_CONSEC_FAILURES} consecutive failures; skipping remaining URLs.")
+                        cooldowns[name] = time.time() + min(60.0, (2 ** consec_failures[name]) * random.uniform(1.0, 2.0))
+                    else:
+                        cooldowns[name] = time.time() + random.uniform(1.0, 3.0)
 
             while any(len(queues.get(s, [])) > 0 for s in source_names) or active_tasks:
                 if stop_check():
@@ -377,7 +445,7 @@ async def _run_round_robin(
                         all_results.append(item)
                         emit(ScraperEvents.PROGRESS, min(100.0, (len(all_results) / total_progress_target) * 100))
                         emit(ScraperEvents.LOG, f"[{best_name}] Retrieved from DB: {item.get('title', 'Unknown')[:30]}...")
-                        emit(ScraperEvents.DATA_READY, list(all_results))
+                        emit_data_throttled()
                         cooldowns[best_name] = time.time() + 0.1
                     else:
                         module = SCRAPERS[best_name]
@@ -421,9 +489,14 @@ async def _run_round_robin(
     except Exception as e:
         emit(ScraperEvents.LOG, f"Orchestrator Critical Error: {e}")
     finally:
-        for task in active_tasks:
-            if not task.done():
-                task.cancel()
+        pending = [t for t in active_tasks if not t.done()]
+        for task in pending:
+            task.cancel()
+        if pending:
+            try:
+                await asyncio.gather(*pending, return_exceptions=True)
+            except Exception:
+                pass
         for ctx in list(contexts.values()):
             try:
                 await ctx.close()

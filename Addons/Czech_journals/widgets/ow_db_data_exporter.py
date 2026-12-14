@@ -46,8 +46,9 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
     db_limit_enabled = Setting(True, schema_only=True)
     db_timeframe_enabled = Setting(True, schema_only=True)
     db_timeframe_mode = Setting(0, schema_only=True)
-    db_spin_year = Setting(datetime.datetime.now().year, schema_only=True)
-    db_combo_month = Setting(datetime.datetime.now().month - 1, schema_only=True)
+    settings_version = 1
+    db_spin_year = Setting(0, schema_only=True)
+    db_combo_month = Setting(-1, schema_only=True)
     db_date_newer = Setting("", schema_only=True)
     db_date_older = Setting("", schema_only=True)
     db_date_from = Setting("", schema_only=True)
@@ -58,6 +59,9 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
     db_selected_domains = Setting([], schema_only=True)
     db_selected_authors = Setting([], schema_only=True)
     db_allow_coauthors = Setting(True, schema_only=True)
+    db_domains_enabled = Setting(True, schema_only=True)
+    db_authors_enabled = Setting(True, schema_only=True)
+    db_simplified_schema = Setting(True, schema_only=True)
     db_last_n_days = Setting(7, schema_only=True)
     startup_export = Setting(False, schema_only=True)
     startup_settings = Setting({}, schema_only=True)
@@ -72,6 +76,11 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
 
     def __init__(self):
         super().__init__()
+        now = datetime.datetime.now()
+        if not getattr(self, "db_spin_year", 0):
+            self.db_spin_year = now.year
+        if getattr(self, "db_combo_month", -1) < 0:
+            self.db_combo_month = now.month - 1
 
         self.main_h_layout.setStretchFactor(self.controls_panel, 3)
         self.main_h_layout.setStretchFactor(self.log_panel, 1)
@@ -112,17 +121,15 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
         QTimer.singleShot(1000, self.check_startup_export)
 
     def _preload_db_tabs(self):
-        self.maintenance_tab.update_storage_size_label()
-        self.maintenance_tab.refresh_old_cache_count()
-        self.maintenance_tab.refresh_old_tagged_count()
+        if not getattr(self.maintenance_tab, "loaded", False):
+            self.maintenance_tab.refresh_all_async()
         if not getattr(self.article_maintenance_tab, "loaded", False):
             self.article_maintenance_tab.refresh_all()
 
     def on_tab_changed(self, index):
         if index == 1:
-            self.maintenance_tab.update_storage_size_label()
-            self.maintenance_tab.refresh_old_cache_count()
-            self.maintenance_tab.refresh_old_tagged_count()
+            if not getattr(self.maintenance_tab, "loaded", False):
+                self.maintenance_tab.refresh_all_async()
         elif index == 2:
             if not self.article_maintenance_tab.loaded:
                 self.article_maintenance_tab.refresh_all()
@@ -160,12 +167,16 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
             return
         self.Warning.empty_corpus.clear()
 
+        simplified = bool(getattr(self, "db_simplified_schema", True))
         for row in data_list:
             if not row.get('date_published'):
                 row['date_published'] = row.get('date') or row.get('scraped_at') or row.get('created') or ''
             for key in list(row.keys()):
                 if key in ('date', 'date_published', 'scraped_at'):
                     row[key] = funcs.to_unix_timestamp(row[key])
+            if simplified:
+                row.pop('scraped_at', None)
+                row.pop('tagged_content', None)
 
         try:
             corpus = funcs.transform_to_corpus(data_list)
@@ -184,8 +195,10 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
             self.log_activity(f"Orange Output Error: {e}")
 
     def onDeleteWidget(self):
-        if hasattr(self, "export_tab") and self.export_tab:
-            self.export_tab.stop_workers()
+        for tab_attr in ("export_tab", "maintenance_tab", "article_maintenance_tab", "stats_tab"):
+            tab = getattr(self, tab_attr, None)
+            if tab is not None and hasattr(tab, "stop_workers"):
+                tab.stop_workers()
         self.stop_worker("_startup_worker")
         super().onDeleteWidget()
 

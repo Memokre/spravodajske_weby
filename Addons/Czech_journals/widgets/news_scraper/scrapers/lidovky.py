@@ -1,3 +1,4 @@
+from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import OrderedUrlSet
 import asyncio
 from typing import Set, Dict, Any, Optional
 from datetime import datetime, timedelta
@@ -51,7 +52,7 @@ async def _handle_consent(page):
     return await AbstractScraper.handle_mafra_consent(page, MAFRA_CONSENT_COOKIES)
 
 async def get_front_page_links(page) -> Set[str]:
-    unique_urls = set()
+    unique_urls = OrderedUrlSet()
     try:
         try:
             await page.context.add_cookies(MAFRA_CONSENT_COOKIES)

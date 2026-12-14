@@ -104,11 +104,7 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
                 self.pos_worker.wait()
             self.pos_worker = None
         if self.worker and self.worker.isRunning():
-            self.worker.stop()
-            if not self.worker.wait(500):
-                self.worker.terminate()
-                self.worker.wait()
-            self.worker = None
+            self.stop_worker("worker")
 
     def _on_pos_selection_changed(self, active_list):
         self.selected_pos_tags = list(active_list)
@@ -186,11 +182,7 @@ class OWCorpusCleaner(CzechJournalsBaseWidget):
         self.apply_btn.setText("APPLY FILTER")
 
         if self.worker and self.worker.isRunning():
-            self.worker.stop()
-            if not self.worker.wait(500):
-                self.worker.terminate()
-                self.worker.wait()
-            self.worker = None
+            self.stop_worker("worker")
 
         settings = {
             "selected_pos": list(self.selected_pos_tags),

@@ -52,7 +52,7 @@ def extract_and_update_settings(corpus, current_settings, topic_memory=None, is_
     stale_removed = len(updated_settings) < len(current_settings)
 
     for t_name, vals in values_per_topic.items():
-        med = float(np.median(vals)) if vals else 0.50
+        med = float(np.median(vals)) if vals else 0.0
 
         if t_name not in updated_settings:
             if t_name in updated_memory:
@@ -284,6 +284,8 @@ def build_topic_ui_rows(widget):
             ghost_layout.addStretch()
 
             btn_forget = QPushButton("×")
+            btn_forget.setToolTip(f"Remove saved rule for {topic}")
+            btn_forget.setAccessibleName(f"Remove saved rule for {topic}")
 
             btn_forget.setStyleSheet(
                 f"font-size: 9px; padding: 2px 6px; border: 1px solid {P.SLATE_200}; "

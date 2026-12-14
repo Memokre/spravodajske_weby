@@ -1,5 +1,6 @@
 import re
 import json
+import html as _html_mod
 from Addons.Czech_journals.widgets.common.style import P
 
 def get_topic_sort_id(topic):
@@ -132,9 +133,9 @@ def generate_topics_table_html(topics_to_render, sort_column, sort_reverse, use_
     html += "</tr>"
 
     for idx, topic in enumerate(topics_to_render):
-        name = topic.get("name", "Unknown")
+        name = _html_mod.escape(str(topic.get("name", "Unknown")))
         prob = topic.get("prob")
-        id_str = get_topic_id_display(topic)
+        id_str = _html_mod.escape(str(get_topic_id_display(topic)))
         row_bg = P.SLATE_100 if idx % 2 == 0 else P.WHITE
 
         total_count = sum(kw.get("weight", 0.0) for kw in topic.get("keywords", []))
@@ -157,7 +158,7 @@ def generate_topics_table_html(topics_to_render, sort_column, sort_reverse, use_
         if active_words:
             keywords_html = ""
             for kw in active_words:
-                word = kw.get("word", "")
+                word = _html_mod.escape(str(kw.get("word", "")))
                 weight = kw.get("weight", 0.0)
                 keywords_html += f"<span class='keyword-box'>{word} <span class='keyword-weight'>({weight:.2f})</span></span>"
         else:

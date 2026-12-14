@@ -68,6 +68,7 @@ class DynamicThemesWorker(QThread):
         baseline_top_broad=7,
         baseline_min_anchors=1,
         baseline_min_total=3,
+        baseline_match_similarity=0.30,
     ):
         super().__init__()
         self.target_corpus = target_corpus
@@ -94,6 +95,7 @@ class DynamicThemesWorker(QThread):
         self.baseline_top_broad = baseline_top_broad
         self.baseline_min_anchors = baseline_min_anchors
         self.baseline_min_total = baseline_min_total
+        self.baseline_match_similarity = baseline_match_similarity
         self._is_stopped = False
 
     def stop(self):
@@ -276,6 +278,7 @@ class DynamicThemesWorker(QThread):
                 baseline_top_broad=self.baseline_top_broad,
                 baseline_min_anchors=self.baseline_min_anchors,
                 baseline_min_total=self.baseline_min_total,
+                baseline_match_similarity=self.baseline_match_similarity,
                 progress_cb=self.progress.emit,
             )
             self.progress.emit(100)

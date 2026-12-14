@@ -94,8 +94,8 @@ def vectorize_tfidf(baseline_texts, target_texts, baseline_ners=None, target_ner
     if n_target == 0:
         return None, None, None
 
-    combined = list(baseline_texts) + list(target_texts)
-    min_df = 2 if len(combined) >= 5 else 1
+    fit_count = n_base if n_base > 0 else n_target
+    min_df = 2 if fit_count >= 5 else 1
     vectorizer = TfidfVectorizer(
         ngram_range=(1, 2),
         sublinear_tf=True,
@@ -105,7 +105,12 @@ def vectorize_tfidf(baseline_texts, target_texts, baseline_ners=None, target_ner
         stop_words=list(_CZECH_STOPS),
     )
     try:
-        mat_text = vectorizer.fit_transform(combined)
+        if n_base > 0:
+            mat_b_text = normalize(vectorizer.fit_transform(baseline_texts), norm="l2", axis=1, copy=False)
+            mat_t_text = normalize(vectorizer.transform(target_texts), norm="l2", axis=1, copy=False)
+        else:
+            mat_b_text = None
+            mat_t_text = normalize(vectorizer.fit_transform(target_texts), norm="l2", axis=1, copy=False)
     except ValueError:
         vectorizer = TfidfVectorizer(
             ngram_range=(1, 2),
@@ -114,9 +119,12 @@ def vectorize_tfidf(baseline_texts, target_texts, baseline_ners=None, target_ner
             max_features=25000,
             token_pattern=r"(?u)\b\w+\b",
         )
-        mat_text = vectorizer.fit_transform(combined)
-
-    mat_text = normalize(mat_text, norm="l2", axis=1, copy=False)
+        if n_base > 0:
+            mat_b_text = normalize(vectorizer.fit_transform(baseline_texts), norm="l2", axis=1, copy=False)
+            mat_t_text = normalize(vectorizer.transform(target_texts), norm="l2", axis=1, copy=False)
+        else:
+            mat_b_text = None
+            mat_t_text = normalize(vectorizer.fit_transform(target_texts), norm="l2", axis=1, copy=False)
 
     has_ner = (
         ner_weight > 0.0
@@ -125,31 +133,40 @@ def vectorize_tfidf(baseline_texts, target_texts, baseline_ners=None, target_ner
     )
     if has_ner:
         b_ners = list(baseline_ners) if baseline_ners else [""] * n_base
-        combined_ners = b_ners + list(target_ners)
+        ner_fit_docs = b_ners if (n_base > 0 and any(b_ners)) else list(target_ners)
         vec_ner = TfidfVectorizer(
             ngram_range=(1, 1),
             sublinear_tf=True,
-            min_df=min_df,
+            min_df=min_df if len(ner_fit_docs) >= 5 else 1,
             max_features=15000,
             token_pattern=r"(?u)\S+",
             lowercase=False,
         )
         try:
-            mat_ner = normalize(vec_ner.fit_transform(combined_ners), norm="l2", axis=1, copy=False)
+            vec_ner.fit(ner_fit_docs)
             alpha = max(0.1, min(1.0, 1.0 - float(ner_weight)))
-            mat = normalize(
-                hstack([mat_text * math.sqrt(alpha), mat_ner * math.sqrt(1.0 - alpha)]).tocsr(),
+            mat_t_ner = normalize(vec_ner.transform(target_ners), norm="l2", axis=1, copy=False)
+            T = normalize(
+                hstack([mat_t_text * math.sqrt(alpha), mat_t_ner * math.sqrt(1.0 - alpha)]).tocsr(),
                 norm="l2",
                 axis=1,
                 copy=False,
             )
+            if mat_b_text is not None:
+                mat_b_ner = normalize(vec_ner.transform(b_ners), norm="l2", axis=1, copy=False)
+                B = normalize(
+                    hstack([mat_b_text * math.sqrt(alpha), mat_b_ner * math.sqrt(1.0 - alpha)]).tocsr(),
+                    norm="l2",
+                    axis=1,
+                    copy=False,
+                )
+            else:
+                B = None
         except ValueError:
-            mat = mat_text
+            B, T = mat_b_text, mat_t_text
     else:
-        mat = mat_text
+        B, T = mat_b_text, mat_t_text
 
-    B = mat[:n_base] if n_base > 0 else None
-    T = mat[n_base:]
     return B, T, vectorizer
 
 
@@ -157,41 +174,41 @@ def _online_centroid_clustering(T, cluster_threshold):
     n, d = T.shape
     labels = np.full(n, -1, dtype=int)
     cap = min(n, 256)
-    c_dense = np.zeros((cap, d), dtype=np.float32)
-    counts = np.zeros(cap, dtype=np.int32)
+    c_sum = np.zeros((cap, d), dtype=np.float32)
+    c_norm = np.zeros((cap, d), dtype=np.float32)
     n_c = 0
-    for i in range(n):
+    rng = np.random.RandomState(42)
+    order = rng.permutation(n)
+    for i in order:
         vec = T[i]
         vec_d = vec.toarray().ravel().astype(np.float32) if issparse(vec) else np.asarray(vec, dtype=np.float32).ravel()
+        if float(np.linalg.norm(vec_d)) <= 1e-12:
+            continue
         if n_c == 0:
-            c_dense[0] = vec_d
-            counts[0] = 1
+            c_sum[0] = vec_d
+            c_norm[0] = vec_d
             labels[i] = 0
             n_c = 1
             continue
-        sims = c_dense[:n_c] @ vec_d
+        sims = c_norm[:n_c] @ vec_d
         best_idx = int(np.argmax(sims))
         if float(sims[best_idx]) >= cluster_threshold:
-            k_count = int(counts[best_idx])
-            updated = (c_dense[best_idx] * k_count + vec_d) / float(k_count + 1)
-            norm = float(np.linalg.norm(updated))
-            if norm > 0.0:
-                updated /= norm
-            c_dense[best_idx] = updated
-            counts[best_idx] = k_count + 1
+            c_sum[best_idx] += vec_d
+            norm = float(np.linalg.norm(c_sum[best_idx]))
+            c_norm[best_idx] = (c_sum[best_idx] / norm) if norm > 0.0 else c_sum[best_idx]
             labels[i] = best_idx
         else:
             if n_c >= cap:
                 new_cap = cap * 2
-                new_dense = np.zeros((new_cap, d), dtype=np.float32)
-                new_dense[:n_c] = c_dense[:n_c]
-                c_dense = new_dense
-                new_counts = np.zeros(new_cap, dtype=np.int32)
-                new_counts[:n_c] = counts[:n_c]
-                counts = new_counts
+                new_sum = np.zeros((new_cap, d), dtype=np.float32)
+                new_sum[:n_c] = c_sum[:n_c]
+                c_sum = new_sum
+                new_norm = np.zeros((new_cap, d), dtype=np.float32)
+                new_norm[:n_c] = c_norm[:n_c]
+                c_norm = new_norm
                 cap = new_cap
-            c_dense[n_c] = vec_d
-            counts[n_c] = 1
+            c_sum[n_c] = vec_d
+            c_norm[n_c] = vec_d
             labels[i] = n_c
             n_c += 1
     return labels
@@ -223,6 +240,16 @@ def score_novelty(C, B, top_m=5, chunk_size=50000):
     k = C.shape[0]
     if B is None or B.shape[0] == 0 or k == 0:
         return np.full(k, np.nan, dtype=float)
+
+    if issparse(B):
+        b_norms = np.asarray(B.multiply(B).sum(axis=1)).ravel()
+    else:
+        b_norms = np.sum(np.asarray(B) ** 2, axis=1)
+    nz_mask = b_norms > 1e-12
+    if not np.any(nz_mask):
+        return np.full(k, np.nan, dtype=float)
+    if not np.all(nz_mask):
+        B = B[nz_mask]
 
     n_b = B.shape[0]
     eff_m = min(max(1, int(top_m)), n_b)
@@ -291,18 +318,12 @@ def label_cluster_contrastive(cluster_texts, baseline_counts, n_baseline_tokens)
         ranked = cluster_counts.most_common(25)
         return _select_non_overlapping_terms(ranked)
 
-    total_prior = 0
-    prior_counts = {}
-    for term, c_k in cluster_counts.items():
-        p = c_k + baseline_counts.get(term, 0)
-        prior_counts[term] = p
-        total_prior += p
-    alpha_0 = max(1.0, float(total_prior))
+    alpha_0 = max(1.0, float(n_baseline_tokens))
 
     z_scores = []
     for term, y_k in cluster_counts.items():
         y_b = baseline_counts.get(term, 0)
-        a_w = float(prior_counts[term])
+        a_w = max(1.0, float(y_b))
         num_k = y_k + a_w
         den_k = max(1e-9, (n_k + alpha_0) - num_k)
         num_b = y_b + a_w
@@ -459,9 +480,11 @@ def _build_confidence_baseline_matches(
     T,
     B,
     vectorizer,
+    C=None,
+    min_cos_sim=0.30,
     target_titles=None,
     baseline_titles=None,
-    min_conf=0.40,
+    min_conf=0.35,
     max_matches_per_theme=30,
     progress_cb=None,
     prog_start=52,
@@ -504,6 +527,7 @@ def _build_confidence_baseline_matches(
             for t in baseline_titles
         ]
 
+    sim_matrix = (C @ B.T).toarray() if C is not None else None
     rules_by_orig = {}
     matches_by_orig = {}
     n_surv = max(1, len(surviving))
@@ -557,6 +581,7 @@ def _build_confidence_baseline_matches(
         if not profile:
             continue
 
+        anchors = {item[1] for item in profile[:3]}
         rules_by_orig[idx_orig] = {
             "anchors": [item[1] for item in profile[:5]],
             "broad": [item[1] for item in profile[5:]],
@@ -571,23 +596,30 @@ def _build_confidence_baseline_matches(
             for b_i in _get_stem_b_rows(st):
                 cand_hits[b_i].append((w, st, idf_v))
 
+        cos_row = sim_matrix[idx_orig] if sim_matrix is not None else None
         scored_base = []
         for b_i, hits in cand_hits.items():
+            cos_sim = float(cos_row[b_i]) if cos_row is not None else 1.0
+            if cos_row is not None and cos_sim < min_cos_sim:
+                continue
             if len(hits) < 2:
+                continue
+            if not any(h[1] in anchors for h in hits):
                 continue
             matched_w = sum(h[0] for h in hits)
             recall = min(1.0, matched_w / top_weight_sum)
-            max_idf = max(h[2] for h in hits)
-            specificity = max(0.0, min(1.0, (max_idf - 3.5) / 4.0))
+            mean_idf = sum(h[2] for h in hits) / len(hits)
+            specificity = max(0.0, min(1.0, (mean_idf - 3.0) / 4.0))
             if base_title_stems is not None and b_i < len(base_title_stems):
                 b_t_st = base_title_stems[b_i]
                 title_hits = sum(1 for _, st, _ in hits if st in b_t_st)
                 title_ratio = min(1.0, title_hits / 2.0)
-                conf = specificity * (0.75 * recall + 0.25 * title_ratio)
+                lex_conf = specificity * (0.75 * recall + 0.25 * title_ratio)
             else:
-                conf = specificity * recall
+                lex_conf = specificity * recall
+            conf = (0.5 * lex_conf + 0.5 * cos_sim) if cos_row is not None else lex_conf
             if conf >= min_conf:
-                scored_base.append((b_i, conf))
+                scored_base.append((b_i, cos_sim if cos_row is not None else conf))
 
         scored_base.sort(key=lambda x: -x[1])
         if scored_base:
@@ -628,6 +660,7 @@ def run_dynamic_themes(
     baseline_top_broad=7,
     baseline_min_anchors=1,
     baseline_min_total=3,
+    baseline_match_similarity=0.30,
     progress_cb=None,
 ):
     def _emit_prog(val):
@@ -647,12 +680,21 @@ def run_dynamic_themes(
         ner_weight=ner_weight,
     )
     _emit_prog(44)
-    raw_labels = cluster_target_vectors(T, cluster_threshold=cluster_threshold)
-    _emit_prog(48)
-
+    if issparse(T):
+        t_norms = np.asarray(T.multiply(T).sum(axis=1)).ravel()
+    else:
+        t_norms = np.sum(np.asarray(T) ** 2, axis=1)
+    nz_target_idx = [i for i in range(n_t) if t_norms[i] > 1e-12]
+    zero_target_idx = [i for i in range(n_t) if t_norms[i] <= 1e-12]
     clusters_by_raw = {}
-    for idx, raw_id in enumerate(raw_labels):
-        clusters_by_raw.setdefault(int(raw_id), []).append(idx)
+    if nz_target_idx:
+        raw_labels = cluster_target_vectors(T[nz_target_idx], cluster_threshold=cluster_threshold)
+        for pos, raw_id in enumerate(raw_labels):
+            if int(raw_id) >= 0:
+                clusters_by_raw.setdefault(int(raw_id), []).append(nz_target_idx[pos])
+            else:
+                zero_target_idx.append(nz_target_idx[pos])
+    _emit_prog(48)
 
     has_baseline = B is not None and B.shape[0] > 0
     if has_baseline:
@@ -695,7 +737,7 @@ def run_dynamic_themes(
     _emit_prog(50)
 
     surviving = []
-    outlier_members = []
+    outlier_members = list(zero_target_idx)
     for raw_id, member_indices in clusters_by_raw.items():
         sources = {
             str(target_sources[i]).strip()
@@ -733,6 +775,7 @@ def run_dynamic_themes(
         s.lower() for s in (append_baseline_statuses or ("ongoing", "resurfacing", "decaying"))
     }
     matched_base_by_orig = {}
+    sim_matrix = (C @ B.T).toarray() if C is not None else None
     rules_by_orig = {}
     if append_baseline_related and has_baseline and centroid_rows and B is not None:
         matched_base_by_orig, rules_by_orig = _build_confidence_baseline_matches(
@@ -740,6 +783,8 @@ def run_dynamic_themes(
             T=T,
             B=B,
             vectorizer=vectorizer,
+            C=C,
+            min_cos_sim=baseline_match_similarity,
             target_titles=target_titles,
             baseline_titles=baseline_titles,
             progress_cb=progress_cb,
@@ -846,7 +891,7 @@ def run_dynamic_themes(
             for i in member_indices:
                 for tok in target_ners[i].split():
                     ner_counter[tok] += 1
-        top_ners = ", ".join(ent.replace("_", " ").title() for ent, _ in ner_counter.most_common())
+        top_ners = ", ".join(ent.replace("_", " ") for ent, _ in ner_counter.most_common())
 
         theme_baseline_members = []
         if append_this_theme and baseline_indices:

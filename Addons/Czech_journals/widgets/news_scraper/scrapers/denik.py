@@ -1,3 +1,4 @@
+from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import OrderedUrlSet
 import asyncio
 import re
 from datetime import datetime, timedelta
@@ -54,7 +55,7 @@ def _parse_cz_date(text: str) -> str:
 
 async def get_front_page_links(page) -> Set[str]:
     """Sběr všech dostupných odkazů s dynamickým scrollováním."""
-    unique_urls = set()
+    unique_urls = OrderedUrlSet()
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="networkidle", timeout=60000)
         await _handle_consent(page)

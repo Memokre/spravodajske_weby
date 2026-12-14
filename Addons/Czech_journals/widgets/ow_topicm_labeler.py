@@ -24,6 +24,7 @@ from Addons.Czech_journals.utils.models import (
     discover_topic_models,
     is_model_downloaded
 )
+from Addons.Czech_journals.widgets.common.download_worker import update_download_progress
 from Addons.Czech_journals.widgets.common.style import P
 
 WIDGETS_DIR = os.path.dirname(__file__)
@@ -46,6 +47,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
     height = 500
 
     model_idx = Setting(0, schema_only=True)
+    model_key = Setting("", schema_only=True)
     threshold = Setting(15, schema_only=True)
     include_sidetopics = Setting(True, schema_only=True)
     is_multi = Setting(True, schema_only=True)
@@ -79,6 +81,14 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
 
         self.discovered_models = discover_topic_models()
         self.available_models = [m["model_name"] if isinstance(m, dict) else m for m in self.discovered_models] if self.discovered_models else ["LDA", "CTM", "PAM", "Word2Vec", "GloVe"]
+        if self.model_key and self.model_key in self.available_models:
+            self.model_idx = self.available_models.index(self.model_key)
+        else:
+            if self.available_models and not (0 <= self.model_idx < len(self.available_models)):
+                self.Warning.no_text("Saved topic model index was out of range; reset to default.")
+                self.model_idx = 0
+            if self.available_models:
+                self.model_key = self.available_models[self.model_idx]
 
         box = gui.widgetBox(self.controls_panel, "Topic Model Settings")
 
@@ -188,6 +198,8 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
             self.apply_btn.setEnabled(False)
 
     def on_model_changed(self):
+        if self.available_models and 0 <= self.model_idx < len(self.available_models):
+            self.model_key = self.available_models[self.model_idx]
         self.update_model_status_ui()
         self.on_setting_changed()
 
@@ -205,7 +217,9 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         self.status_lbl.setText(f'<span style="color: {P.INFO}; font-size: 13px;">●</span> Downloading {model_name} from Hugging Face...')
 
         self.downloader = TopicModelDownloadWorker(model_name, hf_repo, hf_folder)
-        self.downloader.progress.connect(self.download_progress.setValue)
+        self.downloader.progress.connect(
+            lambda v, bar=self.download_progress: update_download_progress(bar, v)
+        )
         self.downloader.log_msg.connect(self.log_activity)
         self.downloader.finished.connect(self.on_download_finished)
         self.downloader.start()
@@ -328,8 +342,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
 
         if self.worker and self.worker.isRunning():
             self.log_activity("Stopping previous process...")
-            self.worker.terminate()
-            self.worker.wait()
+            self.stop_worker("worker")
 
         self.apply_btn.setEnabled(False)
         self.progressBarInit()

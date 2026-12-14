@@ -1,4 +1,5 @@
 from datetime import datetime
+import html
 from AnyQt.QtWidgets import QWidget, QVBoxLayout, QTextEdit
 from AnyQt.QtCore import Qt
 from Orange.widgets import gui
@@ -19,6 +20,7 @@ class LogTab(QWidget):
         # UI Setup
         self.debug_text = QTextEdit()
         self.debug_text.setReadOnly(True)
+        self.debug_text.document().setMaximumBlockCount(2000)
         self.debug_text.setStyleSheet(
             f"background-color: {P.SLATE_100}; color: {P.SLATE_800}; font-family: monospace;"
         )
@@ -31,7 +33,7 @@ class LogTab(QWidget):
         """Appends message to the log window with timestamp."""
 
         timestamp = datetime.now().strftime("%H:%M:%S")
-        self.debug_text.append(f"<b>[{timestamp}]</b> {message}")
+        self.debug_text.append(f"<b>[{timestamp}]</b> {html.escape(str(message))}")
         
         # Auto-scroll and force refresh
         self.debug_text.ensureCursorVisible()

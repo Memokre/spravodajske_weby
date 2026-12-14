@@ -7,7 +7,10 @@ from AnyQt.QtWidgets import (
     QComboBox, QSpinBox
 )
 from AnyQt.QtCore import Qt, QTimer
-from AnyQt.QtWebEngineWidgets import QWebEngineView
+try:
+    from AnyQt.QtWebEngineWidgets import QWebEngineView
+except ImportError:
+    QWebEngineView = None
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets.settings import Setting
@@ -400,6 +403,8 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
             s_id = s["id"]
             row = QWidget()
             row.setCursor(Qt.PointingHandCursor)
+            row.setFocusPolicy(Qt.StrongFocus)
+            row.setAccessibleName(s["name"])
             is_selected = (self.selected_series_id == s_id)
             if is_selected:
                 row.setStyleSheet(f"QWidget {{ background-color: {P.SLATE_200}; border: 1px solid {P.SLATE_300}; border-radius: 4px; }}")
@@ -424,7 +429,16 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
             def make_click_handler(sid):
                 return lambda event: self._on_series_clicked(sid)
 
+            def make_key_handler(sid):
+                def _on_key(event):
+                    if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+                        self._on_series_clicked(sid)
+                    else:
+                        QWidget.keyPressEvent(row, event)
+                return _on_key
+
             row.mousePressEvent = make_click_handler(s_id)
+            row.keyPressEvent = make_key_handler(s_id)
             self.legend_layout.addWidget(row)
 
         self.legend_layout.addStretch()

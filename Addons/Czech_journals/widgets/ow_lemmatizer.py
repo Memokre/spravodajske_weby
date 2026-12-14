@@ -9,7 +9,7 @@ from Orange.widgets.settings import Setting
 from Addons.Czech_journals.utils.signals import Corpus
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
-from Addons.Czech_journals.widgets.common.download_worker import SubprocessDownloadWorker
+from Addons.Czech_journals.widgets.common.download_worker import SubprocessDownloadWorker, update_download_progress
 from Addons.Czech_journals.widgets.lemmatizer.main_tab import LemmatizerLogic
 from Addons.Czech_journals.utils.models.stanza_utils import clear_stanza_locks
 from Addons.Czech_journals.widgets.common.style import P
@@ -31,9 +31,10 @@ class LemmatizerWorker(QThread):
 
     def stop(self):
         self.is_stopped = True
-        if self.logic.current_pool:
+        pool = getattr(self.logic, "current_pool", None)
+        if pool is not None:
             try:
-                self.logic.current_pool.terminate()
+                pool.terminate()
             except Exception:
                 pass
 
@@ -50,7 +51,7 @@ class LemmatizerWorker(QThread):
 class OWCzechLemmatizer(CzechJournalsBaseWidget):
     name = "Lemmatizer"
     help = "widgets/lemmatizer"
-    description = "Runs Stanza NLP pipeline to extract lemmas and POS tags and caches them."
+    description = "Runs Stanza NLP pipeline to extract form-level lemmas and POS tags (cached per surface form)."
     icon = "icons/lemmatizer.svg"
     priority = 20
     category = "Czech Journals"
@@ -143,7 +144,9 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         self.status_lbl.setText(f'<span style="color: {P.INFO}; font-size: 13px;">●</span> Downloading Stanza Czech model...')
         checker_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lemmatizer", "stanza_checker.py")
         self.downloader = SubprocessDownloadWorker("cs", checker_script)
-        self.downloader.progress.connect(self.download_progress.setValue)
+        self.downloader.progress.connect(
+            lambda v, bar=self.download_progress: update_download_progress(bar, v)
+        )
         self.downloader.log_msg.connect(self.log_activity)
         self.downloader.finished.connect(self.on_download_finished)
         self.downloader.start()
@@ -183,8 +186,20 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
 
     corpus_requirements = {"text": "required"}
 
+    def _stop_running_worker(self):
+        self._run_gen = getattr(self, "_run_gen", 0) + 1
+        if self.worker and self.worker.isRunning():
+            self.log_activity("Aborting previous process...")
+            self.worker.stop()
+            if not self.worker.wait(500):
+                self.worker.terminate()
+                self.worker.wait(500)
+            self.progressBarFinished()
+        self.worker = None
+
     @Inputs.corpus
     def set_corpus(self, corpus):
+        self._stop_running_worker()
         self.corpus = corpus
         self.Warning.no_text.clear()
         self.Error.processing_error.clear()
@@ -210,11 +225,8 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
             self._clear_outputs()
             return
 
-        if self.worker and self.worker.isRunning():
-            self.log_activity("Aborting previous process...")
-            self.worker.stop()
-            self.worker.terminate()
-            self.worker.wait(1000)
+        self._stop_running_worker()
+        gen = self._run_gen
 
         self._last_applied_settings = self.get_current_settings()
         self.apply_btn.setEnabled(False)
@@ -229,12 +241,14 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         }
         
         self.worker = LemmatizerWorker(self.logic, self.corpus, settings)
-        self.worker.progress.connect(self.progressBarSet)
-        self.worker.finished.connect(self.on_finished)
-        self.worker.error.connect(self.on_error)
+        self.worker.progress.connect(lambda v, g=gen: self.progressBarSet(v) if g == self._run_gen else None)
+        self.worker.finished.connect(lambda rc, g=gen: self.on_finished(rc, g))
+        self.worker.error.connect(lambda err, g=gen: self.on_error(err, g))
         self.worker.start()
 
-    def on_finished(self, result_corpus):
+    def on_finished(self, result_corpus, gen=None):
+        if gen is not None and gen != self._run_gen:
+            return
         self.Error.processing_error.clear()
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
@@ -244,7 +258,9 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
             self.log_activity("Lemmatization aborted or returned no data.")
             self.Outputs.corpus.send(None)
 
-    def on_error(self, err_msg):
+    def on_error(self, err_msg, gen=None):
+        if gen is not None and gen != self._run_gen:
+            return
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
         self.log_activity(f"ERROR: {err_msg}")

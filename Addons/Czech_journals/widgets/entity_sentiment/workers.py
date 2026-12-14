@@ -237,34 +237,64 @@ class EntitySentimentWorker(QThread):
                         except Exception:
                             pass
 
-                writer = threading.Thread(target=_write_stdin)
+                writer = threading.Thread(target=_write_stdin, daemon=True)
                 writer.start()
 
-                for raw_line in iter(self.process.stdout.readline, ""):
-                    if self.is_stopped:
-                        break
-                    line = raw_line.strip()
-                    if not line:
-                        continue
+                from collections import deque
+                stderr_tail = deque(maxlen=50)
+
+                def _drain_stderr():
                     try:
-                        msg = json.loads(line)
+                        for err_line in iter(self.process.stderr.readline, ""):
+                            s = err_line.strip()
+                            if s:
+                                stderr_tail.append(s)
                     except Exception:
-                        continue
+                        pass
 
-                    m_type = msg.get("type")
-                    if m_type == "progress":
-                        raw_val = msg.get("value", 0)
-                        scaled = 15 + int(raw_val * 0.75)
-                        self.progress.emit(scaled)
-                        t_msg = msg.get("msg", "")
-                        if t_msg:
-                            self.log_msg.emit(t_msg)
-                    elif m_type == "done":
-                        new_mentions = msg.get("mentions", [])
-                        break
+                stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
+                stderr_thread.start()
 
-                writer.join(timeout=1.0)
-                self.process.wait()
+                try:
+                    for raw_line in iter(self.process.stdout.readline, ""):
+                        if self.is_stopped:
+                            break
+                        line = raw_line.strip()
+                        if not line:
+                            continue
+                        try:
+                            msg = json.loads(line)
+                        except Exception:
+                            continue
+
+                        m_type = msg.get("type")
+                        if m_type == "progress":
+                            raw_val = msg.get("value", 0)
+                            scaled = 15 + int(raw_val * 0.75)
+                            self.progress.emit(scaled)
+                            t_msg = msg.get("msg", "")
+                            if t_msg:
+                                self.log_msg.emit(t_msg)
+                        elif m_type == "done":
+                            new_mentions = msg.get("mentions", [])
+                            break
+                finally:
+                    from Addons.Czech_journals.widgets.common.download_worker import terminate_process
+                    if self.is_stopped:
+                        terminate_process(self.process)
+                    writer.join(timeout=2.0)
+                    stderr_thread.join(timeout=2.0)
+                    for pipe in (self.process.stdout, self.process.stderr):
+                        if pipe is not None:
+                            try:
+                                pipe.close()
+                            except Exception:
+                                pass
+                    try:
+                        self.process.wait(timeout=2.0)
+                    except Exception:
+                        terminate_process(self.process)
+                    self.process = None
 
                 if self.is_stopped:
                     self.log_msg.emit("Inference stopped by user.")

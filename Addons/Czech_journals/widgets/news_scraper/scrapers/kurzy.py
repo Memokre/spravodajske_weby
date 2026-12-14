@@ -1,3 +1,4 @@
+from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import OrderedUrlSet
 import asyncio
 from datetime import datetime
 from typing import Set, Dict, Any, Optional
@@ -24,9 +25,15 @@ BOILERPLATE_MARKERS = [
     r'(?m)^Úrokové sazby,\s*Hypotéky',
 ]
 
+def _fetch_kurzy_html(req, timeout=20, max_bytes=2_000_000):
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read(max_bytes)
+    return raw.decode('windows-1250', errors='replace')
+
+
 # --- 2. HARVEST FUNCTION ---
 async def get_front_page_links(page) -> Set[str]:
-    unique_urls = set()
+    unique_urls = OrderedUrlSet()
     try:
         # Kurzy blocks Playwright headless aggressively, but standard urllib works perfectly.
         req = urllib.request.Request(
@@ -34,9 +41,8 @@ async def get_front_page_links(page) -> Set[str]:
             headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
         )
         
-        loop = asyncio.get_event_loop()
-        response = await loop.run_in_executor(None, urllib.request.urlopen, req)
-        html = response.read().decode('windows-1250', errors='replace')
+        loop = asyncio.get_running_loop()
+        html = await loop.run_in_executor(None, _fetch_kurzy_html, req)
         
         soup = BeautifulSoup(html, 'html.parser')
         
@@ -89,9 +95,8 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
             url,
             headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
         )
-        loop = asyncio.get_event_loop()
-        response = await loop.run_in_executor(None, urllib.request.urlopen, req)
-        html = response.read().decode('windows-1250', errors='replace')
+        loop = asyncio.get_running_loop()
+        html = await loop.run_in_executor(None, _fetch_kurzy_html, req)
         
         soup = BeautifulSoup(html, 'html.parser')
         

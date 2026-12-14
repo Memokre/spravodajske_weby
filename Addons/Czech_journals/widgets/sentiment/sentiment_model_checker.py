@@ -54,9 +54,10 @@ def download_model(model_key):
     try:
         os.makedirs(target_dir, exist_ok=True)
         print("DOWNLOADING")
-        print("PROGRESS:15", flush=True)
+        print("PROGRESS:-1", flush=True)
 
         download_success = False
+        primary_error = None
         if spec.get("subfolder"):
             try:
                 sub = spec["subfolder"]
@@ -67,25 +68,37 @@ def download_model(model_key):
                 )
                 source_sub = os.path.join(os.path.dirname(target_dir), sub)
                 if os.path.isdir(source_sub):
+                    import shutil
                     for item_name in os.listdir(source_sub):
                         src_item = os.path.join(source_sub, item_name)
                         dst_item = os.path.join(target_dir, item_name)
-                        if not os.path.exists(dst_item):
-                            if os.path.isdir(src_item):
-                                import shutil
-                                shutil.copytree(src_item, dst_item)
-                            else:
-                                import shutil
-                                shutil.copy2(src_item, dst_item)
+                        if os.path.isdir(src_item):
+                            shutil.copytree(src_item, dst_item, dirs_exist_ok=True)
+                        else:
+                            shutil.copy2(src_item, dst_item)
                 download_success = is_sentiment_model_available(model_key)
-            except Exception:
+            except Exception as e:
+                primary_error = e
                 download_success = False
 
         if not download_success and spec.get("fallback_repo"):
-            snapshot_download(
-                repo_id=spec["fallback_repo"],
-                local_dir=target_dir
-            )
+            if primary_error is not None:
+                msg = str(primary_error).lower()
+                if isinstance(primary_error, (ConnectionError, TimeoutError)) or any(
+                    tok in msg for tok in ("connection", "timed out", "timeout", "offline", "name resolution", "dns", "max retries")
+                ):
+                    raise primary_error
+            try:
+                snapshot_download(
+                    repo_id=spec["fallback_repo"],
+                    local_dir=target_dir
+                )
+            except Exception as fb_err:
+                if primary_error is not None:
+                    raise RuntimeError(f"Primary download failed ({primary_error}); fallback failed ({fb_err})") from fb_err
+                raise
+        elif not download_success and primary_error is not None:
+            raise primary_error
 
         print("PROGRESS:100", flush=True)
         print("SUCCESS")

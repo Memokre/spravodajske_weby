@@ -12,6 +12,7 @@ from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.widgets.sentiment.main_panel import setup_sentiment_ui
 from Addons.Czech_journals.widgets.sentiment.workers import SentimentDownloadWorker, SentimentInferenceWorker
 from Addons.Czech_journals.utils.models import is_sentiment_model_available
+from Addons.Czech_journals.widgets.common.download_worker import update_download_progress
 from Addons.Czech_journals.widgets.common.style import P
 
 WIDGETS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -34,6 +35,8 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
     analyze_emotion = Setting(True, schema_only=True)
     polarity_model_idx = Setting(0, schema_only=True)
     emotion_model_idx = Setting(0, schema_only=True)
+    polarity_model_key = Setting("", schema_only=True)
+    emotion_model_key = Setting("", schema_only=True)
     is_multi = Setting(True, schema_only=True)
     num_threads = Setting(4, schema_only=True)
 
@@ -51,6 +54,7 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         self.corpus = None
         self.worker = None
         self.downloader = None
+        self._run_gen = 0
 
         self.polarity_options = ["RobeCzech Sentiment (3-class)"]
         self.polarity_keys = ["robeczech"]
@@ -58,16 +62,37 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         self.emotion_options = ["Emotion RoBERTa (6-class)"]
         self.emotion_keys = ["emotion_roberta"]
 
+        self._sync_model_keys_and_indices()
         setup_sentiment_ui(self)
 
         self.toggle_multithread()
         self.check_models_status()
+
+    def _sync_model_keys_and_indices(self):
+        if self.polarity_model_key in self.polarity_keys:
+            self.polarity_model_idx = self.polarity_keys.index(self.polarity_model_key)
+        else:
+            if not (0 <= self.polarity_model_idx < len(self.polarity_keys)):
+                self.Warning.processing_warning("Saved polarity model index was out of range; reset to default.")
+                self.polarity_model_idx = 0
+            self.polarity_model_key = self.polarity_keys[self.polarity_model_idx]
+        if self.emotion_model_key in self.emotion_keys:
+            self.emotion_model_idx = self.emotion_keys.index(self.emotion_model_key)
+        else:
+            if not (0 <= self.emotion_model_idx < len(self.emotion_keys)):
+                self.Warning.processing_warning("Saved emotion model index was out of range; reset to default.")
+                self.emotion_model_idx = 0
+            self.emotion_model_key = self.emotion_keys[self.emotion_model_idx]
 
     def toggle_multithread(self):
         if hasattr(self, "spin_threads"):
             self.spin_threads.setEnabled(self.is_multi)
 
     def check_models_status(self):
+        if 0 <= self.polarity_model_idx < len(self.polarity_keys):
+            self.polarity_model_key = self.polarity_keys[self.polarity_model_idx]
+        if 0 <= self.emotion_model_idx < len(self.emotion_keys):
+            self.emotion_model_key = self.emotion_keys[self.emotion_model_idx]
         missing = []
         if self.analyze_polarity:
             pol_key = self.polarity_keys[self.polarity_model_idx]
@@ -128,7 +153,9 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         self.log_activity(f"Downloading model {next_model}...")
 
         self.downloader = SentimentDownloadWorker(next_model, widgets_dir=WIDGETS_DIR)
-        self.downloader.progress.connect(self.download_progress.setValue)
+        self.downloader.progress.connect(
+            lambda v, bar=self.download_progress: update_download_progress(bar, v)
+        )
         self.downloader.log_msg.connect(self.log_activity)
         self.downloader.finished.connect(self.on_download_finished)
         self.downloader.start()
@@ -143,8 +170,20 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
             self._download_queue = []
         self._download_next()
 
+    def _stop_running_worker(self):
+        self._run_gen += 1
+        if self.worker and self.worker.isRunning():
+            self.log_activity("Aborting previous inference process...")
+            self.worker.stop()
+            if not self.worker.wait(500):
+                self.worker.terminate()
+                self.worker.wait(500)
+            self.progressBarFinished()
+        self.worker = None
+
     @Inputs.corpus
     def set_corpus(self, corpus):
+        self._stop_running_worker()
         self.corpus = corpus
         self.Error.worker_failed.clear()
         self.Error.processing_error.clear()
@@ -208,12 +247,8 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         self.Warning.processing_warning.clear()
         self.Error.processing_error.clear()
 
-        if self.worker and self.worker.isRunning():
-            self.log_activity("Aborting previous inference process...")
-            self.worker.stop()
-            self.worker.terminate()
-            self.worker.wait(1000)
-            self.progressBarFinished()
+        self._stop_running_worker()
+        gen = self._run_gen
 
         self._last_applied_settings = self.get_current_settings()
         self.apply_btn.setEnabled(False)
@@ -223,6 +258,8 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
 
         pol_key = self.polarity_keys[self.polarity_model_idx]
         emo_key = self.emotion_keys[self.emotion_model_idx]
+        self.polarity_model_key = pol_key
+        self.emotion_model_key = emo_key
 
         self.worker = SentimentInferenceWorker(
             corpus=self.corpus,
@@ -236,16 +273,18 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
             widgets_dir=WIDGETS_DIR
         )
 
-        self.worker.progress.connect(self.set_inference_progress)
+        self.worker.progress.connect(lambda v, g=gen: self.set_inference_progress(v) if g == self._run_gen else None)
         self.worker.log_msg.connect(self.log_activity)
-        self.worker.finished.connect(self.on_inference_finished)
-        self.worker.error.connect(self.on_inference_error)
+        self.worker.finished.connect(lambda rc, dt, g=gen: self.on_inference_finished(rc, dt, g))
+        self.worker.error.connect(lambda err, g=gen: self.on_inference_error(err, g))
         self.worker.start()
 
     def set_inference_progress(self, val):
         self.progressBarSet(val)
 
-    def on_inference_finished(self, result_corpus, details_table):
+    def on_inference_finished(self, result_corpus, details_table, gen=None):
+        if gen is not None and gen != self._run_gen:
+            return
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
         self.apply_btn.setText("START SENTIMENT ANALYSIS")
@@ -256,7 +295,9 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         else:
             self.log_activity("Inference finished with empty output.")
 
-    def on_inference_error(self, err_msg):
+    def on_inference_error(self, err_msg, gen=None):
+        if gen is not None and gen != self._run_gen:
+            return
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
         self.apply_btn.setText("START SENTIMENT ANALYSIS")

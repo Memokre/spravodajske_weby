@@ -8,7 +8,7 @@ import threading
 from AnyQt.QtCore import pyqtSignal, QThread
 
 from Addons.Czech_journals.utils.models import get_sentiment_model_path
-from Addons.Czech_journals.widgets.common.download_worker import SubprocessDownloadWorker
+from Addons.Czech_journals.widgets.common.download_worker import SubprocessDownloadWorker, terminate_process
 from Addons.Czech_journals.widgets.sentiment.data_processor import (
     compute_task_hashes,
     clear_sentiment_cache,
@@ -107,7 +107,7 @@ class SentimentInferenceWorker(QThread):
                     str(self.num_threads)
                 ]
 
-                process = subprocess.Popen(
+                self.process = subprocess.Popen(
                     cmd,
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
@@ -116,6 +116,7 @@ class SentimentInferenceWorker(QThread):
                     encoding="utf-8",
                     errors="replace"
                 )
+                process = self.process
 
                 def _write_stdin():
                     try:
@@ -128,12 +129,14 @@ class SentimentInferenceWorker(QThread):
                         except Exception:
                             pass
 
-                writer_thread = threading.Thread(target=_write_stdin)
+                writer_thread = threading.Thread(target=_write_stdin, daemon=True)
                 writer_thread.start()
 
                 def _read_stdout():
                     try:
                         for raw_line in iter(process.stdout.readline, ""):
+                            if self.is_stopped:
+                                break
                             line = raw_line.strip()
                             if not line:
                                 continue
@@ -157,67 +160,83 @@ class SentimentInferenceWorker(QThread):
                                     results_map[i_id][stage_key] = d_val
                                     if u_val and d_val and i_id in non_empty_ids:
                                         db_records[u_val] = json.dumps(d_val, ensure_ascii=False)
-                                save_stage_records(task_name, stage_hash, db_records)
+                                if not self.is_stopped:
+                                    save_stage_records(task_name, stage_hash, db_records)
                     except Exception:
                         pass
 
-                reader_thread = threading.Thread(target=_read_stdout)
+                reader_thread = threading.Thread(target=_read_stdout, daemon=True)
                 reader_thread.start()
 
                 worker_errors = []
-                for line in iter(process.stderr.readline, ""):
+                try:
+                    for line in iter(process.stderr.readline, ""):
+                        if self.is_stopped:
+                            terminate_process(process)
+                            return
+                        line = line.strip()
+                        if not line:
+                            continue
+                        if line.startswith("STATUS:"):
+                            self.log_msg.emit(line[7:].strip())
+                        elif line.startswith("PROGRESS:"):
+                            try:
+                                parts = line.split(":")
+                                if len(parts) >= 4:
+                                    stage = parts[1]
+                                    curr_c, tot_c = parts[2].split("/")
+                                    curr_a, tot_a = parts[3].split("/")
+                                    frac = float(curr_c) / float(tot_c) if float(tot_c) > 0 else 1.0
+                                    stage_title = "Polarity" if stage == "POL" else "Emotion"
+                                    if stage == "POL":
+                                        span_start, span_width = (10, 40) if self.analyze_emotion else (10, 80)
+                                    else:
+                                        span_start, span_width = (50, 40) if self.analyze_polarity else (10, 80)
+                                    self.progress.emit(int(span_start + frac * span_width))
+                                    self.log_msg.emit(
+                                        f"{stage_title}: {curr_c}/{tot_c} chunks ({int(frac * 100)}%) | Articles: {curr_a}/{tot_a}"
+                                    )
+                                elif len(parts) == 3:
+                                    stage, prog_str = parts[1], parts[2]
+                                    curr, tot = prog_str.split("/")
+                                    frac = float(curr) / float(tot) if float(tot) > 0 else 1.0
+                                    stage_title = "Polarity" if stage == "POL" else "Emotion"
+                                    if stage == "POL":
+                                        span_start, span_width = (10, 40) if self.analyze_emotion else (10, 80)
+                                    else:
+                                        span_start, span_width = (50, 40) if self.analyze_polarity else (10, 80)
+                                    self.progress.emit(int(span_start + frac * span_width))
+                                    self.log_msg.emit(f"{stage_title}: {curr}/{tot} ({int(frac * 100)}%)")
+                                else:
+                                    prog_str = parts[1]
+                                    curr, tot = prog_str.split("/")
+                                    frac = float(curr) / float(tot) if float(tot) > 0 else 1.0
+                                    self.progress.emit(int(10 + frac * 80))
+                            except Exception:
+                                pass
+                        elif line.startswith("LOADING_"):
+                            self.log_msg.emit(f"Worker status: {line}")
+                        else:
+                            worker_errors.append(line)
+                finally:
                     if self.is_stopped:
-                        process.terminate()
-                        return
-                    line = line.strip()
-                    if not line:
-                        continue
-                    if line.startswith("STATUS:"):
-                        self.log_msg.emit(line[7:].strip())
-                    elif line.startswith("PROGRESS:"):
-                        try:
-                            parts = line.split(":")
-                            if len(parts) >= 4:
-                                stage = parts[1]
-                                curr_c, tot_c = parts[2].split("/")
-                                curr_a, tot_a = parts[3].split("/")
-                                frac = float(curr_c) / float(tot_c) if float(tot_c) > 0 else 1.0
-                                stage_title = "Polarity" if stage == "POL" else "Emotion"
-                                if stage == "POL":
-                                    span_start, span_width = (10, 40) if self.analyze_emotion else (10, 80)
-                                else:
-                                    span_start, span_width = (50, 40) if self.analyze_polarity else (10, 80)
-                                self.progress.emit(int(span_start + frac * span_width))
-                                self.log_msg.emit(
-                                    f"{stage_title}: {curr_c}/{tot_c} chunks ({int(frac * 100)}%) | Articles: {curr_a}/{tot_a}"
-                                )
-                            elif len(parts) == 3:
-                                stage, prog_str = parts[1], parts[2]
-                                curr, tot = prog_str.split("/")
-                                frac = float(curr) / float(tot) if float(tot) > 0 else 1.0
-                                stage_title = "Polarity" if stage == "POL" else "Emotion"
-                                if stage == "POL":
-                                    span_start, span_width = (10, 40) if self.analyze_emotion else (10, 80)
-                                else:
-                                    span_start, span_width = (50, 40) if self.analyze_polarity else (10, 80)
-                                self.progress.emit(int(span_start + frac * span_width))
-                                self.log_msg.emit(f"{stage_title}: {curr}/{tot} ({int(frac * 100)}%)")
-                            else:
-                                prog_str = parts[1]
-                                curr, tot = prog_str.split("/")
-                                frac = float(curr) / float(tot) if float(tot) > 0 else 1.0
-                                self.progress.emit(int(10 + frac * 80))
-                        except Exception:
-                            pass
-                    elif line.startswith("LOADING_"):
-                        self.log_msg.emit(f"Worker status: {line}")
-                    else:
-                        worker_errors.append(line)
+                        terminate_process(process)
+                    writer_thread.join(timeout=2.0)
+                    reader_thread.join(timeout=2.0)
+                    for pipe in (process.stdout, process.stderr):
+                        if pipe is not None:
+                            try:
+                                pipe.close()
+                            except Exception:
+                                pass
+                    try:
+                        process.wait(timeout=2.0)
+                    except Exception:
+                        terminate_process(process)
+                    self.process = None
 
-                writer_thread.join()
-                reader_thread.join()
-                process.wait()
-
+                if self.is_stopped:
+                    return
                 if process.returncode != 0:
                     err_txt = "\n".join(worker_errors)
                     raise RuntimeError(f"Sentiment worker failed with code {process.returncode}\n{err_txt}")

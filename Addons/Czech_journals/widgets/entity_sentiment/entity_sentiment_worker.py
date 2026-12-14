@@ -11,8 +11,24 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-SENTENCE_SPLIT_REGEX = re.compile(r'(?<=[.!?])\s+(?=[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ0-9"„])')
+SENTENCE_SPLIT_REGEX = re.compile(
+    r'(?<!Ing)(?<!Mgr)(?<!Bc)(?<!PhDr)(?<!MUDr)(?<!JUDr)(?<!prof)(?<!doc)(?<!např)(?<!tj)(?<!tzv)(?<!atd)(?<!apod)(?<!č)(?<!str)(?<!tis)(?<!mil)(?<!mld)(?<=[.!?])\s+(?=[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽÄĽĹÔŔ0-9"„])'
+)
 LABEL_MAP = {0: "negative", 1: "neutral", 2: "positive"}
+
+
+def _center_clause_around_entity(clause: str, entity: str, max_chars: int = 800) -> str:
+    if not clause or len(clause) <= max_chars or not entity:
+        return clause
+    idx = clause.lower().find(entity.lower())
+    if idx < 0:
+        return clause[:max_chars]
+    half = max_chars // 2
+    start = max(0, idx - half)
+    end = min(len(clause), start + max_chars)
+    if end == len(clause):
+        start = max(0, end - max_chars)
+    return clause[start:end]
 
 def split_into_paragraphs_and_sentences(text):
     if not text:
@@ -142,8 +158,14 @@ def main():
                     else:
                         active_source = None
                 else:
-                    for ename, pattern in entity_patterns.items():
-                        if pattern.search(s_text):
+                    matched_spans = []
+                    for ename in sorted(entity_patterns.keys(), key=len, reverse=True):
+                        pattern = entity_patterns[ename]
+                        for m in pattern.finditer(s_text):
+                            s_pos, e_pos = m.span()
+                            if any(not (e_pos <= ms or s_pos >= me) for ms, me in matched_spans):
+                                continue
+                            matched_spans.append((s_pos, e_pos))
                             all_mentions.append({
                                 "doc_id": doc_id,
                                 "url": url,
@@ -170,7 +192,7 @@ def main():
     batch_size = 32
     max_len = 256
     total_clauses = len(all_mentions)
-    clauses = [m["clause"] for m in all_mentions]
+    clauses = [_center_clause_around_entity(m["clause"], m["entity"]) for m in all_mentions]
 
     for b_start in range(0, total_clauses, batch_size):
         b_end = min(b_start + batch_size, total_clauses)

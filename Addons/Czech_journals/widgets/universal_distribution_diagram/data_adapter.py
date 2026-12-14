@@ -1,4 +1,5 @@
 import json
+import math
 from collections import Counter, defaultdict
 from Addons.Czech_journals.utils.corpus import (
     POLARITY_PALETTE as POLARITY_COLORS,
@@ -88,7 +89,7 @@ def extract_topics(corpus, v_info, mode, inst=None):
             for i, t in enumerate(topics):
                 name = t.get("name", f"Topic {i+1}")
                 v = float(t.get("value", 0.0))
-                if v <= 0:
+                if not math.isfinite(v) or v <= 0:
                     continue
                 topic_sums[name] = topic_sums.get(name, 0.0) + v
                 topic_articles[name].add(idx)
@@ -100,7 +101,7 @@ def extract_topics(corpus, v_info, mode, inst=None):
         except Exception:
             pass
     total = sum(topic_sums.values())
-    if total <= 0:
+    if not math.isfinite(total) or total <= 0:
         return []
     res = [
         {
@@ -137,12 +138,13 @@ def extract_polarity(corpus, v_info, mode, sub_mode, inst=None):
                 lbl = str(inst[pol_var]).lower()
                 if lbl in POLARITY_COLORS:
                     probs = {lbl: 1.0}
-        total = sum(probs.values())
-        if total <= 0:
+        clean_probs = {k: max(0.0, float(probs.get(k, 0.0))) for k in order if math.isfinite(float(probs.get(k, 0.0)))}
+        total = sum(clean_probs.values())
+        if not math.isfinite(total) or total <= 0:
             return []
         res = []
         for key in order:
-            val = probs.get(key, 0.0) / total
+            val = clean_probs.get(key, 0.0) / total
             res.append({"name": key.capitalize(), "value": val, "color": POLARITY_COLORS[key]})
         return res
 
@@ -192,12 +194,13 @@ def extract_polarity(corpus, v_info, mode, sub_mode, inst=None):
             if p_pos is not None and p_neu is not None and p_neg is not None:
                 p = {"positive": float(p_pos), "neutral": float(p_neu), "negative": float(p_neg)}
         if p:
-            total_p = sum(p.values())
-            if total_p > 0:
-                best_k = max(prob_sums.keys(), key=lambda k: p.get(k, 0.0))
+            clean_p = {k: max(0.0, float(p.get(k, 0.0))) for k in prob_sums if math.isfinite(float(p.get(k, 0.0)))}
+            total_p = sum(clean_p.values())
+            if math.isfinite(total_p) and total_p > 0:
+                best_k = max(prob_sums.keys(), key=lambda k: clean_p.get(k, 0.0))
                 pol_articles[best_k].add(idx)
                 for k in prob_sums:
-                    prob_sums[k] += p.get(k, 0.0) / total_p
+                    prob_sums[k] += clean_p.get(k, 0.0) / total_p
                 valid_rows += 1
     if valid_rows <= 0:
         return []
@@ -247,14 +250,20 @@ def extract_emotion(corpus, v_info, mode, sub_mode, inst=None):
                 lbl = str(inst[emo_var]).lower()
                 if lbl in EMOTION_COLORS:
                     probs = {lbl: 1.0}
-        total = sum(probs.values())
-        if total <= 0:
+        clean_probs = {k: max(0.0, float(probs.get(k, 0.0))) for k in emo_keys if math.isfinite(float(probs.get(k, 0.0)))}
+        total = sum(clean_probs.values())
+        if not math.isfinite(total) or total <= 0:
             return []
         res = []
+        other_val = 0.0
         for key in emo_keys:
-            val = probs.get(key, 0.0) / total
+            val = clean_probs.get(key, 0.0) / total
             if val > 0.001:
                 res.append({"name": key.capitalize(), "value": val, "color": EMOTION_COLORS[key]})
+            else:
+                other_val += val
+        if other_val > 0.001:
+            res.append({"name": "Other", "value": other_val, "color": P.SLATE_500})
         return res
 
     if sub_mode == "DOMINANT":
@@ -318,16 +327,18 @@ def extract_emotion(corpus, v_info, mode, sub_mode, inst=None):
             if len(p_dict) >= 3:
                 p = p_dict
         if p:
-            total_p = sum(p.values())
-            if total_p > 0:
-                best_k = max(emo_keys, key=lambda k: p.get(k, 0.0))
+            clean_p = {k: max(0.0, float(p.get(k, 0.0))) for k in emo_keys if math.isfinite(float(p.get(k, 0.0)))}
+            total_p = sum(clean_p.values())
+            if math.isfinite(total_p) and total_p > 0:
+                best_k = max(emo_keys, key=lambda k: clean_p.get(k, 0.0))
                 emo_articles[best_k].add(idx)
                 for k in emo_keys:
-                    prob_sums[k] += p.get(k, 0.0) / total_p
+                    prob_sums[k] += clean_p.get(k, 0.0) / total_p
                 valid_rows += 1
     if valid_rows <= 0:
         return []
     res = []
+    other_val = 0.0
     for key in emo_keys:
         val = prob_sums[key] / valid_rows
         if val > 0.001:
@@ -338,6 +349,10 @@ def extract_emotion(corpus, v_info, mode, sub_mode, inst=None):
                 "count": len(emo_articles[key]),
                 "article_indices": sorted(emo_articles[key]),
             })
+        else:
+            other_val += val
+    if other_val > 0.001:
+        res.append({"name": "Other", "value": other_val, "color": P.SLATE_500, "count": 0, "article_indices": []})
     res.sort(key=lambda x: x["value"], reverse=True)
     return res
 

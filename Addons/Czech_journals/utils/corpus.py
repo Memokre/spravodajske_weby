@@ -299,7 +299,9 @@ def discover_usable_domain_targets(corpus, v_info=None, allow_continuous=True):
                 known_names.add(var.name)
 
     all_vars = list(corpus.domain.variables) + list(corpus.domain.metas)
-    sample_n = min(len(corpus), 300)
+    total_len = len(corpus)
+    step = max(1, total_len // 300)
+    sample_indices = list(range(0, total_len, step))[:300]
     candidates = []
 
     for var in all_vars:
@@ -314,7 +316,7 @@ def discover_usable_domain_targets(corpus, v_info=None, allow_continuous=True):
             if not allow_continuous:
                 continue
             vals = set()
-            for i in range(sample_n):
+            for i in sample_indices:
                 val = get_instance_value(corpus[i], var, None)
                 if val is not None:
                     vals.add(float(val))
@@ -325,7 +327,7 @@ def discover_usable_domain_targets(corpus, v_info=None, allow_continuous=True):
 
         if isinstance(var, DiscreteVariable):
             vals = set()
-            for i in range(sample_n):
+            for i in sample_indices:
                 val = get_instance_value(corpus[i], var, None)
                 if val is not None and str(val).strip():
                     vals.add(str(val).strip())
@@ -340,7 +342,7 @@ def discover_usable_domain_targets(corpus, v_info=None, allow_continuous=True):
             vals = []
             distinct = set()
             has_json = False
-            for i in range(sample_n):
+            for i in sample_indices:
                 val = get_instance_value(corpus[i], var, None)
                 if val is not None:
                     s = str(val).strip()
@@ -362,6 +364,20 @@ def discover_usable_domain_targets(corpus, v_info=None, allow_continuous=True):
     candidates.sort(key=lambda item: (item[0], item[1], item[2]))
     return [(key, label) for _, _, _, key, label in candidates]
 
+def normalize_text(text: Any) -> str:
+    import html as _html
+    import unicodedata
+    if text is None:
+        return ""
+    s = str(text)
+    if not s:
+        return ""
+    if "&" in s:
+        s = _html.unescape(s)
+    s = unicodedata.normalize("NFC", s)
+    return s.replace("\u200b", "").replace("\u200c", "").replace("\u200d", "").replace("\ufeff", "")
+
+
 def get_instance_value(inst, var, default=None):
     if inst is None or not var:
         return default
@@ -375,6 +391,8 @@ def get_instance_value(inst, var, default=None):
         return default
     if isinstance(val, float) and math.isnan(val):
         return default
+    if isinstance(val, str):
+        val = normalize_text(val)
     str_val = str(val).strip()
     if not str_val or str_val.lower() in ("nan", "?", "none"):
         return default
@@ -694,7 +712,15 @@ def split_ner_tokens(val_str) -> List[str]:
         return []
     if hasattr(val_str, "is_special") and val_str.is_special():
         return []
-    raw = str(val_str).strip()
+    raw = normalize_text(val_str).strip()
     if not raw or raw.lower() in ("nan", "?", "none"):
         return []
-    return [p.strip() for p in raw.split(",") if p.strip() and p.strip().lower() not in ("?", "nan", "none") and len(p.strip()) > 1]
+    if raw.startswith("["):
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                return [str(p).strip() for p in parsed if str(p).strip() and str(p).strip().lower() not in ("?", "nan", "none")]
+        except Exception:
+            pass
+    sep = "|" if "|" in raw else ","
+    return [p.strip() for p in raw.split(sep) if p.strip() and p.strip().lower() not in ("?", "nan", "none")]

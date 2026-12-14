@@ -187,25 +187,60 @@ def mark_workflow_unsaved(widget: Any) -> None:
         pass
 
 
-def get_frozen_snapshot_path(snapshot_id: str) -> str:
+def _get_frozen_dir() -> str:
     import os
     from Addons.Czech_journals.utils.database.core import DB_DIR
-    frozen_dir = os.path.join(os.path.dirname(DB_DIR), "frozen")
+    frozen_dir = os.path.realpath(os.path.join(os.path.dirname(DB_DIR), "frozen"))
     os.makedirs(frozen_dir, exist_ok=True)
-    return os.path.join(frozen_dir, f"{snapshot_id}.pkl.gz")
+    return frozen_dir
+
+
+def _validate_snapshot_id(snapshot_id: str) -> str:
+    import uuid
+    if not snapshot_id or not isinstance(snapshot_id, str):
+        return ""
+    try:
+        parsed = uuid.UUID(snapshot_id.strip())
+    except (ValueError, AttributeError):
+        return ""
+    return str(parsed)
+
+
+def get_frozen_snapshot_path(snapshot_id: str) -> str:
+    import os
+    clean_id = _validate_snapshot_id(snapshot_id)
+    if not clean_id:
+        raise ValueError("Invalid snapshot id")
+    frozen_dir = _get_frozen_dir()
+    target = os.path.realpath(os.path.join(frozen_dir, f"{clean_id}.pkl.gz"))
+    if os.path.commonpath([frozen_dir, target]) != frozen_dir:
+        raise ValueError("Snapshot path escapes frozen directory")
+    return target
 
 
 def save_frozen_snapshot(snapshot_id: str, data: Any) -> bool:
     if not snapshot_id or data is None:
         return False
     import gzip
+    import os
     import pickle
+    import tempfile
+    tmp_path = ""
     try:
         path = get_frozen_snapshot_path(snapshot_id)
-        with gzip.open(path, "wb") as f:
+        frozen_dir = os.path.dirname(path)
+        fd, tmp_path = tempfile.mkstemp(prefix=".snap_", suffix=".pkl.gz.tmp", dir=frozen_dir)
+        os.close(fd)
+        with gzip.open(tmp_path, "wb") as f:
             pickle.dump(data, f, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp_path, path)
         return True
     except Exception:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
         return False
 
 
@@ -237,6 +272,37 @@ def delete_frozen_snapshot(snapshot_id: str) -> None:
         pass
 
 
+def sweep_orphaned_snapshots(exclude_id: str = "", max_age_days: int = 30) -> None:
+    import os
+    import time
+    try:
+        frozen_dir = _get_frozen_dir()
+        now = time.time()
+        cutoff = now - max_age_days * 86400
+        clean_exclude = _validate_snapshot_id(exclude_id)
+        for name in os.listdir(frozen_dir):
+            full = os.path.realpath(os.path.join(frozen_dir, name))
+            if os.path.commonpath([frozen_dir, full]) != frozen_dir:
+                continue
+            if name.endswith(".tmp"):
+                try:
+                    if os.path.getmtime(full) < now - 3600:
+                        os.remove(full)
+                except Exception:
+                    pass
+                continue
+            if name.endswith(".pkl.gz"):
+                if clean_exclude and name == f"{clean_exclude}.pkl.gz":
+                    continue
+                try:
+                    if os.path.getmtime(full) < cutoff:
+                        os.remove(full)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+
 def style_freeze_button(btn: Any, frozen: bool, export_btn: Any = None) -> None:
     if btn is None:
         return
@@ -258,14 +324,48 @@ def style_freeze_button(btn: Any, frozen: bool, export_btn: Any = None) -> None:
 
 def handle_freeze_toggle(widget: Any, checked: bool, btn_freeze: Any, btn_export: Any) -> None:
     import uuid
+    from AnyQt.QtCore import QThread, pyqtSignal
     widget.freeze_outputs = bool(checked)
     if widget.freeze_outputs:
         last_out = getattr(widget, "_last_emitted_corpus", None)
         if last_out is not None:
-            if not getattr(widget, "frozen_snapshot_id", ""):
-                widget.frozen_snapshot_id = str(uuid.uuid4())
-            save_frozen_snapshot(widget.frozen_snapshot_id, last_out)
-            widget.log_activity("Outputs FROZEN (snapshot saved).")
+            cur_id = _validate_snapshot_id(getattr(widget, "frozen_snapshot_id", ""))
+            if not cur_id:
+                cur_id = str(uuid.uuid4())
+            widget.frozen_snapshot_id = cur_id
+            if hasattr(widget, "log_activity"):
+                widget.log_activity("Freezing outputs (saving snapshot)...")
+            style_freeze_button(btn_freeze, True, export_btn=btn_export)
+
+            class _SnapshotSaveThread(QThread):
+                done = pyqtSignal(bool, str)
+
+                def run(self):
+                    ok = save_frozen_snapshot(cur_id, last_out)
+                    self.done.emit(ok, cur_id)
+
+            prev = getattr(widget, "_snapshot_save_thread", None)
+            if prev is not None and prev.isRunning():
+                prev.wait(2000)
+
+            t = _SnapshotSaveThread(widget)
+
+            def _on_done(ok: bool, saved_id: str) -> None:
+                if ok and getattr(widget, "freeze_outputs", False) and getattr(widget, "frozen_snapshot_id", "") == saved_id:
+                    if hasattr(widget, "log_activity"):
+                        widget.log_activity("Outputs FROZEN (snapshot saved).")
+                    mark_workflow_unsaved(widget)
+                elif not ok:
+                    widget.freeze_outputs = False
+                    widget.frozen_snapshot_id = ""
+                    style_freeze_button(btn_freeze, False, export_btn=btn_export)
+                    if hasattr(widget, "log_activity"):
+                        widget.log_activity("ERROR: Failed to save frozen output snapshot.")
+
+            t.done.connect(_on_done)
+            widget._snapshot_save_thread = t
+            t.start()
+            return
         else:
             widget.log_activity("Outputs FROZEN (no active output yet; exports blocked).")
     else:
@@ -279,7 +379,14 @@ def handle_freeze_toggle(widget: Any, checked: bool, btn_freeze: Any, btn_export
 
 
 def restore_frozen_outputs(widget: Any, corpus_cls: Any = None) -> None:
+    sweep_orphaned_snapshots(exclude_id=getattr(widget, "frozen_snapshot_id", ""))
     if not getattr(widget, "freeze_outputs", False) or not getattr(widget, "frozen_snapshot_id", ""):
+        return
+    if not _validate_snapshot_id(widget.frozen_snapshot_id):
+        if hasattr(widget, "Warning") and hasattr(widget.Warning, "missing_upstream"):
+            widget.Warning.missing_upstream("Invalid frozen snapshot ID; unfreeze and re-run to refresh.")
+        if hasattr(widget, "log_activity"):
+            widget.log_activity("WARNING: Invalid frozen snapshot ID rejected.")
         return
     corpus = load_frozen_snapshot(widget.frozen_snapshot_id)
     if corpus is None:

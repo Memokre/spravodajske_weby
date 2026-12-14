@@ -64,7 +64,7 @@ class LemmatizerLogic:
         else:
             self.logger(f"Models NOT found at {res_dir}.")
             try:
-                urllib.request.urlopen('http://google.com', timeout=3)
+                urllib.request.urlopen('https://www.google.com', timeout=3)
                 self.logger("Internet connection detected. Models will be downloaded.")
             except Exception:
                 self.logger("WARNING: No internet connection! Widget may fail to download models.")
@@ -178,33 +178,52 @@ class LemmatizerLogic:
 
                 self.logger(f"Spawning {num_threads} Stanza worker(s)...")
                 manager = mp.Manager()
-                log_queue = manager.Queue()
-                
-                chunk_size = 50
-                chunks = [blank_spots[i:i + chunk_size] for i in range(0, len(blank_spots), chunk_size)]
-                
-                pool = mp.Pool(processes=num_threads, initializer=init_worker, initargs=(log_queue,))
-                self.current_pool = pool
-
-                ready_workers = 0
-                start_wait = time.time()
-                while ready_workers < num_threads and (time.time() - start_wait) < 30.0:
-                    if self.should_stop_check():
-                        break
-                    while not log_queue.empty():
-                        try:
-                            log_data = log_queue.get_nowait()
-                            self.logger(log_data["msg"])
-                            if "ready" in log_data["msg"]:
-                                ready_workers += 1
-                        except Exception:
-                            break
-                    time.sleep(0.1)
-                
+                pool = None
                 new_results = {}
                 try:
+                    log_queue = manager.Queue()
+                    chunk_size = 50
+                    chunks = [blank_spots[i:i + chunk_size] for i in range(0, len(blank_spots), chunk_size)]
+
+                    pool = mp.Pool(processes=num_threads, initializer=init_worker, initargs=(log_queue,))
+                    self.current_pool = pool
+
+                    ready_workers = 0
+                    start_wait = time.time()
+                    while ready_workers < num_threads and (time.time() - start_wait) < 30.0:
+                        if self.should_stop_check():
+                            break
+                        while not log_queue.empty():
+                            try:
+                                log_data = log_queue.get_nowait()
+                                self.logger(log_data["msg"])
+                                if "ready" in log_data["msg"]:
+                                    ready_workers += 1
+                            except Exception:
+                                break
+                        time.sleep(0.1)
+
+                    async_tasks = [pool.apply_async(process_words_batch, (ch,)) for ch in chunks]
                     last_log_time = time.time()
-                    for idx, res_chunk in enumerate(pool.imap_unordered(process_words_batch, chunks)):
+                    for idx, task in enumerate(async_tasks):
+                        if self.should_stop_check():
+                            self.logger("Process aborted. Saving progress...")
+                            break
+                        wait_deadline = time.time() + 180.0
+                        res_chunk = None
+                        while True:
+                            if self.should_stop_check():
+                                break
+                            if task.ready():
+                                res_chunk = task.get(timeout=1.0)
+                                break
+                            if time.time() >= wait_deadline:
+                                raise TimeoutError(f"Stanza worker timed out on chunk {idx + 1}/{len(chunks)}")
+                            time.sleep(0.1)
+                        if self.should_stop_check() or res_chunk is None:
+                            self.logger("Process aborted. Saving progress...")
+                            break
+
                         valid_chunk = {w: v for w, v in res_chunk.items() if not v.get("_fallback")}
                         new_results.update(valid_chunk)
                         cached_lemmas.update(res_chunk)
@@ -219,11 +238,7 @@ class LemmatizerLogic:
                         if idx % 10 == 0 and idx > 0 and new_results:
                             database.save_lemmas_batch(new_results)
                             new_results.clear()
-                            
-                        if self.should_stop_check():
-                            self.logger("Process aborted. Saving progress...")
-                            break
-                            
+
                         curr_time = time.time()
                         if curr_time - last_log_time >= 1.0 or idx == len(chunks) - 1:
                             if progress_cb:
@@ -232,7 +247,7 @@ class LemmatizerLogic:
                             pct = int(((idx + 1) / len(chunks)) * 100)
                             self.logger(f"Processing chunk {idx + 1} / {len(chunks)} ({pct}%)...")
                             last_log_time = curr_time
-                            
+
                 except Exception as e:
                     self.logger(f"Stanza error: {str(e)}")
                     raise e
@@ -244,10 +259,19 @@ class LemmatizerLogic:
                         database.prune_lemmas_cache(headroom=0.1)
                     except Exception:
                         pass
-                        
-                    try: pool.terminate()
-                    except: pass
-                    
+
+                    self.current_pool = None
+                    if pool is not None:
+                        try:
+                            pool.terminate()
+                            pool.join()
+                        except Exception:
+                            pass
+                    try:
+                        manager.shutdown()
+                    except Exception:
+                        pass
+
                     if self.should_stop_check():
                         return None
                         

@@ -18,6 +18,7 @@ from Addons.Czech_journals.utils.corpus import detect_corpus_attributes
 from Addons.Czech_journals.widgets.ner.workers import ModelDownloadWorker, NERInferenceWorker
 
 from Addons.Czech_journals.utils.models import get_ner_model_path
+from Addons.Czech_journals.widgets.common.download_worker import update_download_progress
 from Addons.Czech_journals.widgets.common.style import P
 
 WIDGETS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -40,6 +41,7 @@ class OWCzechNER(CzechJournalsBaseWidget):
     height = 540
 
     model_idx = Setting(0, schema_only=True)
+    model_key = Setting("", schema_only=True)
     extract_person = Setting(True, schema_only=True)
     extract_org = Setting(True, schema_only=True)
     extract_loc = Setting(True, schema_only=True)
@@ -65,9 +67,17 @@ class OWCzechNER(CzechJournalsBaseWidget):
         self.corpus = None
         self.worker = None
         self.downloader = None
+        self._run_gen = 0
 
         self.engine_options = ["NameTag 2", "RobeCzech NER"]
         self.engine_keys = ["nametag", "robeczech"]
+        if self.model_key in self.engine_keys:
+            self.model_idx = self.engine_keys.index(self.model_key)
+        else:
+            if not (0 <= self.model_idx < len(self.engine_keys)):
+                self.Warning.no_text("Saved NER model index was out of range; reset to default.")
+                self.model_idx = 0
+            self.model_key = self.engine_keys[self.model_idx]
 
         box_model = gui.widgetBox(self.controls_panel, "NER Model Selection")
 
@@ -117,17 +127,22 @@ class OWCzechNER(CzechJournalsBaseWidget):
 
         self.check_initial_models()
 
+    def _check_ner_status_inprocess(self, engine):
+        import importlib.util
+        from Addons.Czech_journals.utils.models import is_ner_model_available
+        if engine == "nametag":
+            if importlib.util.find_spec("ufal.nametag") is None:
+                return "ERROR_IMPORT:ufal.nametag is not installed. Please run pip install ufal.nametag"
+        else:
+            if importlib.util.find_spec("torch") is None or importlib.util.find_spec("transformers") is None:
+                return "ERROR_IMPORT:Missing dependencies: torch or transformers"
+        return "EXISTS" if is_ner_model_available(engine) else "NOT_FOUND"
+
     def check_initial_models(self):
-        checker_script = os.path.join(WIDGETS_DIR, "ner", "ner_model_checker.py")
         try:
-            res = subprocess.run([sys.executable, checker_script, "check", "nametag"], capture_output=True, text=True)
-            out = res.stdout.strip()
+            out = self._check_ner_status_inprocess("nametag")
             if "NOT_FOUND" in out:
-                self.log_activity("NameTag model missing. Downloading automatically on startup...")
-                self.downloader = ModelDownloadWorker("nametag")
-                self.downloader.log_msg.connect(self.log_activity)
-                self.downloader.finished.connect(self.on_startup_download_finished)
-                self.downloader.start()
+                self.log_activity("NameTag model missing. Click Download to install.")
             elif "EXISTS" in out:
                 self.log_activity("NameTag 2 model ready locally.")
             elif "ERROR_IMPORT" in out:
@@ -145,6 +160,8 @@ class OWCzechNER(CzechJournalsBaseWidget):
         self.update_model_status_ui()
 
     def on_engine_changed(self):
+        if 0 <= self.model_idx < len(self.engine_keys):
+            self.model_key = self.engine_keys[self.model_idx]
         self.update_model_status_ui()
         self.on_settings_changed()
 
@@ -174,10 +191,8 @@ class OWCzechNER(CzechJournalsBaseWidget):
 
     def update_model_status_ui(self):
         engine = self.engine_keys[self.model_idx]
-        checker_script = os.path.join(WIDGETS_DIR, "ner", "ner_model_checker.py")
         try:
-            res = subprocess.run([sys.executable, checker_script, "check", engine], capture_output=True, text=True)
-            out = res.stdout.strip()
+            out = self._check_ner_status_inprocess(engine)
             if "EXISTS" in out:
                 self.status_lbl.setText(f'<span style="color: {P.EMERALD_500}; font-size: 13px;">●</span> Model ready locally')
                 self.status_lbl.setStyleSheet("font-size: 11px; font-weight: 500; padding: 4px 0;")
@@ -201,6 +216,9 @@ class OWCzechNER(CzechJournalsBaseWidget):
             self.status_lbl.setStyleSheet("font-size: 11px; padding: 4px 0;")
 
     def start_manual_download(self):
+        if self.downloader is not None and self.downloader.isRunning():
+            self.log_activity("A model download is already in progress.")
+            return
         engine = self.engine_keys[self.model_idx]
         self.download_btn.setEnabled(False)
         self.download_progress.setVisible(True)
@@ -208,7 +226,9 @@ class OWCzechNER(CzechJournalsBaseWidget):
         self.status_lbl.setText(f'<span style="color: {P.INFO}; font-size: 13px;">●</span> Downloading {engine} model in background...')
 
         self.downloader = ModelDownloadWorker(engine)
-        self.downloader.progress.connect(self.download_progress.setValue)
+        self.downloader.progress.connect(
+            lambda v, bar=self.download_progress: update_download_progress(bar, v)
+        )
         self.downloader.log_msg.connect(self.log_activity)
         self.downloader.finished.connect(self.on_manual_download_finished)
         self.downloader.start()
@@ -224,8 +244,20 @@ class OWCzechNER(CzechJournalsBaseWidget):
             self.log_activity(f"Download of {engine} failed.")
         self.update_model_status_ui()
 
+    def _stop_running_worker(self):
+        self._run_gen += 1
+        if self.worker and self.worker.isRunning():
+            self.log_activity("Stopping previous extraction process...")
+            self.worker.stop()
+            if not self.worker.wait(500):
+                self.worker.terminate()
+                self.worker.wait(500)
+            self.progressBarFinished()
+        self.worker = None
+
     @Inputs.data
     def set_data(self, data):
+        self._stop_running_worker()
         self.corpus = data
         self.Warning.no_text.clear()
         self.Error.processing_error.clear()
@@ -243,9 +275,7 @@ class OWCzechNER(CzechJournalsBaseWidget):
 
         engine = self.engine_keys[self.model_idx]
 
-        checker_script = os.path.join(WIDGETS_DIR, "ner", "ner_model_checker.py")
-        res = subprocess.run([sys.executable, checker_script, "check", engine], capture_output=True, text=True)
-        if "EXISTS" not in res.stdout:
+        if "EXISTS" not in self._check_ner_status_inprocess(engine):
             self.Error.missing_upstream(f"Selected NER model '{engine}' is not downloaded. Click Download Model first.")
             self.log_activity(f"[C-14] Selected model '{engine}' is not ready. Please download first.")
             self._clear_outputs()
@@ -271,11 +301,8 @@ class OWCzechNER(CzechJournalsBaseWidget):
         self.apply_btn.setEnabled(False)
         self.apply_btn.setText("EXTRACT ENTITIES")
 
-        if self.worker and self.worker.isRunning():
-            self.log_activity("Stopping previous extraction process...")
-            self.worker.stop()
-            self.worker.wait()
-
+        self._stop_running_worker()
+        gen = self._run_gen
         self.progressBarInit()
 
         threads = self.num_threads if self.is_multi else 1
@@ -286,13 +313,15 @@ class OWCzechNER(CzechJournalsBaseWidget):
             self.lemmatize_entities,
             threads
         )
-        self.worker.progress.connect(self.progressBarSet)
+        self.worker.progress.connect(lambda v, g=gen: self.progressBarSet(v) if g == self._run_gen else None)
         self.worker.log_msg.connect(self.log_activity)
-        self.worker.finished.connect(self.on_worker_finished)
-        self.worker.error.connect(self.on_worker_error)
+        self.worker.finished.connect(lambda nc, g=gen: self.on_worker_finished(nc, g))
+        self.worker.error.connect(lambda msg, g=gen: self.on_worker_error(msg, g))
         self.worker.start()
 
-    def on_worker_finished(self, new_corpus):
+    def on_worker_finished(self, new_corpus, gen=None):
+        if gen is not None and gen != self._run_gen:
+            return
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
         self.apply_btn.setText("EXTRACT ENTITIES")
@@ -346,7 +375,9 @@ class OWCzechNER(CzechJournalsBaseWidget):
             self.Outputs.corpus.send(None)
             self.Outputs.named_entities_data.send(None)
 
-    def on_worker_error(self, message):
+    def on_worker_error(self, message, gen=None):
+        if gen is not None and gen != self._run_gen:
+            return
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
         self.log_activity(f"ERROR: {message}")
