@@ -85,7 +85,7 @@ class OWArticleInsights(CzechJournalsWidgetBase):
     def send_report(self):
         items = [
             ("Articles", len(self.corpus) if self.corpus else 0),
-            ("Selected Index", self.selected_article_idx),
+            ("Selected Index", self.selected_index),
         ]
         if hasattr(self, "article_list") and self.article_list.currentItem():
             items.append(("Selected Title", self.article_list.currentItem().text()))

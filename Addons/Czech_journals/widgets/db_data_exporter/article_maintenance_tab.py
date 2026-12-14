@@ -249,9 +249,7 @@ class ArticleMaintenanceTab(QWidget):
         self.btn_delete.setEnabled(True)
         prev = set(self.combo_domain.get_selected())
         opts = [(s["domain"], f"{s['domain']} ({s['count']})") for s in domain_stats]
-        selected = [d for d, _ in opts if d in prev] if prev else [d for d, _ in opts]
-        if not selected:
-            selected = [d for d, _ in opts]
+        selected = [d for d, _ in opts if d in prev] if prev else []
         self.combo_domain.set_options(opts, selected)
 
     def delete_selected_data(self):

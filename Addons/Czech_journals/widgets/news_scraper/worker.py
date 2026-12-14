@@ -97,7 +97,7 @@ class MergedWorker(QThread):
 
                 if getattr(self, 'fill_from_db', False):
                     from Addons.Czech_journals.utils import database
-                    from Addons.Czech_journals.widgets.news_scraper.scrapers import SCRAPERS
+                    from Addons.Czech_journals.widgets.news_scraper.orchestrator import SCRAPERS
                     hardcoded_domains = []
                     for src in hardcoded_sources:
                         mod = SCRAPERS.get(src)

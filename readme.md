@@ -60,8 +60,8 @@ To run the scraper automatically every night, see the detailed step-by-step setu
 
 ## 🛠️ Installation
 
-> **⚠️ CRITICAL REQUIREMENT: Python 3.12**
-> This add-on requires a stable **Python 3.12** environment to function correctly with Orange3 and Playwright. Newer versions (like 3.13) are known to cause compatibility issues with Orange widgets.
+> **⚠️ PYTHON REQUIREMENT: Python 3.11–3.13 (3.12 recommended)**
+> This add-on supports Python 3.11 through 3.13 (`>=3.11,<3.14`), with **Python 3.12** recommended as the primary tested environment.
 
 ### 1. Install Python 3.12
 
@@ -90,13 +90,13 @@ sudo apt install python3.12 python3.12-venv python3.12-dev
    ```
 
 ### 3. Set Up Environment & Install
-It is highly recommended to use a virtual environment to enforce Python 3.12 usage. Dependencies are defined in `setup.py` (`pip install -e .[all]` includes scraping and NLP extras).
+It is highly recommended to use a virtual environment to enforce Python 3.12 usage. Dependencies are defined in `setup.py` (`pip install -e .` includes scraping and NLP dependencies).
 
 **Windows (PowerShell):**
 ```powershell
 py -3.12 -m venv venv
 .\venv\Scripts\activate
-pip install -e .[all]
+pip install -e .
 ```
 
 **macOS / Linux (Bash):**
