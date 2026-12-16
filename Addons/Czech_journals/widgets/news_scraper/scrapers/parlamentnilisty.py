@@ -24,19 +24,31 @@ BOILERPLATE_MARKERS = [
     r'(?m)^Profil\s*$',
 ]
 
+async def _handle_consent(page):
+    if "nastaveni-souhlasu" in page.url:
+        btn = page.locator("button:has-text('Souhlasím a vstupuji'), button[data-pl-consent]").first
+        try:
+            await btn.wait_for(state="visible", timeout=10000)
+            await btn.click()
+            await page.wait_for_url(lambda u: "nastaveni-souhlasu" not in u, wait_until="domcontentloaded", timeout=15000)
+            await asyncio.sleep(1.0)
+        except Exception:
+            pass
+    else:
+        try:
+            consent_btn = page.locator("button#c-p-bn, button.didomi-continue-without-agreeing, button:has-text('Souhlasím')").first
+            if await consent_btn.is_visible(timeout=2000):
+                await consent_btn.click()
+                await asyncio.sleep(2.0)
+        except Exception:
+            pass
+
+
 async def get_front_page_links(page) -> Set[str]:
     unique_urls = OrderedUrlSet()
     try:
         await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=60000)
-        
-        # 1. Handle consent first (might trigger page reload)
-        try:
-            consent_btn = page.locator("button#c-p-bn, button.didomi-continue-without-agreeing, button:has-text('Souhlasím')").first
-            if await consent_btn.is_visible(timeout=3000):
-                await consent_btn.click()
-                await asyncio.sleep(2.0) # Wait for page to reload or settle
-        except Exception:
-            pass
+        await _handle_consent(page)
 
         # 2. Scroll to load lazy content
         for _ in range(3):
@@ -58,6 +70,8 @@ async def get_front_page_links(page) -> Set[str]:
             l for l in links
             if "parlamentnilisty.cz" in l
             and "/galerie/" not in l
+            and "/napoveda/" not in l
+            and "/vop/" not in l
             and "kodex" not in l
             and re.search(r"-\d+/?$", l.split("?")[0].split("#")[0])
         ]
@@ -70,6 +84,7 @@ async def get_front_page_links(page) -> Set[str]:
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
     try:
         await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        await _handle_consent(page)
         html = await page.content()
         soup = BeautifulSoup(html, 'html.parser')
 
