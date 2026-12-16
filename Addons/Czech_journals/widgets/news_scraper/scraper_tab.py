@@ -1,12 +1,19 @@
+import os
+import sys
 from AnyQt.QtWidgets import (
-    QWidget, QListWidget, QCheckBox, QListWidgetItem, QSpinBox, 
-    QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QMessageBox
+    QWidget, QListWidget, QCheckBox, QListWidgetItem, QSpinBox,
+    QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QMessageBox,
+    QDialog, QLineEdit, QApplication
 )
 from AnyQt.QtGui import QIcon, QColor, QPixmap, QPainter, QFont
 from AnyQt.QtCore import Qt, QSize
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.news_scraper import orchestrator as news_orchestrator
-from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_danger, style_button_utility, P, hover_color
+from Addons.Czech_journals.widgets.common.style import (
+    style_button_primary, style_button_danger, style_button_utility,
+    style_combo, make_cli_icon, make_clipboard_icon,
+    build_card, HelpButton, P, hover_color
+)
 
 class ScraperTab(QWidget):
     def __init__(self, parent_tab, main_widget):
@@ -16,35 +23,24 @@ class ScraperTab(QWidget):
         self._updating = False
         
         self.main_layout = QVBoxLayout()
-        self.main_layout.setContentsMargins(0, 0, 0, 0)
+        self.main_layout.setContentsMargins(8, 8, 8, 8)
+        self.main_layout.setSpacing(6)
         self.setLayout(self.main_layout)
 
-        # Row 1: Source Selection
-        box_source = gui.widgetBox(self)
+        box_source, box_source_layout = build_card(parent=self, padding=10)
         title_layout = QHBoxLayout()
-        title_label = QLabel("<b>Select Sources</b>")
+        title_label = QLabel("Select Sources")
+        title_label.setStyleSheet(f"font-weight: bold; font-size: 12px; color: {P.SLATE_800}; border: none;")
         title_layout.addWidget(title_label)
-        
-        # Legend Button
-        self.btn_legend = QPushButton("?")
-        self.btn_legend.setFixedSize(20, 20)
-        self.btn_legend.setToolTip("Show Status Legend")
-        self.btn_legend.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {P.INFO};
-                color: white;
-                border-radius: 10px;
-                font-weight: bold;
-                border: none;
-            }}
-            QPushButton:hover {{
-                background-color: {hover_color(P.INFO)};
-            }}
-        """)
+
+        self.btn_legend = HelpButton(
+            "Green = scraped ok | Blue = running | Red = failed | Yellow = partial\nClick for full status legend.",
+            parent=box_source,
+        )
         self.btn_legend.clicked.connect(self.show_legend)
         title_layout.addStretch()
         title_layout.addWidget(self.btn_legend)
-        box_source.layout().addLayout(title_layout)
+        box_source_layout.addLayout(title_layout)
 
         sel_row = QHBoxLayout()
         self.btn_select_all = QPushButton("All")
@@ -59,7 +55,7 @@ class ScraperTab(QWidget):
         sel_row.addWidget(self.btn_select_none)
         sel_row.addStretch()
         sel_row.addWidget(self.lbl_selected_count)
-        box_source.layout().addLayout(sel_row)
+        box_source_layout.addLayout(sel_row)
 
         lists_layout = QHBoxLayout()
         lists_layout.setSpacing(6)
@@ -71,67 +67,89 @@ class ScraperTab(QWidget):
         lists_layout.addWidget(self.source_list_right)
 
         self.refresh_sources()
-        box_source.layout().addLayout(lists_layout)
-        self.main_layout.addWidget(box_source)
+        box_source_layout.addLayout(lists_layout)
+        self.main_layout.addWidget(box_source, 1)
 
-        box_settings = gui.widgetBox(self, "Settings")
+        box_settings, box_settings_layout = build_card(title="Settings", parent=self, padding=8)
+        box_settings_layout.setSpacing(4)
 
-        chk_box = gui.hBox(box_settings)
-        gui.checkBox(
-            chk_box, self.main, "only_new_articles",
+        chk_row = QHBoxLayout()
+        cb_new = gui.checkBox(
+            None, self.main, "only_new_articles",
             label="NEW ARTICLES ONLY",
             tooltip="If activated, only articles not already in the database are scraped."
         )
-        
-        gui.checkBox(chk_box, self.main, "fill_from_db", 
-                     label="Fill missing from DB",
-                     tooltip="If the scraper finds fewer new articles than the limit, fill the rest with the newest articles from the DB.")
-        
-        gui.separator(box_settings, height=10)
-        
-        limit_box = gui.hBox(box_settings)
-        gui.label(limit_box, self, "Article Limit:")
-        self.spin_limit = gui.spin(limit_box, self.main, "scraper_article_limit", 1, 100000)
+        cb_fill = gui.checkBox(
+            None, self.main, "fill_from_db",
+            label="Fill missing from DB",
+            tooltip="If the scraper finds fewer new articles than the limit, fill the rest with the newest articles from the DB."
+        )
+        chk_row.addWidget(cb_new)
+        chk_row.addSpacing(12)
+        chk_row.addWidget(cb_fill)
+        chk_row.addStretch()
+        box_settings_layout.addLayout(chk_row)
+
+        limit_row = QHBoxLayout()
+        limit_row.addWidget(QLabel("Article Limit:"))
+        self.spin_limit = gui.spin(None, self.main, "scraper_article_limit", 1, 100000)
         self.spin_limit.setValue(self.main.scraper_article_limit)
+        limit_row.addWidget(self.spin_limit)
         self.combo_articles_limit_mode = gui.comboBox(
-            limit_box, self.main, "scraper_articles_limit_mode",
+            None, self.main, "scraper_articles_limit_mode",
             items=["Total limit", "Per category limit"]
         )
-
-        gui.separator(box_settings, height=8)
-        parallel_box = gui.hBox(box_settings)
-        gui.checkBox(
-            parallel_box, self.main, "is_multi", "PARALLEL TABS",
+        style_combo(self.combo_articles_limit_mode)
+        limit_row.addWidget(self.combo_articles_limit_mode)
+        limit_row.addSpacing(12)
+        cb_multi = gui.checkBox(
+            None, self.main, "is_multi", "PARALLEL TABS",
             callback=self.toggle_parallel_tabs
         )
+        limit_row.addWidget(cb_multi)
         self.spin_tabs = gui.spin(
-            parallel_box, self.main, "num_threads", 1, 16, step=1,
+            None, self.main, "num_threads", 1, 16, step=1,
             label="MAX TABS:"
         )
         self.spin_tabs.setEnabled(self.main.is_multi)
+        limit_row.addWidget(self.spin_tabs)
+        box_settings_layout.addLayout(limit_row)
 
         self.main_layout.addWidget(box_settings)
 
-        # Row 3: Control
-        box_control = gui.widgetBox(self, "Control")
         control_layout = QHBoxLayout()
-        
+        control_layout.setSpacing(6)
+
         self.btn_toggle = gui.button(None, self, "START SCRAPING", callback=self.toggle_scraping)
         self.btn_toggle.setFixedHeight(40)
-        
+
         self.btn_save_startup = QPushButton("💾")
         self.btn_save_startup.setFixedSize(40, 40)
         self.btn_save_startup.setToolTip("Save these settings to run automatically when workflow opens")
         style_button_utility(self.btn_save_startup, font_size=18)
         self.btn_save_startup.clicked.connect(self.save_startup_action)
-        
+
+        self.btn_freeze = QPushButton("❄️")
+        self.btn_freeze.setCheckable(True)
+        self.btn_freeze.setFixedSize(40, 40)
+        self.btn_freeze.setToolTip("FREEZE CURRENT\nOUTPUTS")
+        self.btn_freeze.toggled.connect(self.main.on_freeze_toggled)
+
+        self.btn_cli = QPushButton("")
+        self.btn_cli.setFixedSize(40, 40)
+        self.btn_cli.setIcon(make_cli_icon(P.WHITE, size=22))
+        self.btn_cli.setIconSize(QSize(22, 22))
+        self.btn_cli.setToolTip("Show CLI scraper command")
+        style_button_utility(self.btn_cli, font_size=14)
+        self.btn_cli.clicked.connect(self.show_cli_dialog)
+
         control_layout.addWidget(self.btn_toggle, 1)
         control_layout.addWidget(self.btn_save_startup)
-        
-        box_control.layout().addLayout(control_layout)
+        control_layout.addWidget(self.btn_freeze)
+        control_layout.addWidget(self.btn_cli)
+
         self.update_button_style(scraping=False)
-        self.main_layout.addStretch()
-        self.main_layout.addWidget(box_control)
+        self.main_layout.addLayout(control_layout)
 
     def _iter_source_items(self):
         for lst in (self.source_list_left, self.source_list_right):
@@ -186,6 +204,80 @@ class ScraperTab(QWidget):
         painter.drawEllipse(1, 1, size-2, size-2)
         painter.end()
         return QIcon(pixmap)
+
+    def show_cli_dialog(self):
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+        py_exec = sys.executable
+        try:
+            rel_py = os.path.relpath(py_exec, repo_root)
+            if not rel_py.startswith(".."):
+                py_exec = rel_py
+        except ValueError:
+            pass
+        py_token = f'"{py_exec}"' if " " in py_exec else py_exec
+
+        all_sources = news_orchestrator.get_available_sources()
+        selected = [it.data(Qt.UserRole) for it in self._iter_source_items() if it.checkState() == Qt.Checked]
+        cmd_parts = [
+            py_token,
+            "Scheduled_scripts/run_automation.py",
+            "--limit",
+            str(int(self.main.scraper_article_limit)),
+            "--workers",
+            str(int(self.main.num_threads) if self.main.is_multi else 1),
+        ]
+        if not self.main.only_new_articles:
+            cmd_parts.append("--db-match")
+        if selected and len(selected) < len(all_sources):
+            cmd_parts.append("--sources")
+            for val in selected:
+                src_name = str(val[1] if isinstance(val, (tuple, list)) and len(val) > 1 else val)
+                cmd_parts.append(f'"{src_name}"' if " " in src_name else src_name)
+        cmd_str = " ".join(cmd_parts)
+
+        dlg = QDialog(self)
+        dlg.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
+        dlg.setWindowTitle("CLI Scraper Command")
+        dlg.setMinimumWidth(580)
+        lay = QVBoxLayout(dlg)
+        lay.setContentsMargins(12, 12, 12, 12)
+        lay.setSpacing(8)
+
+        lbl_head = QLabel("<b>For scraping without opening an app</b>, run the following command from folder:")
+        lay.addWidget(lbl_head)
+
+        clip_icon = make_clipboard_icon(P.WHITE, size=16)
+
+        row_path = QHBoxLayout()
+        txt_path = QLineEdit(repo_root)
+        txt_path.setReadOnly(True)
+        btn_cp_path = QPushButton("")
+        btn_cp_path.setIcon(clip_icon)
+        btn_cp_path.setIconSize(QSize(16, 16))
+        btn_cp_path.setFixedSize(28, 28)
+        btn_cp_path.setToolTip("Copy folder path")
+        style_button_utility(btn_cp_path, font_size=11)
+        btn_cp_path.clicked.connect(lambda: QApplication.clipboard().setText(repo_root))
+        row_path.addWidget(txt_path, 1)
+        row_path.addWidget(btn_cp_path)
+        lay.addLayout(row_path)
+
+        lay.addWidget(QLabel("Command:"))
+        row_cmd = QHBoxLayout()
+        txt_cmd = QLineEdit(cmd_str)
+        txt_cmd.setReadOnly(True)
+        btn_cp_cmd = QPushButton("")
+        btn_cp_cmd.setIcon(clip_icon)
+        btn_cp_cmd.setIconSize(QSize(16, 16))
+        btn_cp_cmd.setFixedSize(28, 28)
+        btn_cp_cmd.setToolTip("Copy command")
+        style_button_utility(btn_cp_cmd, font_size=11)
+        btn_cp_cmd.clicked.connect(lambda: QApplication.clipboard().setText(cmd_str))
+        row_cmd.addWidget(txt_cmd, 1)
+        row_cmd.addWidget(btn_cp_cmd)
+        lay.addLayout(row_cmd)
+
+        dlg.exec()
 
     def show_legend(self):
         msg = QMessageBox(self)

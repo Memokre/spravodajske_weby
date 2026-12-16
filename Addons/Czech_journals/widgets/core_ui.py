@@ -1,12 +1,25 @@
 import datetime
 import html
-from AnyQt.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QTextEdit, QPushButton, QLabel
-from AnyQt.QtCore import Qt, pyqtSignal, QThread, QTimer
+from AnyQt.QtWidgets import (
+    QWidget, QVBoxLayout, QHBoxLayout, QTextEdit, QPushButton, QLabel,
+    QScrollArea, QFrame, QTabWidget, QTableView,
+    QHeaderView, QAbstractItemView
+)
+from AnyQt.QtCore import Qt, QSize, pyqtSignal, QThread, QTimer, QAbstractTableModel
 from Orange.widgets.widget import OWWidget, Msg
+from Orange.widgets.settings import Setting
 from Addons.Czech_journals.utils.update_checker import check_addon_update_async
-from Addons.Czech_journals.widgets.common.style import P, style_button_primary, style_button_disabled
+from Addons.Czech_journals.widgets.common.style import (
+    P, style_button_primary, style_button_disabled, style_button_secondary,
+    style_pill_button, build_card, style_tab_widget, make_gear_icon
+)
+from Addons.Czech_journals.widgets.common.schema_mapper import (
+    get_mappable_slots, apply_field_mapping, SchemaMappingDialog
+)
 
 class CzechJournalsWidgetBase(OWWidget, openclass=True):
+    field_mapping = Setting({}, schema_only=True)
+
     class Warning(OWWidget.Warning):
         empty_corpus = Msg("Input corpus is empty.")
         missing_upstream = Msg("{}")
@@ -24,7 +37,28 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
 
     def __init__(self):
         super().__init__()
+        self._raw_corpus = None
         QTimer.singleShot(1500, lambda: check_addon_update_async(self))
+
+    def apply_input_mapping(self, corpus):
+        self._raw_corpus = corpus
+        return apply_field_mapping(corpus, getattr(self, "field_mapping", None))
+
+    def open_schema_mapping_dialog(self):
+        raw = getattr(self, "_raw_corpus", None) or getattr(self, "corpus", None)
+        if raw is None or len(raw) == 0:
+            return
+        slots = get_mappable_slots(getattr(self, "corpus_requirements", None))
+        if not slots:
+            return
+        dlg = SchemaMappingDialog(raw, slots, current_mapping=getattr(self, "field_mapping", {}), parent=self)
+        if dlg.exec():
+            self.field_mapping = dlg.get_mapping()
+            mapped = apply_field_mapping(raw, self.field_mapping)
+            if hasattr(self, "set_corpus"):
+                self.set_corpus(mapped)
+            elif hasattr(self, "set_data"):
+                self.set_data(mapped)
 
     def _clear_outputs(self):
         outputs_obj = getattr(self, "Outputs", None)
@@ -52,11 +86,15 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
         self._clear_validation_messages()
 
         if target is None:
+            self._raw_corpus = None
             self._cached_caps_key = None
             self._cached_caps = None
             if clear_on_error:
                 self._clear_outputs()
             return False
+
+        if not getattr(target, "_cj_mapped", False):
+            self._raw_corpus = target
 
         if len(target) == 0:
             self.Warning.empty_corpus()
@@ -290,3 +328,342 @@ class CzechJournalsBaseWidget(CzechJournalsWidgetBase, openclass=True):
         self.activity_log_box.append(html.escape(str(text)))
         scrollbar = self.activity_log_box.verticalScrollBar()
         scrollbar.setValue(scrollbar.maximum())
+
+
+class _ActivityLogMixin:
+    def _init_activity_log(self):
+        self._log_signal.connect(self._append_log_text)
+        self.log_panel = QWidget()
+        self.log_layout = QVBoxLayout(self.log_panel)
+        self.log_layout.setContentsMargins(6, 6, 6, 6)
+        self.activity_log_box = QTextEdit()
+        self.activity_log_box.setReadOnly(True)
+        self.activity_log_box.document().setMaximumBlockCount(2000)
+        self.activity_log_box.setStyleSheet(
+            f"background-color: palette(base); color: palette(text); "
+            f"font-family: monospace; border: 1px solid {P.SLATE_200}; border-radius: 4px;"
+        )
+        self.log_layout.addWidget(self.activity_log_box)
+
+    def log_activity(self, message: str):
+        from Addons.Czech_journals.utils.logger import get_logger
+        get_logger("ui").info(str(message))
+        timestamp = datetime.datetime.now().strftime("%H:%M:%S")
+        self._log_signal.emit(f"[{timestamp}] {message}")
+
+    def _append_log_text(self, text: str):
+        self.activity_log_box.append(html.escape(str(text)))
+        scrollbar = self.activity_log_box.verticalScrollBar()
+        scrollbar.setValue(scrollbar.maximum())
+
+
+class CzechJournalsTwoColumnWidget(CzechJournalsWidgetBase, _ActivityLogMixin, openclass=True):
+    want_main_area = False
+    has_activity_log = True
+    sidebar_min_width = 270
+    sidebar_max_width = 300
+    default_width = 1080
+    default_height = 620
+    _log_signal = pyqtSignal(str)
+
+    class Error(CzechJournalsWidgetBase.Error):
+        processing_error = Msg("{}")
+
+    class Warning(CzechJournalsWidgetBase.Warning):
+        processing_warning = Msg("{}")
+
+    def __init__(self):
+        super().__init__()
+        mb = self.menuBar()
+        if mb is not None:
+            mb.setVisible(False)
+
+        self.controlArea.layout().setContentsMargins(8, 8, 8, 8)
+        self.main_h_layout = QHBoxLayout()
+        self.main_h_layout.setSpacing(10)
+        self.controlArea.layout().addLayout(self.main_h_layout)
+
+        self.left_col = QWidget()
+        self.left_col.setMinimumWidth(self.sidebar_min_width)
+        self.left_col_layout = QVBoxLayout(self.left_col)
+        self.left_col_layout.setContentsMargins(0, 0, 0, 0)
+        self.left_col_layout.setSpacing(8)
+
+        self.sidebar_scroll = QScrollArea()
+        self.sidebar_scroll.setWidgetResizable(True)
+        self.sidebar_scroll.setFrameShape(QFrame.NoFrame)
+        self.sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+
+        self.controls_panel = QWidget()
+        self.controls_layout = QVBoxLayout(self.controls_panel)
+        self.controls_layout.setContentsMargins(0, 0, 4, 0)
+        self.controls_layout.setSpacing(8)
+        self.sidebar_scroll.setWidget(self.controls_panel)
+        self.left_col_layout.addWidget(self.sidebar_scroll, stretch=1)
+
+        self.main_h_layout.addWidget(self.left_col, stretch=0)
+
+        self.right_panel = QWidget()
+        self.right_panel.setMinimumWidth(620)
+        self.right_layout = QVBoxLayout(self.right_panel)
+        self.right_layout.setContentsMargins(0, 0, 0, 0)
+        self.right_layout.setSpacing(6)
+
+        self.right_tabs = QTabWidget()
+        style_tab_widget(self.right_tabs)
+        self._tab_corner_widget = QWidget(self.right_tabs)
+        corner_lay = QHBoxLayout(self._tab_corner_widget)
+        corner_lay.setContentsMargins(0, 0, 4, 0)
+        corner_lay.setSpacing(4)
+        compact_css = (
+            f"QPushButton {{ padding: 3px 10px; font-size: 11px; font-weight: bold; "
+            f"color: {P.SLATE_800}; background: {P.SLATE_100}; "
+            f"border: 1px solid {P.SLATE_300}; border-radius: 4px; }}"
+            f"QPushButton:hover {{ background: {P.SLATE_200}; }}"
+        )
+        self.btn_preview_added = QPushButton("SHOW ADDED")
+        style_pill_button(self.btn_preview_added, checked=True)
+        self.btn_preview_added.setFixedHeight(24)
+        self.btn_preview_added.toggled.connect(self._on_preview_show_added_toggled)
+        self.btn_preview_all = QPushButton("ALL")
+        self.btn_preview_all.setStyleSheet(compact_css)
+        self.btn_preview_all.clicked.connect(self._on_preview_select_all)
+        self.btn_preview_none = QPushButton("NONE")
+        self.btn_preview_none.setStyleSheet(compact_css)
+        self.btn_preview_none.clicked.connect(self._on_preview_clear_selection)
+        corner_lay.addWidget(self.btn_preview_added)
+        corner_lay.addWidget(self.btn_preview_all)
+        corner_lay.addWidget(self.btn_preview_none)
+        self._tab_corner_widget.setVisible(False)
+        self.right_tabs.setCornerWidget(self._tab_corner_widget, Qt.TopRightCorner)
+        self.right_tabs.currentChanged.connect(self._update_tab_corner_visibility)
+        self.right_layout.addWidget(self.right_tabs)
+        self.main_h_layout.addWidget(self.right_panel, stretch=1)
+
+        if self.has_activity_log:
+            self._init_activity_log()
+
+        self.resize(self.default_width, self.default_height)
+
+    def fit_sidebar_width(self):
+        self.controls_panel.adjustSize()
+        sb_w = self.sidebar_scroll.verticalScrollBar().sizeHint().width() or 16
+        content_w = self.controls_panel.sizeHint().width() + sb_w + 8
+        target_w = max(self.sidebar_min_width, min(content_w, 480))
+        self.left_col.setFixedWidth(target_w)
+
+    def showEvent(self, event):
+        self.fit_sidebar_width()
+        super().showEvent(event)
+
+    def sizeHint(self):
+        self.fit_sidebar_width()
+        w = max(self.default_width, self.left_col.width() + 650)
+        return QSize(w, self.default_height)
+
+    def add_sidebar_card(self, title: str = None, help_text: str = None):
+        card, layout = build_card(title=title, parent=self.controls_panel, help_text=help_text)
+        self.controls_layout.addWidget(card)
+        return card, layout
+
+    def set_sidebar_action_button(self, btn: QPushButton):
+        slots = get_mappable_slots(getattr(self, "corpus_requirements", None))
+        if slots:
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(6)
+            row.addWidget(btn, stretch=1)
+            self.btn_schema_map = QPushButton("")
+            self.btn_schema_map.setIcon(make_gear_icon(P.SLATE_800, size=16))
+            style_button_secondary(self.btn_schema_map)
+            self.btn_schema_map.setFixedSize(36, 36)
+            self.btn_schema_map.setToolTip("Map incoming corpus columns to expected widget inputs")
+            self.btn_schema_map.clicked.connect(self.open_schema_mapping_dialog)
+            row.addWidget(self.btn_schema_map)
+            self.left_col_layout.addLayout(row)
+        else:
+            self.left_col_layout.addWidget(btn)
+
+    def _update_tab_corner_visibility(self, idx: int = None):
+        if not hasattr(self, "_tab_corner_widget"):
+            return
+        w = self.right_tabs.currentWidget()
+        self._tab_corner_widget.setVisible(isinstance(w, CorpusPreviewPanel))
+
+    def _on_preview_show_added_toggled(self, checked: bool):
+        for i in range(self.right_tabs.count()):
+            w = self.right_tabs.widget(i)
+            if isinstance(w, CorpusPreviewPanel):
+                w.set_show_added_only(bool(checked))
+
+    def _on_preview_select_all(self):
+        w = self.right_tabs.currentWidget()
+        if isinstance(w, CorpusPreviewPanel):
+            w.select_all()
+
+    def _on_preview_clear_selection(self):
+        w = self.right_tabs.currentWidget()
+        if isinstance(w, CorpusPreviewPanel):
+            w.clear_selection()
+
+    def ensure_log_tab(self, title: str = "Activity Log"):
+        if not self.has_activity_log or not hasattr(self, "log_panel"):
+            return
+        idx = self.right_tabs.indexOf(self.log_panel)
+        if idx >= 0:
+            self.right_tabs.removeTab(idx)
+        self.right_tabs.addTab(self.log_panel, title)
+        self._update_tab_corner_visibility()
+
+    def add_preview_tab(self, title: str = "Outputs Preview", max_rows: int = None):
+        panel = CorpusPreviewPanel(parent=self.right_tabs, max_rows=max_rows)
+        self.right_tabs.addTab(panel, title)
+        self._update_tab_corner_visibility()
+        return panel
+
+
+class _CorpusPreviewTableModel(QAbstractTableModel):
+    def __init__(self, parent=None, max_rows=None):
+        super().__init__(parent)
+        self._table = None
+        self._priority_cols = []
+        self._show_added_only = True
+        self._vars = []
+        self._row_count = 0
+        self._max_rows = max_rows
+
+    def _rebuild_columns(self):
+        if self._table is None or len(self._table) == 0:
+            self._vars = []
+            self._row_count = 0
+            return
+        all_vars = list(self._table.domain.variables) + list(self._table.domain.metas)
+        var_by_name = {v.name: v for v in all_vars}
+        chosen = []
+        for cname in (self._priority_cols or []):
+            if cname in var_by_name and var_by_name[cname] not in chosen:
+                chosen.append(var_by_name[cname])
+        if not (self._show_added_only and chosen):
+            for v in all_vars:
+                if v not in chosen:
+                    chosen.append(v)
+        self._vars = chosen
+        self._row_count = len(self._table) if self._max_rows is None else min(len(self._table), self._max_rows)
+
+    def set_show_added_only(self, enabled: bool):
+        self.beginResetModel()
+        self._show_added_only = bool(enabled)
+        self._rebuild_columns()
+        self.endResetModel()
+
+    def set_table(self, table, priority_cols=None):
+        self.beginResetModel()
+        self._table = table
+        self._priority_cols = list(priority_cols or [])
+        self._rebuild_columns()
+        self.endResetModel()
+
+    def rowCount(self, parent=None):
+        if parent is not None and parent.isValid():
+            return 0
+        return self._row_count
+
+    def columnCount(self, parent=None):
+        if parent is not None and parent.isValid():
+            return 0
+        return len(self._vars)
+
+    def headerData(self, section, orientation, role=Qt.DisplayRole):
+        if role != Qt.DisplayRole:
+            return None
+        if orientation == Qt.Horizontal and 0 <= section < len(self._vars):
+            return self._vars[section].name
+        if orientation == Qt.Vertical:
+            return str(section + 1)
+        return None
+
+    def data(self, index, role=Qt.DisplayRole):
+        if not index.isValid() or role != Qt.DisplayRole or self._table is None:
+            return None
+        r = index.row()
+        c = index.column()
+        if not (0 <= r < self._row_count and 0 <= c < len(self._vars)):
+            return None
+        try:
+            val = self._table[r][self._vars[c]]
+            txt = "" if val is None else str(val)
+        except Exception:
+            txt = ""
+        if len(txt) > 180:
+            return txt[:177] + "..."
+        return txt
+
+
+class CorpusPreviewPanel(QWidget):
+    def __init__(self, parent=None, max_rows=None):
+        super().__init__(parent)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(6, 6, 6, 6)
+        lay.setSpacing(4)
+        self._model = _CorpusPreviewTableModel(self, max_rows=max_rows)
+        self.table = QTableView(self)
+        self.table.setModel(self._model)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.table.setAlternatingRowColors(True)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        lay.addWidget(self.table, 1)
+
+    def clear(self, message: str = ""):
+        self._model.set_table(None)
+
+    def set_table(self, table, priority_cols=None):
+        self._model.set_table(table, priority_cols=priority_cols)
+
+    def set_show_added_only(self, enabled: bool):
+        self._model.set_show_added_only(enabled)
+
+    def select_all(self):
+        self.table.selectAll()
+
+    def clear_selection(self):
+        self.table.clearSelection()
+
+
+class CzechJournalsTabbedWidget(CzechJournalsWidgetBase, _ActivityLogMixin, openclass=True):
+    want_main_area = False
+    has_activity_log = True
+    _log_signal = pyqtSignal(str)
+
+    class Error(CzechJournalsWidgetBase.Error):
+        processing_error = Msg("{}")
+
+    class Warning(CzechJournalsWidgetBase.Warning):
+        processing_warning = Msg("{}")
+
+    def __init__(self):
+        super().__init__()
+        mb = self.menuBar()
+        if mb is not None:
+            mb.setVisible(False)
+
+        self.controlArea.layout().setContentsMargins(8, 8, 8, 8)
+        self.main_tabs = QTabWidget()
+        style_tab_widget(self.main_tabs)
+        self.controlArea.layout().addWidget(self.main_tabs)
+
+        if self.has_activity_log:
+            self._init_activity_log()
+
+    def add_tab(self, widget: QWidget, title: str):
+        return self.main_tabs.addTab(widget, title)
+
+    def ensure_log_tab(self, title: str = "Activity Log"):
+        if not self.has_activity_log or not hasattr(self, "log_panel"):
+            return
+        idx = self.main_tabs.indexOf(self.log_panel)
+        if idx >= 0:
+            self.main_tabs.removeTab(idx)
+        self.main_tabs.addTab(self.log_panel, title)

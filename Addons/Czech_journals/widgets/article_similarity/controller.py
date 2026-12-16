@@ -6,6 +6,7 @@ from Addons.Czech_journals.utils.corpus import get_instance_value
 from .table_builder import (
     build_deduplicated_corpus,
     build_clusters_table,
+    build_syndication_graph_table,
 )
 
 
@@ -113,13 +114,14 @@ def render_folders(widget):
         })
 
         for member in _sorted_members(widget, cl["members"]):
+            score_txt = member.get("score_label") or f"{member['dist']} bits"
             child = QTreeWidgetItem([
                 member["title"],
                 "",
                 member.get("source", ""),
                 member.get("author", ""),
                 member.get("date_str", ""),
-                f"{member['dist']} bits",
+                score_txt,
             ])
             child.setData(0, Qt.UserRole, {
                 "type": "article",
@@ -146,6 +148,8 @@ def emit_outputs(widget):
         widget.Outputs.deduplicated_corpus.send(dedup)
 
     widget.Outputs.clusters_table.send(build_clusters_table(widget._clusters))
+    if hasattr(widget.Outputs, "syndication_graph") and widget.Outputs.syndication_graph:
+        widget.Outputs.syndication_graph.send(build_syndication_graph_table(widget._clusters))
     emit_selected_corpus(widget)
 
 

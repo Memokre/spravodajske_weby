@@ -1,13 +1,13 @@
 import os
 from AnyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
-    QScrollArea, QFrame, QSpinBox
+    QScrollArea, QFrame, QSpinBox, QPushButton
 )
 from AnyQt.QtCore import Qt
 from AnyQt.QtWebEngineWidgets import QWebEngineView
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.common.web_utils import BridgeWebPage
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, build_card, style_combo, style_button_secondary
 
 
 def build_overtime_ui(widget):
@@ -20,35 +20,41 @@ def build_overtime_ui(widget):
     widget.sidebar = QWidget()
     widget.sidebar_layout = QVBoxLayout()
     widget.sidebar_layout.setContentsMargins(0, 0, 8, 0)
+    widget.sidebar_layout.setSpacing(6)
     widget.sidebar.setLayout(widget.sidebar_layout)
-    widget.sidebar.setMinimumWidth(260)
-    widget.sidebar.setMaximumWidth(340)
+    widget.sidebar.setMinimumWidth(275)
+    widget.sidebar.setMaximumWidth(310)
 
-    box_target = gui.widgetBox(widget.sidebar, "Timeline Metric")
+    controls_scroll = QScrollArea()
+    controls_scroll.setWidgetResizable(True)
+    controls_scroll.setFrameShape(QFrame.NoFrame)
+    controls_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    controls_body = QWidget()
+    controls_layout = QVBoxLayout(controls_body)
+    controls_layout.setContentsMargins(0, 0, 4, 0)
+    controls_layout.setSpacing(6)
+    controls_scroll.setWidget(controls_body)
+    widget.sidebar_layout.addWidget(controls_scroll, 1)
+
+    box_target, target_layout = build_card("Timeline Metric", controls_body)
+    controls_layout.addWidget(box_target)
     widget.combo_target = QComboBox()
-    widget.combo_target.setStyleSheet(f"""
-        QComboBox {{
-            padding: 6px;
-            border: 1px solid {P.SLATE_300};
-            border-radius: 4px;
-            background: white;
-            font-weight: bold;
-            color: {P.SLATE_800};
-        }}
-    """)
+    style_combo(widget.combo_target)
     widget.combo_target.currentIndexChanged.connect(widget._on_target_changed)
-    box_target.layout().addWidget(widget.combo_target)
+    target_layout.addWidget(widget.combo_target)
 
     widget.y_metric_widget = QWidget()
     y_metric_layout = QHBoxLayout(widget.y_metric_widget)
     y_metric_layout.setContentsMargins(0, 4, 0, 0)
     y_metric_layout.addWidget(QLabel("Y-Axis:"))
     widget.combo_y_metric = QComboBox()
+    style_combo(widget.combo_y_metric)
     widget.combo_y_metric.currentIndexChanged.connect(widget._on_y_metric_changed)
     y_metric_layout.addWidget(widget.combo_y_metric, 1)
-    box_target.layout().addWidget(widget.y_metric_widget)
+    target_layout.addWidget(widget.y_metric_widget)
 
-    box_visual = gui.widgetBox(widget.sidebar, "Visual Type")
+    box_visual, _ = build_card("Visual Type", controls_body)
+    controls_layout.addWidget(box_visual)
     gui.radioButtons(
         box_visual, widget, "visual_type",
         btnLabels=["Lines", "Stacked", "Columns"],
@@ -56,7 +62,8 @@ def build_overtime_ui(widget):
         callback=widget._update_chart
     )
 
-    box_time = gui.widgetBox(widget.sidebar, "Time Window")
+    box_time, _ = build_card("Time Window", controls_body)
+    controls_layout.addWidget(box_time)
     gui.radioButtons(
         box_time, widget, "time_mode",
         btnLabels=["Daily", "Weekly"],
@@ -64,7 +71,8 @@ def build_overtime_ui(widget):
         callback=widget._update_chart
     )
 
-    widget.box_filters = gui.widgetBox(widget.sidebar, "Configuration")
+    widget.box_filters, _ = build_card("Configuration", controls_body)
+    controls_layout.addWidget(widget.box_filters)
     gui.checkBox(
         widget.box_filters, widget, "normalize_series",
         "Normalize to 100%",
@@ -144,8 +152,30 @@ def build_overtime_ui(widget):
     widget.box_filters.layout().addLayout(top_row)
     widget._update_top_filter_controls()
 
-    box_legend = gui.widgetBox(widget.sidebar, "Tracked Series")
+    controls_layout.addStretch(1)
+
+    box_legend, legend_card_layout = build_card("Tracked Series", widget.sidebar, padding=8)
+    widget.sidebar_layout.addWidget(box_legend, 1)
+
+    legend_btns = QHBoxLayout()
+    legend_btns.setContentsMargins(0, 0, 0, 2)
+    legend_btns.setSpacing(4)
+    legend_btns.addStretch(1)
+    widget.btn_series_all = QPushButton("ALL")
+    style_button_secondary(widget.btn_series_all)
+    widget.btn_series_all.setFixedHeight(22)
+    widget.btn_series_all.clicked.connect(widget._select_all_series)
+    legend_btns.addWidget(widget.btn_series_all)
+    widget.btn_series_none = QPushButton("NONE")
+    style_button_secondary(widget.btn_series_none)
+    widget.btn_series_none.setFixedHeight(22)
+    widget.btn_series_none.clicked.connect(widget._select_none_series)
+    legend_btns.addWidget(widget.btn_series_none)
+    legend_card_layout.addLayout(legend_btns)
+
     widget.legend_layout = QVBoxLayout()
+    widget.legend_layout.setContentsMargins(0, 0, 0, 0)
+    widget.legend_layout.setSpacing(2)
     scroll = QScrollArea()
     scroll.setWidgetResizable(True)
     scroll.setFrameShape(QFrame.NoFrame)
@@ -153,7 +183,7 @@ def build_overtime_ui(widget):
     legend_container = QWidget()
     legend_container.setLayout(widget.legend_layout)
     scroll.setWidget(legend_container)
-    box_legend.layout().addWidget(scroll)
+    legend_card_layout.addWidget(scroll, 1)
 
     widget.main_h_layout.addWidget(widget.sidebar)
 

@@ -10,7 +10,7 @@ from Orange.widgets.settings import Setting
 from Orange.widgets import gui
 from Orange.data import Table
 
-from Addons.Czech_journals.utils.signals import Corpus
+from Addons.Czech_journals.utils.signals import Corpus, RelationshipTable, to_relationship_table
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from .topic_network.relationship_engine import (
@@ -54,7 +54,7 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
 
     class Outputs:
         selected_corpus = Output("Selected Corpus (Corpus)", Corpus, default=True) if Corpus else None
-        visualizer_table = Output("Visualizer Table", Table)
+        visualizer_table = Output("Visualizer Table", RelationshipTable)
         results_table = Output("Results Table", Table)
 
     class Warning(CzechJournalsWidgetBase.Warning):
@@ -112,25 +112,27 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
 
     def _update_button_labels(self):
         if self.start_node:
-            s_type = self.node_catalog.get(self.start_node, {}).get("type", "")
+            meta = self.node_catalog.get(self.start_node, {})
+            s_type = meta.get("type", "")
             badge = f" [{s_type}]" if s_type else ""
-            display_name = self.start_node
+            display_name = meta.get("name", self.start_node)
             if len(display_name) > 34:
                 display_name = display_name[:31] + "..."
             self.btn_choose_start.setText(f"{display_name}{badge}")
-            self.btn_choose_start.setToolTip(self.start_node)
+            self.btn_choose_start.setToolTip(meta.get("name", self.start_node))
         else:
             self.btn_choose_start.setText("Select Start Node...")
             self.btn_choose_start.setToolTip("")
 
         if self.finish_node:
-            f_type = self.node_catalog.get(self.finish_node, {}).get("type", "")
+            meta_f = self.node_catalog.get(self.finish_node, {})
+            f_type = meta_f.get("type", "")
             badge = f" [{f_type}]" if f_type else ""
-            display_name = self.finish_node
+            display_name = meta_f.get("name", self.finish_node)
             if len(display_name) > 34:
                 display_name = display_name[:31] + "..."
             self.btn_choose_finish.setText(f"{display_name}{badge}")
-            self.btn_choose_finish.setToolTip(self.finish_node)
+            self.btn_choose_finish.setToolTip(meta_f.get("name", self.finish_node))
         else:
             self.btn_choose_finish.setText("Select Finish Node...")
             self.btn_choose_finish.setToolTip("")
@@ -261,10 +263,20 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
         if not valid_nodes:
             valid_nodes = list(node_catalog.keys())
 
+        if self.start_node and self.start_node not in node_catalog:
+            for k, v in node_catalog.items():
+                if v.get("name") == self.start_node:
+                    self.start_node = k
+                    break
         if not self.start_node or self.start_node not in node_catalog:
             best_node = max(valid_nodes, key=lambda k: node_catalog[k].get("degree", 0))
             self.start_node = best_node
 
+        if self.finish_node and self.finish_node not in node_catalog:
+            for k, v in node_catalog.items():
+                if v.get("name") == self.finish_node:
+                    self.finish_node = k
+                    break
         if not self.finish_node or self.finish_node not in node_catalog:
             candidates = [k for k in valid_nodes if k != self.start_node]
             if not candidates:
@@ -375,7 +387,7 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
             )
 
         self._full_outputs = (rel_table, sub_corpus, reformatted_table)
-        self.Outputs.visualizer_table.send(rel_table)
+        self.Outputs.visualizer_table.send(to_relationship_table(rel_table))
         self.Outputs.results_table.send(reformatted_table)
         self.Outputs.selected_corpus.send(sub_corpus)
 
@@ -386,7 +398,7 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
         selected_rows = sorted({idx.row() for idx in sel_model.selectedRows()})
         if not selected_rows:
             rel_table, sub_corpus, reformatted_table = self._full_outputs
-            self.Outputs.visualizer_table.send(rel_table)
+            self.Outputs.visualizer_table.send(to_relationship_table(rel_table))
             self.Outputs.results_table.send(reformatted_table)
             self.Outputs.selected_corpus.send(sub_corpus)
             return
@@ -444,7 +456,7 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
             filtered, self.corpus, eff_agg, eff_out, self.node_catalog,
             query_mode=self.query_mode, start_node=self.start_node, graph=self.graph
         )
-        self.Outputs.visualizer_table.send(rel_table)
+        self.Outputs.visualizer_table.send(to_relationship_table(rel_table))
         self.Outputs.results_table.send(reformatted_table)
         self.Outputs.selected_corpus.send(sub_corpus)
 

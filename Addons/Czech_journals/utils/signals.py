@@ -37,3 +37,15 @@ def corpus_to_table(data, indices=None, empty_as_table=False):
 
 class TopicModelConfig(dict):
     pass
+
+
+class RelationshipTable(Table):
+    pass
+
+
+def to_relationship_table(data):
+    if data is None:
+        return None
+    if isinstance(data, RelationshipTable):
+        return data
+    return RelationshipTable.from_table(data.domain, data)

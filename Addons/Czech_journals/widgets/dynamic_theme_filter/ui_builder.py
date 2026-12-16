@@ -7,15 +7,16 @@ from AnyQt.QtWidgets import (
 from Orange.widgets import gui
 
 from .core import STATUS_ORDER
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, build_card, style_button_secondary
 
 
 def build_dynamic_theme_filter_ui(widget):
     widget.resize(760, 680)
     if widget.controlArea.layout() is not None:
-        widget.controlArea.layout().setContentsMargins(5, 5, 5, 5)
+        widget.controlArea.layout().setContentsMargins(8, 8, 8, 8)
 
-    box_mode = gui.widgetBox(widget.controlArea, "Filtering Mode")
+    box_mode, mode_layout = build_card("Filtering Mode", widget.controlArea, padding=8)
+    widget.controlArea.layout().addWidget(box_mode)
     status_row = QHBoxLayout()
     widget.status_checks = {}
     for st in STATUS_ORDER:
@@ -33,9 +34,10 @@ def build_dynamic_theme_filter_ui(widget):
     widget.spin_min_novelty.setValue(widget.min_novelty)
     widget.spin_min_novelty.valueChanged.connect(widget.on_min_novelty_changed)
     status_row.addWidget(widget.spin_min_novelty)
-    box_mode.layout().addLayout(status_row)
+    mode_layout.addLayout(status_row)
 
-    box_themes = gui.widgetBox(widget.controlArea, "Themes")
+    box_themes, themes_layout = build_card("Themes", widget.controlArea, padding=8)
+    widget.controlArea.layout().addWidget(box_themes)
 
     toolbar = QHBoxLayout()
     widget.search_input = QLineEdit()
@@ -44,12 +46,14 @@ def build_dynamic_theme_filter_ui(widget):
     toolbar.addWidget(widget.search_input)
 
     widget.btn_all = QPushButton("ALL")
+    style_button_secondary(widget.btn_all)
     widget.btn_all.clicked.connect(widget.select_all_themes)
     widget.btn_none = QPushButton("NONE")
+    style_button_secondary(widget.btn_none)
     widget.btn_none.clicked.connect(widget.deselect_all_themes)
     toolbar.addWidget(widget.btn_all)
     toolbar.addWidget(widget.btn_none)
-    box_themes.layout().addLayout(toolbar)
+    themes_layout.addLayout(toolbar)
 
     widget.themes_table = QTableWidget(0, 6)
     widget.themes_table.setHorizontalHeaderLabels(["", "Theme", "Status", "Articles", "Sources", "Novelty"])
@@ -66,11 +70,11 @@ def build_dynamic_theme_filter_ui(widget):
         header.setSectionResizeMode(col, QHeaderView.Interactive)
         widget.themes_table.setColumnWidth(col, width)
     widget.themes_table.itemChanged.connect(widget.on_theme_item_changed)
-    box_themes.layout().addWidget(widget.themes_table)
+    themes_layout.addWidget(widget.themes_table)
 
     widget.lbl_summary = QLabel("No corpus connected.")
     widget.lbl_summary.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px; padding: 2px 2px;")
-    box_themes.layout().addWidget(widget.lbl_summary)
+    themes_layout.addWidget(widget.lbl_summary)
 
     widget.controlArea.layout().addStretch()
     widget.btn_apply = widget.build_action_button("Apply Filter")

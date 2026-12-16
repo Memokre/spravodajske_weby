@@ -4,7 +4,7 @@ import urllib.parse
 import numpy as np
 from AnyQt.QtWidgets import (
     QVBoxLayout, QHBoxLayout, QScrollArea, QFrame, QLabel, QWidget,
-    QComboBox, QSpinBox
+    QComboBox, QSpinBox, QCheckBox
 )
 from AnyQt.QtCore import Qt, QTimer
 try:
@@ -76,6 +76,7 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
         self.available_targets = []
         self._html_loaded = False
         self.selected_series_id = None
+        self._hidden_series_ids = set()
         self.chart_data = {"topics": [], "daily": [], "weekly": []}
 
         self._debounce_timer = QTimer(self)
@@ -372,18 +373,48 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
         else:
             self.Outputs.selected_corpus.send(None)
 
+    def _select_all_series(self):
+        self._hidden_series_ids.clear()
+        self._update_chart()
+
+    def _select_none_series(self):
+        if hasattr(self, "chart_data"):
+            self._hidden_series_ids = {s["id"] for s in self.chart_data.get("topics", [])}
+        self._update_chart()
+
+    def _on_series_visibility_toggled(self, s_id, checked):
+        if checked:
+            self._hidden_series_ids.discard(s_id)
+        else:
+            self._hidden_series_ids.add(s_id)
+        self._update_chart()
+
     def _build_web_payload(self):
-        def strip_indices(arr):
+        all_topics = self.chart_data.get("topics", [])
+        visible_topics = [s for s in all_topics if s["id"] not in self._hidden_series_ids]
+        visible_ids = {s["id"] for s in visible_topics}
+        norm = bool(self.normalize_series)
+
+        def filter_arr(arr):
             cleaned = []
             for pt in arr:
+                raw_vals = pt.get("values", {})
+                vals = {k: v for k, v in raw_vals.items() if k in visible_ids}
+                total = sum(vals.values())
                 copy_pt = {k: v for k, v in pt.items() if k != "article_indices"}
+                if norm and total > 0:
+                    copy_pt["values"] = {k: (v / total * 100.0) for k, v in vals.items()}
+                    copy_pt["total"] = 100.0
+                else:
+                    copy_pt["values"] = vals
+                    copy_pt["total"] = total
                 cleaned.append(copy_pt)
             return cleaned
 
         return {
-            "topics": self.chart_data.get("topics", []),
-            "daily": strip_indices(self.chart_data.get("daily", [])),
-            "weekly": strip_indices(self.chart_data.get("weekly", [])),
+            "topics": visible_topics,
+            "daily": filter_arr(self.chart_data.get("daily", [])),
+            "weekly": filter_arr(self.chart_data.get("weekly", [])),
         }
 
     def _update_chart(self):
@@ -412,19 +443,24 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
                 row.setStyleSheet(f"QWidget:hover {{ background-color: {P.SLATE_100}; border-radius: 4px; }}")
 
             row_layout = QHBoxLayout(row)
-            row_layout.setContentsMargins(6, 4, 6, 4)
+            row_layout.setContentsMargins(4, 3, 4, 3)
+            row_layout.setSpacing(6)
+
+            chk = QCheckBox()
+            chk.setChecked(s_id not in self._hidden_series_ids)
+            chk.toggled.connect(lambda checked, sid=s_id: self._on_series_visibility_toggled(sid, checked))
+            row_layout.addWidget(chk)
 
             color_box = QLabel()
-            color_box.setFixedSize(12, 12)
-            color_box.setStyleSheet(f"background-color: {s['color']}; border-radius: 6px;")
+            color_box.setFixedSize(10, 10)
+            color_box.setStyleSheet(f"background-color: {s['color']}; border-radius: 5px;")
             row_layout.addWidget(color_box)
 
             label = QLabel(s["name"])
             label.setToolTip(s["name"])
             label_weight = "bold" if is_selected else "normal"
             label.setStyleSheet(f"font-weight: {label_weight}; font-size: 11px; color: {P.SLATE_800}; background: transparent;")
-            row_layout.addWidget(label)
-            row_layout.addStretch()
+            row_layout.addWidget(label, 1)
 
             def make_click_handler(sid):
                 return lambda event: self._on_series_clicked(sid)

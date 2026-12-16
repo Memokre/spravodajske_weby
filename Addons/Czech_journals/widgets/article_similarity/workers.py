@@ -8,7 +8,7 @@ from Addons.Czech_journals.utils.corpus import (
 from .simhash import (
     combine_text_fields,
     compute_simhash_128,
-    cluster_articles,
+    cluster_articles_by_method,
 )
 
 
@@ -21,7 +21,11 @@ class SimHashWorker(QThread):
         self,
         corpus,
         selected_fields=None,
-        max_dist=6,
+        method="simhash",
+        max_dist=16,
+        jaccard_threshold=0.50,
+        containment_threshold=0.65,
+        tfidf_threshold=0.45,
         min_cluster_size=2,
         lead_words=180,
         cross_source_only=False,
@@ -31,12 +35,16 @@ class SimHashWorker(QThread):
         super().__init__()
         self.corpus = corpus
         self.selected_fields = list(selected_fields or [])
-        self.max_dist = max_dist
-        self.min_cluster_size = min_cluster_size
-        self.lead_words = lead_words
-        self.cross_source_only = cross_source_only
-        self.omit_same_authors = omit_same_authors
-        self.unique_co_authors = unique_co_authors
+        self.method = method
+        self.max_dist = int(max_dist)
+        self.jaccard_threshold = float(jaccard_threshold)
+        self.containment_threshold = float(containment_threshold)
+        self.tfidf_threshold = float(tfidf_threshold)
+        self.min_cluster_size = int(min_cluster_size)
+        self.lead_words = int(lead_words)
+        self.cross_source_only = bool(cross_source_only)
+        self.omit_same_authors = bool(omit_same_authors)
+        self.unique_co_authors = bool(unique_co_authors)
         self._is_stopped = False
 
     def stop(self):
@@ -91,6 +99,7 @@ class SimHashWorker(QThread):
 
                 parts = [col[idx] for col in compare_cols]
                 lead = combine_text_fields(parts, self.lead_words)
+                full_text = combine_text_fields(parts, 2000)
                 h = compute_simhash_128(lead)
 
                 records.append({
@@ -101,6 +110,7 @@ class SimHashWorker(QThread):
                     "date_str": date_str,
                     "timestamp": ts,
                     "simhash": h,
+                    "full_text": full_text,
                 })
 
                 if idx % step == 0:
@@ -109,9 +119,13 @@ class SimHashWorker(QThread):
             if self._is_stopped:
                 return
 
-            clusters, all_groups, canonical_indices, cluster_meta = cluster_articles(
+            clusters, all_groups, canonical_indices, cluster_meta = cluster_articles_by_method(
                 records,
+                method=self.method,
                 max_dist=self.max_dist,
+                jaccard_threshold=self.jaccard_threshold,
+                containment_threshold=self.containment_threshold,
+                tfidf_threshold=self.tfidf_threshold,
                 min_cluster_size=self.min_cluster_size,
                 cross_source_only=self.cross_source_only,
                 omit_same_authors=self.omit_same_authors,

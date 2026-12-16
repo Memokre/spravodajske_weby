@@ -72,29 +72,16 @@ def handle_set_corpus(widget, corpus):
     widget._last_selection_key = None
     widget.article_view.clear()
     widget.btn_random.setEnabled(False)
+    if hasattr(widget, "btn_field_settings"):
+        widget.btn_field_settings.setEnabled(False)
 
     if not widget.validate_corpus():
         return
 
-    widget.schema_helper = CorpusSchemaHelper(corpus.domain)
-
-    if hasattr(widget, "combo_body_field"):
-        widget.combo_body_field.blockSignals(True)
-        widget.combo_body_field.clear()
-        str_vars = [v for v in (list(corpus.domain.variables) + list(corpus.domain.metas)) if getattr(v, "is_string", False)]
-        for v in str_vars:
-            widget.combo_body_field.addItem(v.name, v.name)
-        idx_b = widget.combo_body_field.findData(getattr(widget, "body_field", ""))
-        if idx_b < 0:
-            for pref in ("filtered_content", "full_content", "body", "text"):
-                idx_b = widget.combo_body_field.findData(pref)
-                if idx_b >= 0:
-                    break
-        if idx_b >= 0:
-            widget.combo_body_field.setCurrentIndex(idx_b)
-            widget.body_field = widget.combo_body_field.currentData()
-        widget.combo_body_field.setEnabled(bool(getattr(widget, "use_custom_body_field", False)))
-        widget.combo_body_field.blockSignals(False)
+    mapping = dict(getattr(widget, "field_mapping", {}) or {})
+    if getattr(widget, "use_custom_body_field", False) and getattr(widget, "body_field", "") and "body" not in mapping:
+        mapping["body"] = widget.body_field
+    widget.schema_helper = CorpusSchemaHelper(corpus.domain, field_mapping=mapping)
 
     n_rows = len(corpus)
     widget.articles_cache = [None] * n_rows
@@ -117,6 +104,8 @@ def handle_set_corpus(widget, corpus):
         widget.article_list.blockSignals(False)
 
     widget.btn_random.setEnabled(True)
+    if hasattr(widget, "btn_field_settings"):
+        widget.btn_field_settings.setEnabled(True)
     widget._last_selection_key = "all"
 
     if hasattr(widget.Outputs, "corpus") and widget.Outputs.corpus:
@@ -144,10 +133,6 @@ def handle_article_selected(widget, row):
 
     widget.selected_index = row
     art = _get_article(widget, row)
-    if getattr(widget, "use_custom_body_field", False) and getattr(widget, "body_field", ""):
-        custom_txt = art.get("raw_metadata", {}).get(widget.body_field, "")
-        art = dict(art)
-        art["body"] = custom_txt
     register_html_resources(widget.article_view.document())
     widget.article_view.setHtml(render_article_html(art, view_mode="article"))
 

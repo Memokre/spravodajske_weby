@@ -6,12 +6,18 @@ from AnyQt.QtWidgets import (
 )
 from Orange.widgets import gui
 
+from Addons.Czech_journals.widgets.common.style import (
+    build_card,
+    style_combo,
+    style_button_info,
+    style_button_secondary,
+)
 from Addons.Czech_journals.widgets.common.toggle_dropdown import BaseToggleDropdown
 from Addons.Czech_journals.widgets.universal_drawer import UniversalDrawer
 
 
 def build_dynamic_themes_ui(widget):
-    widget.resize(1200, 700)
+    widget.resize(1160, 680)
     if widget.controlArea.layout() is not None:
         widget.controlArea.layout().setContentsMargins(8, 8, 8, 8)
 
@@ -28,11 +34,12 @@ def build_dynamic_themes_ui(widget):
     widget.sidebar_scroll.setWidgetResizable(True)
     widget.sidebar_scroll.setFrameShape(QFrame.NoFrame)
     widget.sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-    widget.sidebar_scroll.setMinimumWidth(305)
-    widget.sidebar_scroll.setMaximumWidth(345)
+    widget.sidebar_scroll.setMinimumWidth(275)
+    widget.sidebar_scroll.setMaximumWidth(305)
     widget.sidebar_scroll.setWidget(widget.sidebar)
 
-    box_setup = gui.widgetBox(widget.sidebar, "Method & Preset")
+    box_setup, setup_layout = build_card("Method & Preset", widget.sidebar)
+    widget.sidebar_layout.addWidget(box_setup)
     method_row = QHBoxLayout()
     lbl_method = QLabel("Method:")
     lbl_method.setMinimumWidth(56)
@@ -41,12 +48,13 @@ def build_dynamic_themes_ui(widget):
     widget.combo_method.addItem("TF-IDF Agglomerative", "tfcluster")
     widget.combo_method.addItem("NMF Fast Mode", "nmf")
     widget.combo_method.addItem("BERTopic-Style (MiniLM)", "bertopic")
+    style_combo(widget.combo_method)
     idx_m = widget.combo_method.findData(widget.theme_method)
     if idx_m >= 0:
         widget.combo_method.setCurrentIndex(idx_m)
     widget.combo_method.currentIndexChanged.connect(widget.on_method_changed)
     method_row.addWidget(widget.combo_method, 1)
-    box_setup.layout().addLayout(method_row)
+    setup_layout.addLayout(method_row)
 
     preset_row = QHBoxLayout()
     lbl_preset = QLabel("Preset:")
@@ -54,36 +62,41 @@ def build_dynamic_themes_ui(widget):
     preset_row.addWidget(lbl_preset)
     widget.combo_preset = QComboBox()
     widget.combo_preset.addItems(["DAILY NEWS", "ONGOING THEMES", "SPARSE THEMES", "CUSTOM"])
+    style_combo(widget.combo_preset)
     idx_p = widget.combo_preset.findText(widget.preset_name)
     if idx_p >= 0:
         widget.combo_preset.setCurrentIndex(idx_p)
     widget.combo_preset.currentTextChanged.connect(widget.on_preset_changed)
     preset_row.addWidget(widget.combo_preset, 1)
-    box_setup.layout().addLayout(preset_row)
+    setup_layout.addLayout(preset_row)
 
-    box_fields = gui.widgetBox(widget.sidebar, "Compare Fields")
+    box_fields, fields_layout = build_card("Compare Fields", widget.sidebar)
+    widget.sidebar_layout.addWidget(box_fields)
     widget.fields_dropdown = BaseToggleDropdown(options=[], selected=[])
     widget.fields_dropdown.changed.connect(widget.on_fields_changed)
-    box_fields.layout().addWidget(widget.fields_dropdown)
+    fields_layout.addWidget(widget.fields_dropdown)
 
-    box_cols = gui.widgetBox(widget.sidebar, "Corpus Columns")
+    box_cols, cols_layout = build_card("Corpus Columns", widget.sidebar)
+    widget.sidebar_layout.addWidget(box_cols)
     dedup_row = QHBoxLayout()
     lbl_dedup = QLabel("Dedup Key:")
     lbl_dedup.setMinimumWidth(82)
     dedup_row.addWidget(lbl_dedup)
     widget.combo_dedup = QComboBox()
+    style_combo(widget.combo_dedup)
     widget.combo_dedup.currentTextChanged.connect(widget.on_dedup_col_changed)
     dedup_row.addWidget(widget.combo_dedup, 1)
-    box_cols.layout().addLayout(dedup_row)
+    cols_layout.addLayout(dedup_row)
 
     source_row = QHBoxLayout()
     lbl_source = QLabel("Source:")
     lbl_source.setMinimumWidth(82)
     source_row.addWidget(lbl_source)
     widget.combo_source = QComboBox()
+    style_combo(widget.combo_source)
     widget.combo_source.currentTextChanged.connect(widget.on_source_col_changed)
     source_row.addWidget(widget.combo_source, 1)
-    box_cols.layout().addLayout(source_row)
+    cols_layout.addLayout(source_row)
 
     gui.checkBox(
         box_cols,
@@ -107,9 +120,19 @@ def build_dynamic_themes_ui(widget):
     )
     widget.baseline_status_dropdown.changed.connect(widget.on_baseline_statuses_changed)
     append_row.addWidget(widget.baseline_status_dropdown, 1)
-    box_cols.layout().addLayout(append_row)
+    cols_layout.addLayout(append_row)
 
-    box_params = gui.widgetBox(widget.sidebar, "Clustering & Novelty")
+    box_params, params_layout = build_card(
+        "Clustering & Novelty",
+        widget.sidebar,
+        help_text=(
+            "Cluster Similarity / NMF / HDBSCAN: controls how tightly articles are grouped.\n"
+            "Novelty Threshold: distance from Baseline Corpus to flag emerging themes.\n"
+            "NER Weight: boosts shared named entities.\n"
+            "Half-life (days) & Kleinberg Bursts (s, gamma): tracks decay and sudden volume spikes."
+        ),
+    )
+    widget.sidebar_layout.addWidget(box_params)
 
     widget.panel_tfcluster = QWidget()
     tf_layout = QVBoxLayout()
@@ -173,6 +196,7 @@ def build_dynamic_themes_ui(widget):
     widget.lbl_bertopic_model_status.setWordWrap(True)
     bt_layout.addWidget(widget.lbl_bertopic_model_status)
     widget.btn_download_bertopic = QPushButton("Download MiniLM-L12-v2")
+    style_button_info(widget.btn_download_bertopic)
     widget.btn_download_bertopic.clicked.connect(widget.start_bertopic_download)
     bt_layout.addWidget(widget.btn_download_bertopic)
     widget.bar_bertopic_download = QProgressBar()
@@ -311,8 +335,10 @@ def build_dynamic_themes_ui(widget):
     tree_btns.setContentsMargins(0, 0, 0, 2)
     tree_btns.addStretch(1)
     widget.btn_expand_all = QPushButton("Expand All")
+    style_button_secondary(widget.btn_expand_all)
     widget.btn_expand_all.clicked.connect(widget.expand_all_themes)
     widget.btn_collapse_all = QPushButton("Collapse All")
+    style_button_secondary(widget.btn_collapse_all)
     widget.btn_collapse_all.clicked.connect(widget.collapse_all_themes)
     tree_btns.addWidget(widget.btn_expand_all)
     tree_btns.addWidget(widget.btn_collapse_all)

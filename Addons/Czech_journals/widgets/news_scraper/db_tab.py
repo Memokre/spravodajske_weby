@@ -10,7 +10,7 @@ from AnyQt.QtCore import QDate, Qt, QThread, pyqtSignal, QTimer
 import pandas as pd
 from Addons.Czech_journals.utils import database
 from Orange.widgets import gui
-from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_utility, P, hover_color
+from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_utility, style_combo, HelpButton, P, hover_color
 
 class NewsDbStatsWorker(QThread):
     finished = pyqtSignal(object)
@@ -114,6 +114,7 @@ class DatabaseTab(QWidget):
         box_filter = gui.widgetBox(self, "Timeframe Filter")
         
         self.combo_mode = gui.comboBox(box_filter, self.main, "db_timeframe_mode", items=["All Data", "By Month", "Newer Than", "Older Than", "Custom Range", "Last X Days"], callback=self.on_mode_changed)
+        style_combo(self.combo_mode)
 
         self.stack = QStackedWidget()
         box_filter.layout().addWidget(self.stack)
@@ -217,13 +218,8 @@ class DatabaseTab(QWidget):
 
         # --- SECTION 3: EXPORT CONFIGURATION ---
         box_export = gui.widgetBox(self, "Export Configuration")
-        h_layout = QHBoxLayout()
-        
-        col_left = QWidget()
-        col_left_layout = QVBoxLayout(col_left)
-        col_left_layout.setContentsMargins(0, 0, 0, 0)
-        
         row1 = QHBoxLayout()
+        row1.setSpacing(6)
         row1.addWidget(QLabel("Limit:"))
         self.spin_limit = gui.spin(None, self.main, "db_limit", 1, 100000)
         row1.addWidget(self.spin_limit)
@@ -231,26 +227,40 @@ class DatabaseTab(QWidget):
             None, self.main, "db_articles_limit_mode",
             items=["Total limit", "Per category limit"]
         )
+        style_combo(self.combo_articles_limit_mode)
         row1.addWidget(self.combo_articles_limit_mode)
-        col_left_layout.addLayout(row1)
-        
-        gui.radioButtonsInBox(col_left, self.main, "db_sort_newest", btnLabels=["Oldest First", "Newest First"])
-        col_left_layout.addStretch()
-        h_layout.addWidget(col_left)
-        
-        col_right = QWidget()
-        col_right_layout = QVBoxLayout(col_right)
-        col_right_layout.setContentsMargins(0, 0, 0, 0)
-        
-        gui.radioButtonsInBox(col_right, self.main, "db_cache_filter", btnLabels=["Cached", "Uncached", "All"])
-        col_right_layout.addStretch()
-        h_layout.addWidget(col_right)
-        
-        box_export.layout().addLayout(h_layout)
+        row1.addSpacing(12)
+
+        cache_pair = QHBoxLayout()
+        cache_pair.setSpacing(4)
+        cache_pair.addWidget(QLabel("Cache:"))
+        self.combo_cache_filter = gui.comboBox(
+            None, self.main, "db_cache_filter",
+            items=["Cached Only", "Uncached Only", "All"]
+        )
+        style_combo(self.combo_cache_filter)
+        cache_pair.addWidget(self.combo_cache_filter)
+        row1.addLayout(cache_pair)
+
+        row1.addSpacing(12)
+        sort_pair = QHBoxLayout()
+        sort_pair.setSpacing(4)
+        sort_pair.addWidget(QLabel("Sort Order:"))
+        rb_sort = gui.radioButtonsInBox(None, self.main, "db_sort_newest", btnLabels=["Oldest First", "Newest First"], orientation=Qt.Horizontal)
+        sort_pair.addWidget(rb_sort)
+        row1.addLayout(sort_pair)
+        row1.addStretch()
+
+        box_export.layout().addLayout(row1)
         layout.addWidget(box_export)
         layout.addStretch()
 
         btn_row = QHBoxLayout()
+
+        self.btn_db_hint = HelpButton(
+            "Use Database Insights for more detailed database exports and management options.",
+            parent=self,
+        )
 
         self.btn_load = gui.button(None, self, "EXPORT ARTICLES", callback=self.load_data)
         self.btn_load.setFixedHeight(40)
@@ -268,6 +278,7 @@ class DatabaseTab(QWidget):
         self.btn_freeze.setToolTip("FREEZE CURRENT\nOUTPUTS")
         self.btn_freeze.toggled.connect(self.main.on_freeze_toggled)
 
+        btn_row.addWidget(self.btn_db_hint)
         btn_row.addWidget(self.btn_load, 4)
         btn_row.addWidget(self.btn_save_startup)
         btn_row.addWidget(self.btn_freeze)

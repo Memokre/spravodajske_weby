@@ -25,7 +25,7 @@ from .sentiment_filter.workers import (
     SentimentExtractWorker,
     SentimentFilterWorker
 )
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, build_card, style_button_secondary
 
 def build_selected_sentiment_table(polarity_rules, emotion_rules, stats=None):
     active_pol = {k: v for k, v in polarity_rules.items() if v.get("rule", "none") != "none"}
@@ -137,15 +137,14 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
         top_bar.layout().addStretch()
 
         btn_reset = QPushButton("Reset All Rules")
-        btn_reset.setStyleSheet("padding: 3px 10px; font-size: 11px;")
+        style_button_secondary(btn_reset)
         btn_reset.clicked.connect(self.reset_all_rules)
         top_bar.layout().addWidget(btn_reset)
 
         rules_container = QHBoxLayout()
         rules_container.setSpacing(6)
 
-        box_polarity = gui.widgetBox(self.controlArea, "Sentiment Polarity Rules")
-        box_polarity.layout().setContentsMargins(6, 6, 6, 6)
+        box_polarity, pol_layout = build_card("Sentiment Polarity Rules", self.controlArea, padding=8)
 
         pol_mode_box = gui.hBox(box_polarity)
         pol_mode_box.layout().setContentsMargins(2, 0, 2, 4)
@@ -160,19 +159,18 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
         self.polarity_layout = QVBoxLayout(self.polarity_widget)
         self.polarity_layout.setContentsMargins(0, 0, 0, 0)
         self.polarity_layout.setAlignment(Qt.AlignTop)
-        box_polarity.layout().addWidget(self.polarity_widget)
+        pol_layout.addWidget(self.polarity_widget)
         rules_container.addWidget(box_polarity, stretch=1)
 
         center_container = QWidget()
         center_layout = QVBoxLayout(center_container)
         center_layout.setContentsMargins(0, 0, 0, 0)
         center_layout.setAlignment(Qt.AlignCenter)
-        center_container.setFixedWidth(80)
+        center_container.setFixedWidth(84)
 
         center_layout.addStretch()
-        center_box = gui.widgetBox(center_container, "Logic")
-        center_box.layout().setAlignment(Qt.AlignCenter)
-        center_box.layout().setContentsMargins(4, 8, 4, 8)
+        center_box, center_box_layout = build_card("Logic", center_container, padding=8)
+        center_box_layout.setAlignment(Qt.AlignCenter)
         gui.radioButtons(
             center_box, self, "combination_mode",
             btnLabels=["AND", "OR"],
@@ -183,8 +181,7 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
         center_layout.addStretch()
         rules_container.addWidget(center_container, stretch=0)
 
-        box_emotion = gui.widgetBox(self.controlArea, "Emotional Tone Rules")
-        box_emotion.layout().setContentsMargins(6, 6, 6, 6)
+        box_emotion, emo_layout = build_card("Emotional Tone Rules", self.controlArea, padding=8)
 
         emo_mode_box = gui.hBox(box_emotion)
         emo_mode_box.layout().setContentsMargins(2, 0, 2, 4)
@@ -199,7 +196,7 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
         self.emotion_layout = QVBoxLayout(self.emotion_widget)
         self.emotion_layout.setContentsMargins(0, 0, 0, 0)
         self.emotion_layout.setAlignment(Qt.AlignTop)
-        box_emotion.layout().addWidget(self.emotion_widget)
+        emo_layout.addWidget(self.emotion_widget)
         rules_container.addWidget(box_emotion, stretch=1)
 
         self.controlArea.layout().addLayout(rules_container)

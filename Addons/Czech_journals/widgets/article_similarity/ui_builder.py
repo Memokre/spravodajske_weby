@@ -1,10 +1,11 @@
 from AnyQt.QtCore import Qt
 from AnyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QSlider, QTreeWidget, QHeaderView, QAbstractItemView
+    QSlider, QComboBox, QTreeWidget, QHeaderView, QAbstractItemView
 )
 from Orange.widgets import gui
 
+from Addons.Czech_journals.widgets.common.style import build_card, style_combo, style_button_secondary
 from Addons.Czech_journals.widgets.common.toggle_dropdown import BaseToggleDropdown
 from Addons.Czech_journals.widgets.universal_drawer import UniversalDrawer
 
@@ -20,26 +21,108 @@ def build_article_similarity_ui(widget):
     widget.sidebar = QWidget()
     widget.sidebar_layout = QVBoxLayout()
     widget.sidebar_layout.setContentsMargins(0, 0, 8, 0)
+    widget.sidebar_layout.setSpacing(6)
     widget.sidebar.setLayout(widget.sidebar_layout)
-    widget.sidebar.setMinimumWidth(290)
-    widget.sidebar.setMaximumWidth(330)
+    widget.sidebar.setMinimumWidth(280)
+    widget.sidebar.setMaximumWidth(315)
 
-    box_fields = gui.widgetBox(widget.sidebar, "Compare Fields")
+    box_setup, setup_layout = build_card("Method & Preset", widget.sidebar)
+    widget.sidebar_layout.addWidget(box_setup)
+
+    m_row = QHBoxLayout()
+    lbl_m = QLabel("Method:")
+    lbl_m.setMinimumWidth(54)
+    m_row.addWidget(lbl_m)
+    widget.combo_method = QComboBox()
+    widget.combo_method.addItem("SimHash (Fast Copies)", "simhash")
+    widget.combo_method.addItem("Shingle Verified (Jaccard + Contain)", "shingle")
+    widget.combo_method.addItem("TF-IDF Cosine (Story Rewrites)", "tfidf")
+    style_combo(widget.combo_method)
+    idx_m = widget.combo_method.findData(widget.similarity_method)
+    if idx_m >= 0:
+        widget.combo_method.setCurrentIndex(idx_m)
+    widget.combo_method.currentIndexChanged.connect(widget.on_method_changed)
+    m_row.addWidget(widget.combo_method, 1)
+    setup_layout.addLayout(m_row)
+
+    p_row = QHBoxLayout()
+    lbl_p = QLabel("Preset:")
+    lbl_p.setMinimumWidth(54)
+    p_row.addWidget(lbl_p)
+    widget.combo_preset = QComboBox()
+    widget.combo_preset.addItems(["STRICT", "BALANCED", "LOOSE", "CUSTOM"])
+    style_combo(widget.combo_preset)
+    idx_p = widget.combo_preset.findText(widget.preset_name)
+    if idx_p >= 0:
+        widget.combo_preset.setCurrentIndex(idx_p)
+    widget.combo_preset.currentTextChanged.connect(widget.on_preset_changed)
+    p_row.addWidget(widget.combo_preset, 1)
+    setup_layout.addLayout(p_row)
+
+    box_fields, fields_layout = build_card("Compare Fields", widget.sidebar)
+    widget.sidebar_layout.addWidget(box_fields)
     widget.fields_dropdown = BaseToggleDropdown(options=[], selected=[])
     widget.fields_dropdown.changed.connect(widget.on_fields_changed)
-    box_fields.layout().addWidget(widget.fields_dropdown)
+    fields_layout.addWidget(widget.fields_dropdown)
 
-    box_matching = gui.widgetBox(widget.sidebar, "Matching & Options")
+    box_matching, matching_layout = build_card(
+        "Matching & Options",
+        widget.sidebar,
+        help_text=(
+            "SimHash: fast 128-bit Hamming distance.\n"
+            "Shingle Verified: checks 5-gram Jaccard + Containment (catches short briefs in long articles).\n"
+            "TF-IDF Cosine: detects rewritten versions of the same story."
+        ),
+    )
+    widget.sidebar_layout.addWidget(box_matching)
 
+    widget.panel_simhash = QWidget()
+    sim_lay = QVBoxLayout(widget.panel_simhash)
+    sim_lay.setContentsMargins(0, 0, 0, 0)
+    sim_lay.setSpacing(4)
     widget.lbl_dist = QLabel("")
-    box_matching.layout().addWidget(widget.lbl_dist)
+    sim_lay.addWidget(widget.lbl_dist)
     widget.slider_dist = QSlider(Qt.Horizontal)
     widget.slider_dist.setRange(0, 38)
     widget.slider_dist.setValue(widget.max_dist)
     widget.slider_dist.setTickPosition(QSlider.TicksBelow)
     widget.slider_dist.setTickInterval(4)
     widget.slider_dist.valueChanged.connect(widget.on_dist_slider_changed)
-    box_matching.layout().addWidget(widget.slider_dist)
+    sim_lay.addWidget(widget.slider_dist)
+    matching_layout.addWidget(widget.panel_simhash)
+
+    widget.panel_shingle = QWidget()
+    sh_lay = QVBoxLayout(widget.panel_shingle)
+    sh_lay.setContentsMargins(0, 0, 0, 0)
+    sh_lay.setSpacing(4)
+    widget.lbl_jaccard = QLabel("")
+    sh_lay.addWidget(widget.lbl_jaccard)
+    widget.slider_jaccard = QSlider(Qt.Horizontal)
+    widget.slider_jaccard.setRange(20, 90)
+    widget.slider_jaccard.setValue(int(round(widget.jaccard_threshold * 100)))
+    widget.slider_jaccard.valueChanged.connect(widget.on_jaccard_slider_changed)
+    sh_lay.addWidget(widget.slider_jaccard)
+    widget.lbl_containment = QLabel("")
+    sh_lay.addWidget(widget.lbl_containment)
+    widget.slider_containment = QSlider(Qt.Horizontal)
+    widget.slider_containment.setRange(30, 95)
+    widget.slider_containment.setValue(int(round(widget.containment_threshold * 100)))
+    widget.slider_containment.valueChanged.connect(widget.on_containment_slider_changed)
+    sh_lay.addWidget(widget.slider_containment)
+    matching_layout.addWidget(widget.panel_shingle)
+
+    widget.panel_tfidf = QWidget()
+    tf_lay = QVBoxLayout(widget.panel_tfidf)
+    tf_lay.setContentsMargins(0, 0, 0, 0)
+    tf_lay.setSpacing(4)
+    widget.lbl_tfidf = QLabel("")
+    tf_lay.addWidget(widget.lbl_tfidf)
+    widget.slider_tfidf = QSlider(Qt.Horizontal)
+    widget.slider_tfidf.setRange(25, 90)
+    widget.slider_tfidf.setValue(int(round(widget.tfidf_threshold * 100)))
+    widget.slider_tfidf.valueChanged.connect(widget.on_tfidf_slider_changed)
+    tf_lay.addWidget(widget.slider_tfidf)
+    matching_layout.addWidget(widget.panel_tfidf)
 
     gui.separator(box_matching)
     gui.spin(
@@ -86,12 +169,14 @@ def build_article_similarity_ui(widget):
 
     tree_btns = QHBoxLayout()
     widget.btn_expand_all = QPushButton("Expand All")
+    style_button_secondary(widget.btn_expand_all)
     widget.btn_expand_all.clicked.connect(widget.expand_all_folders)
     widget.btn_collapse_all = QPushButton("Collapse All")
+    style_button_secondary(widget.btn_collapse_all)
     widget.btn_collapse_all.clicked.connect(widget.collapse_all_folders)
     tree_btns.addWidget(widget.btn_expand_all)
     tree_btns.addWidget(widget.btn_collapse_all)
-    box_matching.layout().addLayout(tree_btns)
+    matching_layout.addLayout(tree_btns)
 
     widget.sidebar_layout.addStretch(1)
     widget.main_h_layout.addWidget(widget.sidebar)

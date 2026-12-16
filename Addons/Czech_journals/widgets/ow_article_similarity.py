@@ -4,12 +4,12 @@ from Orange.data import Table, StringVariable
 from Orange.widgets.settings import Setting
 from Orange.widgets.widget import OWWidget, Input, Output, Msg
 
-from Addons.Czech_journals.utils.signals import Corpus
+from Addons.Czech_journals.utils.signals import Corpus, RelationshipTable
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Addons.Czech_journals.utils.corpus import detect_corpus_attributes
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
-from .article_similarity.simhash import cluster_articles
+from .article_similarity.simhash import cluster_articles_by_method
 from .article_similarity.workers import SimHashWorker
 from .article_similarity.ui_builder import build_article_similarity_ui
 from .article_similarity.controller import (
@@ -32,13 +32,42 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
     want_main_area = False
     resizing_enabled = True
 
-    max_dist = Setting(6, schema_only=True)
+    similarity_method = Setting("simhash", schema_only=True)
+    preset_name = Setting("BALANCED", schema_only=True)
+    max_dist = Setting(16, schema_only=True)
+    jaccard_threshold = Setting(0.50, schema_only=True)
+    containment_threshold = Setting(0.65, schema_only=True)
+    tfidf_threshold = Setting(0.45, schema_only=True)
     min_cluster_size = Setting(2, schema_only=True)
     lead_words = Setting(180, schema_only=True)
     selected_fields = Setting([], schema_only=True)
     cross_source_only = Setting(False, schema_only=True)
     omit_same_authors = Setting(False, schema_only=True)
     unique_co_authors = Setting(False, schema_only=True)
+
+    _PRESETS = {
+        "STRICT": {
+            "max_dist": 8,
+            "jaccard_threshold": 0.70,
+            "containment_threshold": 0.80,
+            "tfidf_threshold": 0.65,
+            "lead_words": 250,
+        },
+        "BALANCED": {
+            "max_dist": 16,
+            "jaccard_threshold": 0.50,
+            "containment_threshold": 0.65,
+            "tfidf_threshold": 0.45,
+            "lead_words": 180,
+        },
+        "LOOSE": {
+            "max_dist": 24,
+            "jaccard_threshold": 0.35,
+            "containment_threshold": 0.50,
+            "tfidf_threshold": 0.35,
+            "lead_words": 150,
+        },
+    }
 
     class Inputs:
         data = Input("Corpus", Corpus) if Corpus else None
@@ -47,6 +76,7 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
         selected_corpus = Output("Selected Corpus", Corpus, default=True) if Corpus else None
         deduplicated_corpus = Output("Deduplicated Corpus", Corpus) if Corpus else None
         clusters_table = Output("Clusters Table", Table)
+        syndication_graph = Output("Syndication Graph", RelationshipTable)
 
     class Error(CzechJournalsWidgetBase.Error):
         processing_error = Msg("Similarity computation failed: {}")
@@ -71,14 +101,73 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
         self._inner_sort_order = Qt.AscendingOrder
 
         build_article_similarity_ui(self)
-        self._update_dist_label()
+        self._update_threshold_labels()
+        self._update_method_visibility()
 
     def _stop_worker(self):
         self.stop_worker("worker")
 
-    def _update_dist_label(self):
+    def _update_threshold_labels(self):
         pct = ((128 - self.max_dist) / 128.0) * 100.0
         self.lbl_dist.setText(f"Max Bit Distance: {self.max_dist} / 128 ({pct:.1f}% match)")
+        if hasattr(self, "lbl_jaccard"):
+            self.lbl_jaccard.setText(f"5-Gram Jaccard >= {self.jaccard_threshold:.2f}")
+        if hasattr(self, "lbl_containment"):
+            self.lbl_containment.setText(f"Containment >= {self.containment_threshold:.2f}")
+        if hasattr(self, "lbl_tfidf"):
+            self.lbl_tfidf.setText(f"TF-IDF Cosine >= {self.tfidf_threshold:.2f}")
+
+    def _update_method_visibility(self):
+        m = self.similarity_method
+        if hasattr(self, "panel_simhash"):
+            self.panel_simhash.setVisible(m in ("simhash", "shingle"))
+        if hasattr(self, "panel_shingle"):
+            self.panel_shingle.setVisible(m == "shingle")
+        if hasattr(self, "panel_tfidf"):
+            self.panel_tfidf.setVisible(m == "tfidf")
+
+    def _set_custom_preset(self):
+        if self.preset_name != "CUSTOM":
+            self.preset_name = "CUSTOM"
+            if hasattr(self, "combo_preset"):
+                self.combo_preset.blockSignals(True)
+                self.combo_preset.setCurrentText("CUSTOM")
+                self.combo_preset.blockSignals(False)
+
+    def on_method_changed(self):
+        if hasattr(self, "combo_method"):
+            self.similarity_method = self.combo_method.currentData() or "simhash"
+        self._update_method_visibility()
+        mark_workflow_unsaved(self)
+        self._recluster_cached()
+
+    def on_preset_changed(self, text):
+        if text not in self._PRESETS:
+            self.preset_name = "CUSTOM"
+            return
+        self.preset_name = text
+        cfg = self._PRESETS[text]
+        self.max_dist = cfg["max_dist"]
+        self.jaccard_threshold = cfg["jaccard_threshold"]
+        self.containment_threshold = cfg["containment_threshold"]
+        self.tfidf_threshold = cfg["tfidf_threshold"]
+        lead_changed = (self.lead_words != cfg["lead_words"])
+        self.lead_words = cfg["lead_words"]
+        for slider, val in (
+            (self.slider_dist, self.max_dist),
+            (self.slider_jaccard, int(round(self.jaccard_threshold * 100))),
+            (self.slider_containment, int(round(self.containment_threshold * 100))),
+            (self.slider_tfidf, int(round(self.tfidf_threshold * 100))),
+        ):
+            slider.blockSignals(True)
+            slider.setValue(val)
+            slider.blockSignals(False)
+        self._update_threshold_labels()
+        mark_workflow_unsaved(self)
+        if lead_changed and self.similarity_method != "tfidf":
+            self._start_worker()
+        else:
+            self._recluster_cached()
 
     @Inputs.data
     def set_data(self, data):
@@ -141,7 +230,11 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
         self.worker = SimHashWorker(
             self.corpus,
             selected_fields=self.selected_fields,
+            method=self.similarity_method,
             max_dist=self.max_dist,
+            jaccard_threshold=self.jaccard_threshold,
+            containment_threshold=self.containment_threshold,
+            tfidf_threshold=self.tfidf_threshold,
             min_cluster_size=self.min_cluster_size,
             lead_words=self.lead_words,
             cross_source_only=self.cross_source_only,
@@ -170,9 +263,13 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
     def _recluster_cached(self):
         if not self._records:
             return
-        clusters, _, canonical_indices, cluster_meta = cluster_articles(
+        clusters, _, canonical_indices, cluster_meta = cluster_articles_by_method(
             self._records,
+            method=self.similarity_method,
             max_dist=self.max_dist,
+            jaccard_threshold=self.jaccard_threshold,
+            containment_threshold=self.containment_threshold,
+            tfidf_threshold=self.tfidf_threshold,
             min_cluster_size=self.min_cluster_size,
             cross_source_only=self.cross_source_only,
             omit_same_authors=self.omit_same_authors,
@@ -186,7 +283,29 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
 
     def on_dist_slider_changed(self, value):
         self.max_dist = int(value)
-        self._update_dist_label()
+        self._set_custom_preset()
+        self._update_threshold_labels()
+        mark_workflow_unsaved(self)
+        self._recluster_cached()
+
+    def on_jaccard_slider_changed(self, value):
+        self.jaccard_threshold = int(value) / 100.0
+        self._set_custom_preset()
+        self._update_threshold_labels()
+        mark_workflow_unsaved(self)
+        self._recluster_cached()
+
+    def on_containment_slider_changed(self, value):
+        self.containment_threshold = int(value) / 100.0
+        self._set_custom_preset()
+        self._update_threshold_labels()
+        mark_workflow_unsaved(self)
+        self._recluster_cached()
+
+    def on_tfidf_slider_changed(self, value):
+        self.tfidf_threshold = int(value) / 100.0
+        self._set_custom_preset()
+        self._update_threshold_labels()
         mark_workflow_unsaved(self)
         self._recluster_cached()
 

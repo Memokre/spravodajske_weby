@@ -6,7 +6,7 @@ from AnyQt.QtCore import Qt
 from AnyQt.QtWebEngineWidgets import QWebEngineView
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.common.web_utils import BridgeWebPage
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, build_card, style_combo
 
 
 def build_matrix_ui(widget):
@@ -20,46 +20,50 @@ def build_matrix_ui(widget):
     widget.sidebar_layout = QVBoxLayout()
     widget.sidebar_layout.setContentsMargins(0, 0, 8, 0)
     widget.sidebar.setLayout(widget.sidebar_layout)
-    widget.sidebar.setMinimumWidth(260)
-    widget.sidebar.setMaximumWidth(320)
+    widget.sidebar.setMinimumWidth(275)
+    widget.sidebar.setMaximumWidth(305)
 
-    box_axes = gui.widgetBox(widget.sidebar, "Matrix Dimensions")
+    box_axes, axes_layout = build_card("Matrix Dimensions", widget.sidebar)
+    widget.sidebar_layout.addWidget(box_axes)
 
     lbl_row = QLabel("Row Dimension (Y):")
-    lbl_row.setStyleSheet(f"font-weight: bold; color: {P.SLATE_800}; margin-top: 4px;")
-    box_axes.layout().addWidget(lbl_row)
+    lbl_row.setStyleSheet(f"font-weight: bold; color: {P.SLATE_800}; margin-top: 2px;")
+    axes_layout.addWidget(lbl_row)
 
     widget.combo_row = QComboBox()
-    widget.combo_row.setStyleSheet("padding: 5px; font-weight: bold;")
+    style_combo(widget.combo_row)
     widget.combo_row.currentIndexChanged.connect(widget._on_axis_changed)
-    box_axes.layout().addWidget(widget.combo_row)
+    axes_layout.addWidget(widget.combo_row)
 
     lbl_col = QLabel("Column Dimension (X):")
-    lbl_col.setStyleSheet(f"font-weight: bold; color: {P.SLATE_800}; margin-top: 8px;")
-    box_axes.layout().addWidget(lbl_col)
+    lbl_col.setStyleSheet(f"font-weight: bold; color: {P.SLATE_800}; margin-top: 6px;")
+    axes_layout.addWidget(lbl_col)
 
     widget.combo_col = QComboBox()
-    widget.combo_col.setStyleSheet("padding: 5px; font-weight: bold;")
+    style_combo(widget.combo_col)
     widget.combo_col.currentIndexChanged.connect(widget._on_axis_changed)
-    box_axes.layout().addWidget(widget.combo_col)
+    axes_layout.addWidget(widget.combo_col)
 
-    box_metric = gui.widgetBox(widget.sidebar, "Metric")
+    box_metric, metric_layout = build_card("Metric", widget.sidebar)
+    widget.sidebar_layout.addWidget(box_metric)
 
     lbl_metric = QLabel("Cell Value:")
     lbl_metric.setStyleSheet(f"font-size: 11px; color: {P.SLATE_500};")
-    box_metric.layout().addWidget(lbl_metric)
+    metric_layout.addWidget(lbl_metric)
 
     widget.combo_metric = QComboBox()
     widget.combo_metric.addItem("Absolute Co-occurrences", "COUNT")
     widget.combo_metric.addItem("Row Normalized (%)", "ROW_NORM")
     widget.combo_metric.addItem("Column Normalized (%)", "COL_NORM")
+    style_combo(widget.combo_metric)
     m_idx = widget.combo_metric.findData(widget.metric_mode)
     if m_idx >= 0:
         widget.combo_metric.setCurrentIndex(m_idx)
     widget.combo_metric.currentIndexChanged.connect(widget._on_params_changed)
-    box_metric.layout().addWidget(widget.combo_metric)
+    metric_layout.addWidget(widget.combo_metric)
 
-    box_limits = gui.widgetBox(widget.sidebar, "Limits & Filtering")
+    box_limits, _ = build_card("Limits & Filtering", widget.sidebar)
+    widget.sidebar_layout.addWidget(box_limits)
 
     widget.container_sym_size = QWidget()
     sym_layout = QHBoxLayout(widget.container_sym_size)

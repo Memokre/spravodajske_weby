@@ -8,16 +8,17 @@ from Orange.data import Table
 
 from Addons.Czech_journals.utils.signals import Corpus
 
-from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsTwoColumnWidget
 from Addons.Czech_journals.widgets.entity_sentiment.main_panel import setup_entity_sentiment_ui
 from Addons.Czech_journals.widgets.entity_sentiment.workers import EntitySentimentWorker
 from Addons.Czech_journals.widgets.entity_sentiment.data_processor import extract_entity_list
 from Addons.Czech_journals.widgets.sentiment.workers import SentimentDownloadWorker
 from Addons.Czech_journals.utils.models import is_sentiment_model_available
 from Addons.Czech_journals.widgets.common.download_worker import update_download_progress
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, make_dot_icon
 
-class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
+
+class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
     name = "Entity Sentiment Labeler"
     help = "widgets/entity_sentiment_labeler"
     description = "Extracts target-dependent sentiment polarity for named entities using syntax-guided clausal ABSA or local context windows."
@@ -25,10 +26,9 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
     priority = 36
     category = "Czech Journals"
 
-    want_main_area = True
     resizing_enabled = True
-    width = 1240
-    height = 720
+    default_width = 1080
+    default_height = 640
 
     min_freq = Setting(1, schema_only=True)
     analysis_mode_idx = Setting(0, schema_only=True)
@@ -42,7 +42,7 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
     track_anaphora = Setting(True, schema_only=True)
     selected_entity_names = Setting([], schema_only=True)
 
-    class Warning(CzechJournalsBaseWidget.Warning):
+    class Warning(CzechJournalsTwoColumnWidget.Warning):
         no_entities = Msg("Input lacks NER metadata or Entities Table. Add an NER Labeler widget or connect an Entities Table before this step.")
 
     corpus_requirements = {"text": "required", "text_state": "raw"}
@@ -65,7 +65,6 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
         self._aggregated_rows = []
         self._mention_rows = []
 
-        self.resize(1240, 720)
         setup_entity_sentiment_ui(self)
         self._update_method_visibility()
         self.check_models_status()
@@ -164,15 +163,21 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
         return "robeczech"
 
     def _update_method_visibility(self):
-        is_lex = self._get_selected_method() == "lexicon"
+        method = self._get_selected_method()
+        is_lex = method == "lexicon"
         if hasattr(self, "box_syntax_options"):
             self.box_syntax_options.setVisible(not is_lex)
-        if hasattr(self, "box_model_status"):
-            self.box_model_status.setVisible(not is_lex)
         if hasattr(self, "box_performance"):
             self.box_performance.setVisible(not is_lex)
         if hasattr(self, "chk_disagree_only"):
-            self.chk_disagree_only.setVisible(self._get_selected_method() == "hybrid")
+            self.chk_disagree_only.setVisible(method == "hybrid")
+        if hasattr(self, "box_model_status"):
+            self.box_model_status.setVisible((not is_lex) and (not is_sentiment_model_available("robeczech")))
+        if hasattr(self, "tbl_mention_evidence"):
+            self.tbl_mention_evidence.setColumnHidden(2, method == "lexicon")
+            self.tbl_mention_evidence.setColumnHidden(3, method == "robeczech")
+            self.tbl_mention_evidence.setColumnHidden(4, method != "hybrid")
+            self.tbl_mention_evidence.setColumnHidden(5, method == "robeczech")
 
     def on_method_changed(self):
         self._update_method_visibility()
@@ -272,19 +277,24 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
         self.cb_target_col.blockSignals(False)
 
     def check_models_status(self):
+        is_ready = is_sentiment_model_available("robeczech")
+        if hasattr(self, "cb_method"):
+            dot_bert = make_dot_icon(P.EMERALD_500 if is_ready else P.ACCENT)
+            self.cb_method.setItemIcon(0, dot_bert)
+            self.cb_method.setItemIcon(1, make_dot_icon(P.EMERALD_500))
+            self.cb_method.setItemIcon(2, dot_bert)
+
         method = self._get_selected_method()
         if method == "lexicon":
-            if hasattr(self, "status_lbl"):
-                self.status_lbl.setText("Lexicon + Window mode ready (no model needed).")
-                self.status_lbl.setStyleSheet(f"color: {P.GREEN_700}; font-weight: bold;")
-            if hasattr(self, "download_btn"):
-                self.download_btn.setVisible(False)
+            if hasattr(self, "box_model_status"):
+                self.box_model_status.setVisible(False)
             if hasattr(self, "apply_btn") and self.corpus is not None:
                 self.apply_btn.setEnabled(True)
             return True
 
-        is_ready = is_sentiment_model_available("robeczech")
         if not is_ready:
+            if hasattr(self, "box_model_status"):
+                self.box_model_status.setVisible(True)
             if hasattr(self, "status_lbl"):
                 self.status_lbl.setText("Missing model: RobeCzech Sentiment")
                 self.status_lbl.setStyleSheet(f"color: {P.DANGER}; font-weight: bold;")
@@ -295,9 +305,8 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
                 self.apply_btn.setEnabled(False)
             return False
 
-        if hasattr(self, "status_lbl"):
-            self.status_lbl.setText("RobeCzech model ready for inference.")
-            self.status_lbl.setStyleSheet(f"color: {P.GREEN_700}; font-weight: bold;")
+        if hasattr(self, "box_model_status"):
+            self.box_model_status.setVisible(False)
         if hasattr(self, "download_btn"):
             self.download_btn.setVisible(False)
         return True
@@ -429,6 +438,7 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
                 ]
                 for c_idx, txt in enumerate(vals):
                     mtbl.setItem(r_idx, c_idx, QTableWidgetItem(txt))
+        self._update_method_visibility()
 
     def on_worker_finished(self, ent_table, ment_table, enriched_corpus, aggregated=None, mentions=None, gen=None):
         if gen is not None and gen != self._run_gen:

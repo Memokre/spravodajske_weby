@@ -65,7 +65,7 @@ class OWCorpusAttributeExtractor(CzechJournalsWidgetBase):
         build_attribute_extractor_ui(self)
 
     def sizeHint(self):
-        return QSize(1500, 850)
+        return QSize(1140, 680)
 
     def minimumSizeHint(self):
         return QSize(950, 650)

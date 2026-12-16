@@ -5,7 +5,7 @@ from AnyQt.QtWidgets import (
     QHeaderView, QAbstractItemView
 )
 from AnyQt.QtCore import Qt
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, style_combo, style_button_primary, style_button_secondary
 
 class NumericTableWidgetItem(QTableWidgetItem):
     def __init__(self, value):
@@ -22,6 +22,7 @@ class NodeSelectorDialog(QDialog):
 
     def __init__(self, node_catalog, current_node="", title="Select Node", parent=None):
         super().__init__(parent)
+        self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
         self.setWindowTitle(title)
         self.resize(680, 520)
         self.node_catalog = node_catalog or {}
@@ -59,16 +60,8 @@ class NodeSelectorDialog(QDialog):
         filter_layout.addWidget(self.txt_search, 1)
 
         self.combo_type = QComboBox()
-        self.combo_type.setStyleSheet(f"""
-            QComboBox {{
-                padding: 6px 10px;
-                border: 1px solid {P.SLATE_300};
-                border-radius: 6px;
-                font-size: 12px;
-                background: {P.WHITE};
-                min-width: 150px;
-            }}
-        """)
+        style_combo(self.combo_type)
+        self.combo_type.setMinimumWidth(150)
         self._populate_type_combo()
         self.combo_type.currentIndexChanged.connect(self._apply_filter)
         filter_layout.addWidget(self.combo_type)
@@ -197,13 +190,14 @@ class NodeSelectorDialog(QDialog):
         row_to_select = -1
 
         for r_idx, data in enumerate(matched_nodes):
+            node_id = data.get("id") or data.get("name", "")
             name = data.get("name", "")
             n_type = data.get("type", "")
             mentions = data.get("mentions", 0)
             degree = data.get("degree", 0)
 
             item_name = QTableWidgetItem(name)
-            item_name.setData(Qt.UserRole, name)
+            item_name.setData(Qt.UserRole, node_id)
             item_type = QTableWidgetItem(n_type)
             item_mentions = NumericTableWidgetItem(mentions)
             item_degree = NumericTableWidgetItem(degree)
@@ -213,7 +207,8 @@ class NodeSelectorDialog(QDialog):
             self.table.setItem(r_idx, 2, item_mentions)
             self.table.setItem(r_idx, 3, item_degree)
 
-            if name == self.selected_node:
+            if node_id == self.selected_node or name == self.selected_node:
+                self.selected_node = node_id
                 row_to_select = r_idx
 
         self.table.setSortingEnabled(True)

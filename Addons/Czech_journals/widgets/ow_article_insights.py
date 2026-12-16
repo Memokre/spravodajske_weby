@@ -6,6 +6,7 @@ from Addons.Czech_journals.utils.signals import Corpus
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from .article_insights.ui_builder import build_ui
+from .article_insights.field_mapping_dialog import FieldMappingDialog
 from .article_insights.controller import (
     handle_set_corpus,
     handle_article_selected,
@@ -30,6 +31,7 @@ class OWArticleInsights(CzechJournalsWidgetBase):
     selected_index = Setting(0, schema_only=True)
     use_custom_body_field = Setting(False, schema_only=True)
     body_field = Setting("", schema_only=True)
+    field_mapping = Setting({}, schema_only=True)
 
     class Inputs:
         corpus = Input("Corpus", Corpus) if Corpus else None
@@ -73,14 +75,14 @@ class OWArticleInsights(CzechJournalsWidgetBase):
     def _on_link_clicked(self, url):
         handle_link_clicked(self, url)
 
-    def _on_body_field_changed(self):
-        if hasattr(self, "combo_body_field"):
-            self.combo_body_field.setEnabled(bool(self.use_custom_body_field))
-            val = self.combo_body_field.currentData()
-            if val:
-                self.body_field = val
-        if hasattr(self, "article_list"):
-            handle_article_selected(self, self.article_list.currentRow())
+    def _open_field_mapping_dialog(self):
+        if not self.corpus:
+            return
+        dlg = FieldMappingDialog(self.corpus, current_mapping=self.field_mapping, parent=self)
+        if dlg.exec():
+            self.field_mapping = dlg.get_mapping()
+            self.use_custom_body_field = False
+            handle_set_corpus(self, self.corpus)
 
     def send_report(self):
         items = [

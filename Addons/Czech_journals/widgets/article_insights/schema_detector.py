@@ -117,29 +117,46 @@ def infer_category_from_url(url):
 
 
 class CorpusSchemaHelper:
-    def __init__(self, domain):
+    def __init__(self, domain, field_mapping=None):
         self.all_vars = list(domain.metas) + list(domain.attributes)
         if hasattr(domain, "class_vars") and domain.class_vars:
             self.all_vars.extend(list(domain.class_vars))
 
-        self.title_var = find_variable(self.all_vars, ["title", "headline", "nazev", "titulek"])
-        self.body_var = find_variable(self.all_vars, ["full_content", "body", "content", "text", "clanek", "obsah"])
-        self.perex_var = find_variable(self.all_vars, ["perex", "lead", "abstract", "summary", "anotace"])
-        self.filtered_var = find_variable(self.all_vars, ["filtered_content", "cleaned_text", "cleaned_content"])
-        self.tagged_var = find_variable(self.all_vars, ["tagged_content", "tokens_json", "lemmatized_content"])
+        self._var_by_name = {v.name: v for v in self.all_vars}
+        mapping = field_mapping or {}
+
+        def _pick(slot_key, fallback_names):
+            custom = mapping.get(slot_key)
+            if custom and custom in self._var_by_name:
+                return self._var_by_name[custom]
+            return find_variable(self.all_vars, fallback_names)
+
+        self.title_var = _pick("title", ["title", "headline", "nazev", "titulek"])
+        self.body_var = _pick("body", ["full_content", "body", "content", "text", "clanek", "obsah"])
+        self.perex_var = _pick("perex", ["perex", "lead", "abstract", "summary", "anotace"])
+        self.filtered_var = _pick("filtered", ["filtered_content", "cleaned_text", "cleaned_content"])
+        self.tagged_var = _pick("tagged", ["tagged_content", "tokens_json", "lemmatized_content"])
 
         self.date_vars = find_variables_matching(
             self.all_vars,
             ["date_published", "date", "datetime", "published", "published_date", "datum", "scraped_at", "created", "time"],
         )
+        custom_date = mapping.get("date")
+        if custom_date and custom_date in self._var_by_name:
+            dv = self._var_by_name[custom_date]
+            self.date_vars = [dv] + [v for v in self.date_vars if v != dv]
         self.date_var = self.date_vars[0] if self.date_vars else None
-        self.author_var = find_variable(self.all_vars, ["author", "autor", "byline", "creator"])
-        self.publisher_var = find_variable(self.all_vars, ["publisher", "source", "zdroj", "server", "journal", "media"])
-        self.url_var = find_variable(self.all_vars, ["url", "link", "source_url", "adresa"])
+        self.author_var = _pick("author", ["author", "autor", "byline", "creator"])
+        self.publisher_var = _pick("publisher", ["publisher", "source", "zdroj", "server", "journal", "media"])
+        self.url_var = _pick("url", ["url", "link", "source_url", "adresa"])
         self.category_vars = find_variables_matching(
             self.all_vars,
             ["category", "section", "rubrika", "kategorie", "topic_category"],
         )
+        custom_cat = mapping.get("category")
+        if custom_cat and custom_cat in self._var_by_name:
+            cv = self._var_by_name[custom_cat]
+            self.category_vars = [cv] + [v for v in self.category_vars if v != cv]
         self.category_var = self.category_vars[0] if self.category_vars else None
 
         self.ner_json_var = find_variable(self.all_vars, ["NER_JSON", "ner_json", "entities_json"])

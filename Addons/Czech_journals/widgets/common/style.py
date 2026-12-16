@@ -1,5 +1,10 @@
 import hashlib
-from AnyQt.QtWidgets import QPushButton, QListWidget, QLabel
+from AnyQt.QtCore import Qt, QTimer, QRectF
+from AnyQt.QtGui import QIcon, QPixmap, QPainter, QPen, QColor
+from AnyQt.QtWidgets import (
+    QPushButton, QListWidget, QLabel, QFrame, QVBoxLayout, QHBoxLayout,
+    QTabWidget, QComboBox, QToolTip
+)
 
 
 def _mix_hex(hex_a: str, hex_b: str, t: float) -> str:
@@ -400,3 +405,237 @@ def style_button_utility(btn: QPushButton, font_size: int = 18) -> None:
         f"QPushButton {{ background-color: {P.SLATE_500}; color: white; border-radius: 4px; font-size: {font_size}px; }} "
         f"QPushButton:hover {{ background-color: {hover_color(P.SLATE_500)}; }}"
     )
+
+
+def build_card(title: str = None, parent=None, padding: int = 10, help_text: str = None):
+    card = QFrame(parent)
+    card.setObjectName("cjCard")
+    card.setStyleSheet(
+        f"QFrame#cjCard {{ border: 1px solid {P.SLATE_200}; border-radius: 6px; background: white; }}"
+    )
+    layout = QVBoxLayout(card)
+    layout.setContentsMargins(padding, padding, padding, padding)
+    layout.setSpacing(6)
+    if title or help_text:
+        hdr = QHBoxLayout()
+        hdr.setContentsMargins(0, 0, 0, 0)
+        hdr.setSpacing(6)
+        if title:
+            lbl = QLabel(title)
+            lbl.setStyleSheet(f"font-weight: bold; font-size: 12px; color: {P.SLATE_800}; border: none;")
+            hdr.addWidget(lbl)
+        hdr.addStretch(1)
+        if help_text:
+            hdr.addWidget(HelpButton(help_text, parent=card))
+        layout.addLayout(hdr)
+    return card, layout
+
+
+def style_tab_widget(tabs: QTabWidget) -> None:
+    tabs.setStyleSheet(
+        f"""
+        QTabWidget::pane {{
+            border: 1px solid {P.SLATE_200};
+            border-radius: 6px;
+            background: white;
+            top: -1px;
+        }}
+        QTabBar::tab {{
+            background: {P.SLATE_100};
+            color: {P.SLATE_500};
+            border: 1px solid {P.SLATE_200};
+            border-bottom: none;
+            border-top-left-radius: 5px;
+            border-top-right-radius: 5px;
+            padding: 6px 14px;
+            margin-right: 2px;
+            font-weight: bold;
+            font-size: 11px;
+        }}
+        QTabBar::tab:selected {{
+            background: white;
+            color: {P.SLATE_800};
+            border-bottom: 2px solid {P.ACCENT};
+        }}
+        QTabBar::tab:hover:!selected {{
+            background: {P.SLATE_200};
+        }}
+        """
+    )
+
+
+def style_combo(combo: QComboBox) -> None:
+    combo.setSizeAdjustPolicy(QComboBox.AdjustToContents)
+    combo.setStyleSheet(
+        f"""
+        QComboBox {{
+            padding: 3px 8px;
+            font-size: 11px;
+            border: 1px solid {P.SLATE_300};
+            border-radius: 4px;
+            background-color: {P.SLATE_100};
+            color: {P.SLATE_800};
+        }}
+        QComboBox:hover {{
+            border-color: {P.SLATE_500};
+            background-color: {P.SLATE_200};
+        }}
+        """
+    )
+
+
+def make_cli_icon(color: str = None, size: int = 20) -> QIcon:
+    col = QColor(color or P.WHITE)
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    pen = QPen(col, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+    p.setPen(pen)
+    p.drawRoundedRect(QRectF(2.0, 3.0, size - 4.0, size - 6.0), 2.5, 2.5)
+    p.drawLine(5, 8, 9, 10)
+    p.drawLine(9, 10, 5, 12)
+    p.drawLine(10, 13, 15, 13)
+    p.end()
+    return QIcon(pm)
+
+
+def make_clipboard_icon(color: str = None, size: int = 16) -> QIcon:
+    col = QColor(color or P.WHITE)
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    pen = QPen(col, 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+    p.setPen(pen)
+    p.drawRoundedRect(QRectF(3.0, 3.5, size - 6.0, size - 5.0), 1.5, 1.5)
+    p.drawRoundedRect(QRectF(5.5, 1.5, size - 11.0, 3.0), 1.0, 1.0)
+    p.end()
+    return QIcon(pm)
+
+
+def make_dot_icon(color: str, size: int = 10) -> QIcon:
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(color))
+    p.drawEllipse(1, 1, size - 2, size - 2)
+    p.end()
+    return QIcon(pm)
+
+
+def make_gear_icon(color: str = None, size: int = 16) -> QIcon:
+    import math
+    col = QColor(color or P.SLATE_800)
+    pm = QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    pen = QPen(col, 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+    p.setPen(pen)
+    cx = size / 2.0
+    cy = size / 2.0
+    r_inner = size * 0.19
+    r_mid = size * 0.34
+    r_outer = size * 0.44
+    p.drawEllipse(QRectF(cx - r_inner, cy - r_inner, r_inner * 2.0, r_inner * 2.0))
+    p.drawEllipse(QRectF(cx - r_mid, cy - r_mid, r_mid * 2.0, r_mid * 2.0))
+    for i in range(8):
+        ang = i * (math.pi / 4.0)
+        x1 = cx + r_mid * math.cos(ang)
+        y1 = cy + r_mid * math.sin(ang)
+        x2 = cx + r_outer * math.cos(ang)
+        y2 = cy + r_outer * math.sin(ang)
+        p.drawLine(int(round(x1)), int(round(y1)), int(round(x2)), int(round(y2)))
+    p.end()
+    return QIcon(pm)
+
+
+def style_pill_button(btn: QPushButton, checked: bool = False) -> None:
+    btn.setCheckable(True)
+    btn.setChecked(checked)
+    btn.setStyleSheet(
+        f"""
+        QPushButton {{
+            font-size: 10px;
+            font-weight: bold;
+            padding: 4px 8px;
+            border: 1px solid {P.SLATE_300};
+            border-radius: 4px;
+            background: white;
+            color: {P.SLATE_500};
+        }}
+        QPushButton:checked {{
+            background: {P.ACCENT};
+            color: white;
+            border-color: {P.ACCENT};
+        }}
+        QPushButton:hover:!checked {{
+            background: {P.SLATE_100};
+        }}
+        """
+    )
+
+
+class HelpButton(QPushButton):
+    def __init__(self, text: str, parent=None, delay_ms: int = 400):
+        super().__init__("?", parent)
+        self._help_text = str(text or "")
+        self.setFixedSize(18, 18)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setStyleSheet(
+            f"""
+            QPushButton {{
+                border: 1px solid {P.SLATE_300};
+                border-radius: 9px;
+                background: {P.WHITE};
+                color: {P.SLATE_500};
+                font-size: 11px;
+                font-weight: bold;
+                padding: 0px;
+            }}
+            QPushButton:hover {{
+                border-color: {P.ACCENT};
+                color: {P.ACCENT};
+                background: {P.SLATE_100};
+            }}
+            """
+        )
+        self._hover_timer = QTimer(self)
+        self._hover_timer.setSingleShot(True)
+        self._hover_timer.setInterval(delay_ms)
+        self._hover_timer.timeout.connect(self.show_help)
+        self.clicked.connect(self._on_clicked)
+
+    def set_help_text(self, text: str) -> None:
+        self._help_text = str(text or "")
+
+    def show_help(self) -> None:
+        if not self._help_text:
+            return
+        import html
+        safe_html = "<div style='max-width: 260px;'>" + html.escape(self._help_text).replace("\n", "<br>") + "</div>"
+        pos = self.mapToGlobal(self.rect().bottomLeft())
+        win = self.window()
+        if win is not None:
+            w_rect = win.frameGeometry()
+            x = max(w_rect.left() + 8, min(pos.x(), w_rect.right() - 280))
+            y = max(w_rect.top() + 8, min(pos.y(), w_rect.bottom() - 80))
+            pos.setX(x)
+            pos.setY(y)
+        QToolTip.showText(pos, safe_html, self)
+
+    def _on_clicked(self) -> None:
+        self._hover_timer.stop()
+        self.show_help()
+
+    def enterEvent(self, event) -> None:
+        super().enterEvent(event)
+        self._hover_timer.start()
+
+    def leaveEvent(self, event) -> None:
+        self._hover_timer.stop()
+        super().leaveEvent(event)

@@ -6,7 +6,7 @@ from AnyQt.QtCore import Qt
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.universal_drawer import UniversalDrawer
 from .distribution_diagram import UniversalDistributionDiagram
-from Addons.Czech_journals.widgets.common.style import P, hover_color
+from Addons.Czech_journals.widgets.common.style import P, hover_color, build_card, style_combo
 
 
 def build_distribution_ui(widget, vis_container_cls):
@@ -18,10 +18,11 @@ def build_distribution_ui(widget, vis_container_cls):
     widget.sidebar_layout = QVBoxLayout()
     widget.sidebar_layout.setContentsMargins(0, 0, 8, 0)
     widget.sidebar.setLayout(widget.sidebar_layout)
-    widget.sidebar.setMinimumWidth(260)
-    widget.sidebar.setMaximumWidth(340)
+    widget.sidebar.setMinimumWidth(275)
+    widget.sidebar.setMaximumWidth(310)
 
-    box_mode = gui.widgetBox(widget.sidebar, "View Mode")
+    box_mode, _ = build_card("View Mode", widget.sidebar)
+    widget.sidebar_layout.addWidget(box_mode)
     hbox_mode = gui.hBox(box_mode)
     widget.radio_corpus = QRadioButton("CORPUS Level")
     widget.radio_article = QRadioButton("ARTICLE Level")
@@ -33,22 +34,15 @@ def build_distribution_ui(widget, vis_container_cls):
     hbox_mode.layout().addWidget(widget.radio_corpus)
     hbox_mode.layout().addWidget(widget.radio_article)
 
-    box_target = gui.widgetBox(widget.sidebar, "Distribution Target")
+    box_target, target_layout = build_card("Distribution Target", widget.sidebar)
+    widget.sidebar_layout.addWidget(box_target)
     widget.combo_target = QComboBox()
-    widget.combo_target.setStyleSheet(f"""
-        QComboBox {{
-            padding: 6px;
-            border: 1px solid {P.SLATE_300};
-            border-radius: 4px;
-            background: white;
-            font-weight: bold;
-            color: {P.SLATE_800};
-        }}
-    """)
+    style_combo(widget.combo_target)
     widget.combo_target.currentIndexChanged.connect(widget.on_target_changed)
-    box_target.layout().addWidget(widget.combo_target)
+    target_layout.addWidget(widget.combo_target)
 
-    widget.box_sentiment_opts = gui.widgetBox(widget.sidebar, "Sentiment Options")
+    widget.box_sentiment_opts, _ = build_card("Sentiment Options", widget.sidebar)
+    widget.sidebar_layout.addWidget(widget.box_sentiment_opts)
     hbox_sent = gui.hBox(widget.box_sentiment_opts)
     widget.radio_sent_prob = QRadioButton("Average Probs")
     widget.radio_sent_dom = QRadioButton("Dominant Class")
@@ -60,7 +54,8 @@ def build_distribution_ui(widget, vis_container_cls):
     hbox_sent.layout().addWidget(widget.radio_sent_prob)
     hbox_sent.layout().addWidget(widget.radio_sent_dom)
 
-    widget.box_ner_opts = gui.widgetBox(widget.sidebar, "NER Options")
+    widget.box_ner_opts, _ = build_card("NER Options", widget.sidebar)
+    widget.sidebar_layout.addWidget(widget.box_ner_opts)
     hbox_ner_mode = gui.hBox(widget.box_ner_opts)
     widget.radio_ner_cats = QRadioButton("Categories")
     widget.radio_ner_entities = QRadioButton("Top Entities")
@@ -92,6 +87,7 @@ def build_distribution_ui(widget, vis_container_cls):
     lbl_filter = QLabel("Filter:")
     lbl_filter.setStyleSheet(f"font-weight: normal; color: {P.SLATE_500};")
     widget.combo_ner_filter = QComboBox()
+    style_combo(widget.combo_ner_filter)
     widget.combo_ner_filter.addItem("All Categories", "ALL")
     widget.combo_ner_filter.addItem("Persons (PER)", "Person")
     widget.combo_ner_filter.addItem("Organizations (ORG)", "Organization")

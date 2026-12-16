@@ -418,7 +418,7 @@ def process_universal_timeline(
                 "article_indices": art_idxs,
                 "article_count": len(art_idxs),
             }
-            if normalize and not is_score_metric and total > 0:
+            if normalize and total > 0:
                 item["values"] = {c: (v / total * 100.0) for c, v in vals.items()}
                 item["total"] = 100.0
                 item["true_total"] = total

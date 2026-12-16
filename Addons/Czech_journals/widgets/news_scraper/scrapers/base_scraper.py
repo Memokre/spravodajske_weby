@@ -149,6 +149,7 @@ class AbstractScraper(ABC):
             ".related, .recommended, .promo, .ad, .ads, .reklama, "
             ".paywall, .subscription, .tags, .breadcrumbs, .share, "
             ".social, .author-box, .comments, "
+            ".poll, .pollNormal, .section-inarticle, "
             "[class*='related'], [class*='promo'], [class*='paywall'], [class*='newsletter']"
         )
         for bad in body_el.select(noise_selectors):
@@ -177,7 +178,7 @@ class AbstractScraper(ABC):
                     }
                 }
                 if (!root) return "";
-                const noiseSel = "nav, aside, footer, header, form, script, style, noscript, .related, .recommended, .promo, .ad, .ads, .reklama, .paywall, .subscription, .tags, .breadcrumbs, .share, .social, .author-box, .comments, [class*='related'], [class*='promo'], [class*='paywall'], [class*='newsletter']";
+                const noiseSel = "nav, aside, footer, header, form, script, style, noscript, .related, .recommended, .promo, .ad, .ads, .reklama, .paywall, .subscription, .tags, .breadcrumbs, .share, .social, .author-box, .comments, .poll, .pollNormal, .section-inarticle, [class*='related'], [class*='promo'], [class*='paywall'], [class*='newsletter']";
                 const parts = [];
                 for (const tag of root.querySelectorAll("p, h2, h3, blockquote")) {
                     if (tag.closest(noiseSel)) continue;

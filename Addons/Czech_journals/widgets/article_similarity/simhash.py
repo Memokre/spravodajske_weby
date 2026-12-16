@@ -6,6 +6,7 @@ import numpy as np
 
 
 _WORD_RE = re.compile(r"\w{3,}", re.UNICODE)
+_SHINGLE_WORD_RE = re.compile(r"\w+", re.UNICODE)
 
 
 def combine_text_fields(parts, max_words=180):
@@ -266,3 +267,248 @@ def cluster_articles(
 
     canonical_indices.sort()
     return all_clusters, sorted_groups, canonical_indices, cluster_meta_by_row
+
+
+def _format_lag(ts_canon, ts_member):
+    if ts_canon is None or ts_member is None:
+        return ""
+    mins = int(round((ts_member - ts_canon) / 60.0))
+    if mins <= 0:
+        return ""
+    if mins < 60:
+        return f"+{mins}m"
+    hrs, rem = divmod(mins, 60)
+    if hrs < 24:
+        return f"+{hrs}h {rem}m" if rem else f"+{hrs}h"
+    days, rem_h = divmod(hrs, 24)
+    return f"+{days}d {rem_h}h" if rem_h else f"+{days}d"
+
+
+def _word_shingles(text, k=5):
+    tokens = _SHINGLE_WORD_RE.findall((text or "").lower())
+    if len(tokens) < k:
+        return {" ".join(tokens)} if tokens else set()
+    return {" ".join(tokens[i:i + k]) for i in range(len(tokens) - k + 1)}
+
+
+def _build_clusters_from_adj(
+    records,
+    adj,
+    min_cluster_size=2,
+    cross_source_only=False,
+    omit_same_authors=False,
+    unique_co_authors=False,
+    score_formatter=None,
+):
+    n = len(records)
+    ordered_nodes = sorted(range(n), key=lambda idx: _oldest_sort_key(records[idx]))
+    assigned = set()
+    all_clusters = []
+    canonical_indices = []
+    cluster_meta_by_row = {}
+
+    for anchor in ordered_nodes:
+        if anchor in assigned:
+            continue
+        nbrs = [(nbr, info) for nbr, info in adj.get(anchor, {}).items() if nbr not in assigned]
+        grp = [anchor] + [nbr for nbr, _ in sorted(nbrs, key=lambda x: -x[1]["score"])]
+        if len(grp) == 1:
+            canonical_indices.append(anchor)
+            cluster_meta_by_row[anchor] = ("UNIQUE", 1)
+            assigned.add(anchor)
+            continue
+
+        filtered = _dedupe_cluster_members(
+            grp,
+            records,
+            cross_source_only=cross_source_only,
+            omit_same_authors=omit_same_authors,
+            unique_co_authors=unique_co_authors,
+        )
+        canonical_idx = filtered[0]
+        for idx in grp:
+            assigned.add(idx)
+
+        if len(filtered) < min_cluster_size:
+            canonical_indices.append(canonical_idx)
+            cluster_meta_by_row[canonical_idx] = ("UNIQUE", 1)
+            continue
+
+        canonical_indices.append(canonical_idx)
+        canon_rec = records[canonical_idx]
+        ts_c = canon_rec.get("timestamp")
+        members = []
+        max_cluster_dist = 0
+        for m in filtered:
+            rec_m = records[m]
+            d = 0 if m == canonical_idx else hamming_distance_128(canon_rec["simhash"], rec_m["simhash"])
+            if d > max_cluster_dist:
+                max_cluster_dist = d
+            info = adj.get(anchor, {}).get(m, {})
+            lag_str = "" if m == canonical_idx else _format_lag(ts_c, rec_m.get("timestamp"))
+            score_lbl = "Canonical" if m == canonical_idx else (
+                score_formatter(info, d, lag_str) if score_formatter else f"{d} bits"
+            )
+            members.append({
+                "row_idx": rec_m["row_idx"],
+                "title": rec_m["title"],
+                "source": rec_m["source"],
+                "author": rec_m["author"],
+                "date_str": rec_m["date_str"],
+                "timestamp": rec_m["timestamp"],
+                "dist": d,
+                "lag_str": lag_str,
+                "score_label": score_lbl,
+                "is_canonical": (m == canonical_idx),
+            })
+
+        cid = f"C_{len(all_clusters) + 1:04d}"
+        for m in filtered:
+            cluster_meta_by_row[m] = (cid, len(filtered))
+
+        all_clusters.append({
+            "cluster_id": cid,
+            "count": len(filtered),
+            "max_dist": max_cluster_dist,
+            "canonical": members[0],
+            "members": members,
+        })
+
+    canonical_indices.sort()
+    all_clusters.sort(key=lambda c: (-c["count"], _oldest_sort_key(c["canonical"])))
+    return all_clusters, [], canonical_indices, cluster_meta_by_row
+
+
+def cluster_articles_by_method(
+    records,
+    method="simhash",
+    max_dist=16,
+    jaccard_threshold=0.50,
+    containment_threshold=0.65,
+    tfidf_threshold=0.45,
+    min_cluster_size=2,
+    cross_source_only=False,
+    omit_same_authors=False,
+    unique_co_authors=False,
+):
+    if method == "simhash":
+        clusters, groups, canonical_indices, meta = cluster_articles(
+            records,
+            max_dist=max_dist,
+            min_cluster_size=min_cluster_size,
+            cross_source_only=cross_source_only,
+            omit_same_authors=omit_same_authors,
+            unique_co_authors=unique_co_authors,
+        )
+        for cl in clusters:
+            ts_c = cl["canonical"].get("timestamp")
+            for m in cl["members"]:
+                if not m.get("is_canonical"):
+                    lag = _format_lag(ts_c, m.get("timestamp"))
+                    m["lag_str"] = lag
+                    m["score_label"] = f"{m['dist']} bits ({lag})" if lag else f"{m['dist']} bits"
+        return clusters, groups, canonical_indices, meta
+
+    n = len(records)
+    if n == 0:
+        return [], [], [], {}
+
+    adj = defaultdict(dict)
+
+    if method == "shingle":
+        shingles = []
+        for rec in records:
+            sh = rec.get("shingles")
+            if sh is None:
+                sh = _word_shingles(rec.get("full_text", rec.get("title", "")), k=5)
+                rec["shingles"] = sh
+            shingles.append(sh)
+
+        for i in range(n):
+            hi = records[i]["simhash"]
+            si = shingles[i]
+            if not si:
+                continue
+            src_i = records[i].get("source", "")
+            for j in range(i + 1, n):
+                hj = records[j]["simhash"]
+                if hi and hj and hamming_distance_128(hi, hj) > max_dist:
+                    continue
+                if cross_source_only and src_i and src_i == records[j].get("source", ""):
+                    continue
+                sj = shingles[j]
+                if not sj:
+                    continue
+                inter = len(si & sj)
+                if inter == 0:
+                    continue
+                union = len(si) + len(sj) - inter
+                jac = inter / union if union else 0.0
+                cont = inter / min(len(si), len(sj))
+                if jac >= jaccard_threshold or cont >= containment_threshold:
+                    sc = max(jac, cont)
+                    info = {"score": sc, "jac": jac, "cont": cont}
+                    adj[i][j] = info
+                    adj[j][i] = info
+
+        def _fmt_sh(info, _d, lag):
+            base = f"J:{info.get('jac', 0):.2f} C:{info.get('cont', 0):.2f}"
+            return f"{base} ({lag})" if lag else base
+
+        return _build_clusters_from_adj(
+            records,
+            adj,
+            min_cluster_size=min_cluster_size,
+            cross_source_only=cross_source_only,
+            omit_same_authors=omit_same_authors,
+            unique_co_authors=unique_co_authors,
+            score_formatter=_fmt_sh,
+        )
+
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    texts = [rec.get("full_text", rec.get("title", "")) or "" for rec in records]
+    vec = TfidfVectorizer(
+        ngram_range=(1, 2),
+        min_df=2 if n >= 5 else 1,
+        max_df=0.75 if n >= 5 else 1.0,
+        max_features=25000,
+        sublinear_tf=True,
+    )
+    try:
+        X = vec.fit_transform(texts)
+    except ValueError:
+        return [], [], list(range(n)), {i: ("UNIQUE", 1) for i in range(n)}
+
+    batch_size = 500
+    for start in range(0, n, batch_size):
+        end = min(n, start + batch_size)
+        block = (X[start:end] @ X.T).toarray()
+        for local_i in range(end - start):
+            i = start + local_i
+            src_i = records[i].get("source", "")
+            row_sims = block[local_i]
+            hits = np.where(row_sims >= tfidf_threshold)[0]
+            for j in hits:
+                j = int(j)
+                if j <= i:
+                    continue
+                if cross_source_only and src_i and src_i == records[j].get("source", ""):
+                    continue
+                sc = float(row_sims[j])
+                info = {"score": sc}
+                adj[i][j] = info
+                adj[j][i] = info
+
+    def _fmt_tf(info, _d, lag):
+        base = f"{info.get('score', 0):.2f} cos"
+        return f"{base} ({lag})" if lag else base
+
+    return _build_clusters_from_adj(
+        records,
+        adj,
+        min_cluster_size=min_cluster_size,
+        cross_source_only=cross_source_only,
+        omit_same_authors=omit_same_authors,
+        unique_co_authors=unique_co_authors,
+        score_formatter=_fmt_tf,
+    )

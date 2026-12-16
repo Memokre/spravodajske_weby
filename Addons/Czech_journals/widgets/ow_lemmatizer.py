@@ -1,18 +1,18 @@
 import os
 import sys
-from AnyQt.QtCore import pyqtSignal, QThread
-from AnyQt.QtWidgets import QMessageBox, QLabel, QPushButton, QProgressBar
+from AnyQt.QtCore import Qt, pyqtSignal, QThread
+from AnyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QProgressBar
 
 from Orange.widgets import gui
 from Orange.widgets.widget import Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Addons.Czech_journals.utils.signals import Corpus
 
-from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsTwoColumnWidget
 from Addons.Czech_journals.widgets.common.download_worker import SubprocessDownloadWorker, update_download_progress
 from Addons.Czech_journals.widgets.lemmatizer.main_tab import LemmatizerLogic
 from Addons.Czech_journals.utils.models.stanza_utils import clear_stanza_locks
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, style_combo, style_button_info, make_dot_icon
 
 class LemmatizerWorker(QThread):
     finished = pyqtSignal(object)
@@ -48,7 +48,7 @@ class LemmatizerWorker(QThread):
             self.error.emit(str(e))
 
 
-class OWCzechLemmatizer(CzechJournalsBaseWidget):
+class OWCzechLemmatizer(CzechJournalsTwoColumnWidget):
     name = "Lemmatizer"
     help = "widgets/lemmatizer"
     description = "Runs Stanza NLP pipeline to extract form-level lemmas and POS tags (cached per surface form)."
@@ -56,9 +56,9 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
     priority = 20
     category = "Czech Journals"
     
-    want_main_area = False
-    width = 750
-    height = 400
+    resizing_enabled = True
+    width = 960
+    height = 580
 
     do_lemma = Setting(True, schema_only=True)
     do_pos = Setting(True, schema_only=True)
@@ -66,7 +66,7 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
     is_multi = Setting(False, schema_only=True)
     num_threads = Setting(2, schema_only=True)
 
-    class Warning(CzechJournalsBaseWidget.Warning):
+    class Warning(CzechJournalsTwoColumnWidget.Warning):
         no_text = Msg("Input lacks a recognized text column (e.g. 'full_content', 'filtered_content', 'body').")
 
     class Inputs:
@@ -77,64 +77,60 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
 
     def __init__(self):
         super().__init__()
+        self.resize(self.width, self.height)
         self.corpus = None
         self.worker = None
         self.downloader = None
         self.logic = LemmatizerLogic(self.log_activity, lambda: False)
-        
-        box = gui.widgetBox(self.controls_panel, "Lemmatization & POS Settings")
 
-        combo_mode = gui.comboBox(
-            box,
+        _, mode_layout = self.add_sidebar_card("Processing Mode")
+        self.combo_mode = gui.comboBox(
+            None,
             self,
             "lemmatize_mode",
-            label="PROCESSING MODE:",
             items=[
                 "Fast Mode (Word Cache)",
                 "Detailed Mode (Sentence Context)",
             ],
             callback=self.on_settings_changed,
         )
-        combo_mode.setToolTip(
-            "Fast Mode caches each unique word in stanza_cache. "
-            "Detailed Mode processes full sentences in context without using stanza_cache."
-        )
-        gui.checkBox(box, self, "do_lemma", "LEMMATIZATION", callback=self.on_settings_changed)
-        chk_pos = gui.checkBox(box, self, "do_pos", "POS TAGGING", callback=self.on_settings_changed)
-        chk_pos.setToolTip("Extracts Universal POS tags (NOUN, VERB, ADJ...) used by Corpus Cleaner.")
-        gui.checkBox(box, self, "is_multi", "MULTIPROCESS", callback=self.toggle_multithread)
-
-        self.spin_threads = gui.spin(
-            box, self, "num_threads", 1, 16, step=1,
-            label="WORKERS:"
-        )
-        self.toggle_multithread()
-
-        box_model = gui.widgetBox(self.controls_panel, "Model Status & Download")
-        self.status_lbl = QLabel("Checking model status...")
-        self.status_lbl.setStyleSheet("font-size: 11px; font-weight: 500; padding: 4px 0;")
-        box_model.layout().addWidget(self.status_lbl)
+        style_combo(self.combo_mode)
+        mode_layout.addWidget(self.combo_mode)
 
         self.download_btn = QPushButton("Download Stanza Czech Model")
-        self.download_btn.setStyleSheet(
-            f"background-color: {P.INFO}; color: white; padding: 6px; border-radius: 4px; font-weight: bold;"
-        )
+        self.download_btn.setFixedHeight(30)
+        style_button_info(self.download_btn, font_size=12)
         self.download_btn.clicked.connect(self.start_manual_download)
         self.download_btn.setVisible(False)
-        box_model.layout().addWidget(self.download_btn)
+        mode_layout.addWidget(self.download_btn)
 
         self.download_progress = QProgressBar()
         self.download_progress.setRange(0, 100)
         self.download_progress.setValue(0)
         self.download_progress.setVisible(False)
-        box_model.layout().addWidget(self.download_progress)
+        mode_layout.addWidget(self.download_progress)
 
-        self.controls_layout.addSpacing(20)
-        self.controls_layout.addStretch()
+        _, box_layout = self.add_sidebar_card("Lemmatization & POS Settings")
+        cb_lemma = gui.checkBox(None, self, "do_lemma", "LEMMATIZATION", callback=self.on_settings_changed)
+        cb_pos = gui.checkBox(None, self, "do_pos", "POS TAGGING", callback=self.on_settings_changed)
+        cb_pos.setToolTip("Extracts Universal POS tags (NOUN, VERB, ADJ...) used by Corpus Cleaner.")
+        cb_multi = gui.checkBox(None, self, "is_multi", "MULTIPROCESS", callback=self.toggle_multithread)
+        self.spin_threads = gui.spin(None, self, "num_threads", 1, 16, step=1, label="WORKERS:")
+        box_layout.addWidget(cb_lemma)
+        box_layout.addWidget(cb_pos)
+        box_layout.addWidget(cb_multi)
+        box_layout.addWidget(self.spin_threads)
+        self.toggle_multithread()
+
+        self.controls_layout.addStretch(1)
+
         self.apply_btn = self.build_action_button("START PROCESSING")
         self.apply_btn.setEnabled(False)
         self.apply_btn.clicked.connect(self.commit)
-        self.controls_layout.addWidget(self.apply_btn)
+        self.set_sidebar_action_button(self.apply_btn)
+
+        self.preview_panel = self.add_preview_tab("Outputs Preview")
+        self.ensure_log_tab()
 
         self.update_model_status_ui()
 
@@ -143,13 +139,17 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         return os.path.exists(os.path.join(res_dir, "cs"))
 
     def update_model_status_ui(self):
-        if self._is_stanza_ready():
-            self.status_lbl.setText(f'<span style="color: {P.EMERALD_500}; font-size: 13px;">●</span> Stanza Czech model ready locally')
+        ready = self._is_stanza_ready()
+        dot = make_dot_icon(P.EMERALD_500 if ready else P.ACCENT)
+        for idx in range(self.combo_mode.count()):
+            self.combo_mode.setItemIcon(idx, dot)
+        if ready:
+            self.combo_mode.setToolTip("Stanza Czech model ready locally")
             self.download_btn.setVisible(False)
             if self.corpus is not None:
                 self.apply_btn.setEnabled(True)
         else:
-            self.status_lbl.setText(f'<span style="color: {P.DANGER}; font-size: 13px;">●</span> Stanza Czech model not downloaded')
+            self.combo_mode.setToolTip("Stanza Czech model not downloaded")
             self.download_btn.setVisible(True)
             self.apply_btn.setEnabled(False)
 
@@ -157,7 +157,6 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         self.download_btn.setEnabled(False)
         self.download_progress.setVisible(True)
         self.download_progress.setValue(0)
-        self.status_lbl.setText(f'<span style="color: {P.INFO}; font-size: 13px;">●</span> Downloading Stanza Czech model...')
         checker_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lemmatizer", "stanza_checker.py")
         self.downloader = SubprocessDownloadWorker("cs", checker_script)
         self.downloader.progress.connect(
@@ -271,8 +270,13 @@ class OWCzechLemmatizer(CzechJournalsBaseWidget):
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
         if result_corpus:
+            self.preview_panel.set_table(
+                result_corpus,
+                priority_cols=["title", "lemmatized_text", "pos_tags", "full_content"],
+            )
             self.Outputs.corpus.send(result_corpus)
         else:
+            self.preview_panel.clear("Lemmatization aborted or returned no data.")
             self.log_activity("Lemmatization aborted or returned no data.")
             self.Outputs.corpus.send(None)
 

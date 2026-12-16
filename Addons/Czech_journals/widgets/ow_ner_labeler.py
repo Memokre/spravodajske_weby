@@ -1,10 +1,7 @@
 import os
-import sys
-import json
-import hashlib
-import subprocess
 
-from AnyQt.QtWidgets import QMessageBox, QPushButton, QProgressBar, QLabel
+from AnyQt.QtCore import Qt
+from AnyQt.QtWidgets import QHBoxLayout, QPushButton, QProgressBar, QLabel
 
 from Orange.widgets import gui
 from Orange.widgets.widget import Input, Output, Msg
@@ -12,14 +9,14 @@ from Orange.widgets.settings import Setting
 from Orange.data import Table, Domain, StringVariable
 import numpy as np
 
-from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsTwoColumnWidget
 from Addons.Czech_journals.utils.signals import Corpus
 from Addons.Czech_journals.utils.corpus import detect_corpus_attributes
 from Addons.Czech_journals.widgets.ner.workers import ModelDownloadWorker, NERInferenceWorker
 
 from Addons.Czech_journals.utils.models import get_ner_model_path
 from Addons.Czech_journals.widgets.common.download_worker import update_download_progress
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, style_combo, style_button_info, make_dot_icon
 
 WIDGETS_DIR = os.path.dirname(os.path.abspath(__file__))
 NAMETAG_PATH = get_ner_model_path("nametag")
@@ -27,7 +24,7 @@ ROBECZECH_PATH = get_ner_model_path("robeczech")
 
 
 
-class OWCzechNER(CzechJournalsBaseWidget):
+class OWCzechNER(CzechJournalsTwoColumnWidget):
     name = "NER Labeler"
     help = "widgets/ner_labeler"
     description = "Extracts named entities (Persons, Organizations, Locations, Miscellaneous) using NameTag 2 or Transformer NER."
@@ -35,10 +32,9 @@ class OWCzechNER(CzechJournalsBaseWidget):
     priority = 32
     category = "Czech Journals"
 
-    want_main_area = False
-    resizing_enabled = False
-    width = 750
-    height = 540
+    resizing_enabled = True
+    width = 960
+    height = 580
 
     model_idx = Setting(0, schema_only=True)
     model_key = Setting("", schema_only=True)
@@ -50,7 +46,7 @@ class OWCzechNER(CzechJournalsBaseWidget):
     is_multi = Setting(False, schema_only=True)
     num_threads = Setting(2, schema_only=True)
 
-    class Warning(CzechJournalsBaseWidget.Warning):
+    class Warning(CzechJournalsTwoColumnWidget.Warning):
         no_text = Msg("Input lacks a recognized text column (e.g. 'full_content', 'filtered_content', 'body').")
 
     corpus_requirements = {"text": "required", "text_state": "raw"}
@@ -64,6 +60,7 @@ class OWCzechNER(CzechJournalsBaseWidget):
 
     def __init__(self):
         super().__init__()
+        self.resize(self.width, self.height)
         self.corpus = None
         self.worker = None
         self.downloader = None
@@ -79,51 +76,51 @@ class OWCzechNER(CzechJournalsBaseWidget):
                 self.model_idx = 0
             self.model_key = self.engine_keys[self.model_idx]
 
-        box_model = gui.widgetBox(self.controls_panel, "NER Model Selection")
-
+        _, model_layout = self.add_sidebar_card("NER Model Selection")
         self.combo_engine = gui.comboBox(
-            box_model, self, "model_idx", items=self.engine_options,
-            label="Engine:", sendSelectedValue=False, callback=self.on_engine_changed
+            None, self, "model_idx", items=self.engine_options,
+            sendSelectedValue=False, callback=self.on_engine_changed
         )
-
-        self.status_lbl = QLabel("Checking model status...")
-        self.status_lbl.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px; padding: 4px 0;")
-        box_model.layout().addWidget(self.status_lbl)
+        style_combo(self.combo_engine)
+        model_layout.addWidget(self.combo_engine)
 
         self.download_btn = QPushButton("Download Model")
-        self.download_btn.setStyleSheet(f"background-color: {P.INFO}; color: white; padding: 6px; border-radius: 4px; font-weight: bold;")
+        self.download_btn.setFixedHeight(32)
+        style_button_info(self.download_btn, font_size=12)
         self.download_btn.clicked.connect(self.start_manual_download)
         self.download_btn.setVisible(False)
-        box_model.layout().addWidget(self.download_btn)
+        model_layout.addWidget(self.download_btn)
 
         self.download_progress = QProgressBar()
         self.download_progress.setRange(0, 100)
         self.download_progress.setValue(0)
         self.download_progress.setVisible(False)
-        box_model.layout().addWidget(self.download_progress)
+        model_layout.addWidget(self.download_progress)
 
-        box_cats = gui.widgetBox(self.controls_panel, "Entity Types to Extract")
-        gui.checkBox(box_cats, self, "extract_person", "PERSON (Person)", callback=self.on_settings_changed)
-        gui.checkBox(box_cats, self, "extract_org", "ORGANIZATION (Organization)", callback=self.on_settings_changed)
-        gui.checkBox(box_cats, self, "extract_loc", "LOCATION (Location)", callback=self.on_settings_changed)
-        gui.checkBox(box_cats, self, "extract_misc", "MISCELLANEOUS (Misc)", callback=self.on_settings_changed)
+        _, cats_layout = self.add_sidebar_card("Entity Types to Extract")
+        for attr, lbl in (
+            ("extract_person", "PERSON (Person)"),
+            ("extract_org", "ORGANIZATION (Organization)"),
+            ("extract_loc", "LOCATION (Location)"),
+            ("extract_misc", "MISCELLANEOUS (Misc)"),
+        ):
+            cats_layout.addWidget(gui.checkBox(None, self, attr, lbl, callback=self.on_settings_changed))
 
-        box_opts = gui.widgetBox(self.controls_panel, "Options & Performance")
-        gui.checkBox(box_opts, self, "lemmatize_entities", "Normalise entities", callback=self.on_settings_changed)
-        gui.checkBox(box_opts, self, "is_multi", "MULTITHREAD", callback=self.toggle_multithread)
-        self.spin_threads = gui.spin(
-            box_opts, self, "num_threads", 1, 16, step=1,
-            label="THREADS:"
-        )
+        _, opts_layout = self.add_sidebar_card("Options & Performance")
+        opts_layout.addWidget(gui.checkBox(None, self, "lemmatize_entities", "Normalise entities", callback=self.on_settings_changed))
+        opts_layout.addWidget(gui.checkBox(None, self, "is_multi", "MULTITHREAD", callback=self.toggle_multithread))
+        self.spin_threads = gui.spin(None, self, "num_threads", 1, 16, step=1, label="THREADS:")
+        opts_layout.addWidget(self.spin_threads)
         self.toggle_multithread()
 
-        self.controls_layout.addSpacing(15)
-
-        self.controls_layout.addStretch()
+        self.controls_layout.addStretch(1)
 
         self.apply_btn = self.build_action_button("EXTRACT ENTITIES")
         self.apply_btn.clicked.connect(self.commit)
-        self.controls_layout.addWidget(self.apply_btn)
+        self.set_sidebar_action_button(self.apply_btn)
+
+        self.preview_panel = self.add_preview_tab("Outputs Preview")
+        self.ensure_log_tab()
 
         self.check_initial_models()
 
@@ -190,16 +187,18 @@ class OWCzechNER(CzechJournalsBaseWidget):
         }
 
     def update_model_status_ui(self):
+        for idx, eng_key in enumerate(self.engine_keys):
+            st = self._check_ner_status_inprocess(eng_key)
+            self.combo_engine.setItemIcon(idx, make_dot_icon(P.EMERALD_500 if st == "EXISTS" else P.ACCENT))
+
         engine = self.engine_keys[self.model_idx]
         try:
             out = self._check_ner_status_inprocess(engine)
             if "EXISTS" in out:
-                self.status_lbl.setText(f'<span style="color: {P.EMERALD_500}; font-size: 13px;">●</span> Model ready locally')
-                self.status_lbl.setStyleSheet("font-size: 11px; font-weight: 500; padding: 4px 0;")
+                self.combo_engine.setToolTip(f"{engine} model ready locally")
                 self.download_btn.setVisible(False)
             elif "NOT_FOUND" in out:
-                self.status_lbl.setText(f'<span style="color: {P.DANGER}; font-size: 13px;">●</span> Model not downloaded')
-                self.status_lbl.setStyleSheet("font-size: 11px; font-weight: 500; padding: 4px 0;")
+                self.combo_engine.setToolTip(f"{engine} model not downloaded")
                 if engine == "robeczech":
                     self.download_btn.setText("Download RobeCzech NER")
                     self.download_btn.setVisible(True)
@@ -208,11 +207,10 @@ class OWCzechNER(CzechJournalsBaseWidget):
                     self.download_btn.setVisible(True)
             elif "ERROR_IMPORT" in out:
                 msg = out.replace("ERROR_IMPORT:", "")
-                self.status_lbl.setText(f'<span style="color: {P.DANGER}; font-size: 13px;">●</span> Dependencies missing: {msg}')
-                self.status_lbl.setStyleSheet("font-size: 10px; padding: 4px 0;")
+                self.combo_engine.setToolTip(f"Dependencies missing: {msg}")
                 self.download_btn.setVisible(False)
         except Exception as e:
-            self.status_lbl.setText(f'<span style="color: {P.DANGER}; font-size: 13px;">●</span> Check error: {e}')
+            self.combo_engine.setToolTip(f"Check error: {e}")
             self.status_lbl.setStyleSheet("font-size: 11px; padding: 4px 0;")
 
     def start_manual_download(self):
@@ -327,6 +325,10 @@ class OWCzechNER(CzechJournalsBaseWidget):
         self.apply_btn.setText("EXTRACT ENTITIES")
         if new_corpus:
             self.log_activity(f"NER extraction complete! Enriched {len(new_corpus)} documents.")
+            self.preview_panel.set_table(
+                new_corpus,
+                priority_cols=["title", "NER_PER", "NER_ORG", "NER_LOC", "NER_MISC"],
+            )
             self.Outputs.corpus.send(new_corpus)
 
             meta_names = [m.name for m in new_corpus.domain.metas]
@@ -371,6 +373,7 @@ class OWCzechNER(CzechJournalsBaseWidget):
             entities_table = Table.from_numpy(table_domain, np.empty((N, 0)), metas=table_metas)
             self.Outputs.named_entities_data.send(entities_table)
         else:
+            self.preview_panel.clear("NER finished with no output.")
             self.log_activity("NER finished with no output.")
             self.Outputs.corpus.send(None)
             self.Outputs.named_entities_data.send(None)

@@ -6,7 +6,7 @@ from AnyQt.QtWidgets import (
 from AnyQt.QtCore import Qt
 from Orange.widgets import gui
 from .toggle_dropdown import ToggleDropdown
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, build_card
 
 def build_topic_network_ui(w):
     w.controlArea.layout().setContentsMargins(8, 8, 8, 8)
@@ -18,17 +18,19 @@ def build_topic_network_ui(w):
     w.sidebar_layout = QVBoxLayout()
     w.sidebar_layout.setContentsMargins(0, 0, 8, 0)
     w.sidebar.setLayout(w.sidebar_layout)
-    w.sidebar.setMinimumWidth(280)
-    w.sidebar.setMaximumWidth(340)
+    w.sidebar.setMinimumWidth(275)
+    w.sidebar.setMaximumWidth(310)
 
-    box_mode = gui.widgetBox(w.sidebar, "Query Mode")
+    box_mode, _ = build_card("Query Mode", w.sidebar)
+    w.sidebar_layout.addWidget(box_mode)
     gui.radioButtons(
         box_mode, w, "query_mode",
         ["Proximity (k-Hop)", "Shortest Path", "Top Connections"],
         callback=w._on_param_changed
     )
 
-    w.box_nodes = gui.widgetBox(w.sidebar, "Node Selection")
+    w.box_nodes, nodes_layout = build_card("Node Selection", w.sidebar)
+    w.sidebar_layout.addWidget(w.box_nodes)
 
     lbl_start = QLabel("Start Node:")
     lbl_start.setStyleSheet(f"font-weight: bold; font-size: 11px; color: {P.SLATE_500}; margin-top: 2px;")
@@ -77,15 +79,16 @@ def build_topic_network_ui(w):
     w.btn_choose_finish.clicked.connect(w._open_finish_node_selector)
     w.box_finish_container.layout().addWidget(w.btn_choose_finish)
 
-    box_scope = gui.widgetBox(w.sidebar, "Node Type Filters")
+    box_scope, scope_layout = build_card("Node Type Filters", w.sidebar)
+    w.sidebar_layout.addWidget(box_scope)
 
     lbl_inc = QLabel("Included Nodes (Traversal):")
     lbl_inc.setStyleSheet(f"font-size: 11px; color: {P.SLATE_500};")
-    box_scope.layout().addWidget(lbl_inc)
+    scope_layout.addWidget(lbl_inc)
 
     w.dropdown_included = ToggleDropdown(selected=w.included_types)
     w.dropdown_included.changed.connect(w._on_included_types_changed)
-    box_scope.layout().addWidget(w.dropdown_included)
+    scope_layout.addWidget(w.dropdown_included)
 
     w.box_output_filter = gui.widgetBox(box_scope)
     w.lbl_out = QLabel("Output Nodes (Target Filter):")
@@ -96,14 +99,24 @@ def build_topic_network_ui(w):
     w.dropdown_output.changed.connect(w._on_output_types_changed)
     w.box_output_filter.layout().addWidget(w.dropdown_output)
 
-    w.box_agg = gui.widgetBox(w.sidebar, "Output Grouping")
+    w.box_agg, _ = build_card("Output Grouping", w.sidebar)
+    w.sidebar_layout.addWidget(w.box_agg)
     gui.radioButtons(
         w.box_agg, w, "output_aggregation",
         ["Raw Connections (Edges)", "Merge by Target Nodes"],
         callback=w._on_param_changed
     )
 
-    w.box_params = gui.widgetBox(w.sidebar, "Query Parameters")
+    w.box_params, _ = build_card(
+        "Query Parameters",
+        w.sidebar,
+        help_text=(
+            "Max Hops: degrees of separation from Start Node.\n"
+            "Min Co-occurrence Weight: minimum shared occurrences to form an edge.\n"
+            "Topic Prob Threshold: minimum document-topic weight included in the graph."
+        ),
+    )
+    w.sidebar_layout.addWidget(w.box_params)
 
     w.box_hops = gui.widgetBox(w.box_params)
     gui.spin(

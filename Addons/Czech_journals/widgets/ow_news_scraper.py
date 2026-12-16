@@ -1,14 +1,7 @@
-import sys
-import os
 import datetime
-import threading
-import asyncio
-import warnings
 import traceback
-from AnyQt.QtCore import pyqtSignal, Qt, QObject, QThread
-from AnyQt.QtWidgets import QMessageBox, QSplitter, QVBoxLayout, QWidget, QPushButton, QHBoxLayout, QLabel
-from Orange.widgets import gui
-from Orange.widgets.widget import OWWidget, Output
+from AnyQt.QtCore import pyqtSignal, QThread, QTimer
+from Orange.widgets.widget import Output
 from Orange.widgets.settings import Setting
 from Orange.data import Table
 
@@ -16,13 +9,12 @@ from Addons.Czech_journals.utils.signals import Corpus, HAS_CORPUS, table_to_cor
 
 from Addons.Czech_journals.widgets.news_scraper.scraper_tab import ScraperTab
 from Addons.Czech_journals.widgets.news_scraper.db_tab import DatabaseTab
-from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsTabbedWidget
 from Addons.Czech_journals.widgets.news_scraper.on_start_tab import OnStartTab
-from Addons.Czech_journals.widgets.news_scraper.stats_tab import StatsTab
 from Addons.Czech_journals.widgets.news_scraper.worker import MergedWorker
 from Addons.Czech_journals.widgets.news_scraper.startup_executor import execute_startup_action
 
-class OWNewsScraper(CzechJournalsBaseWidget):
+class OWNewsScraper(CzechJournalsTabbedWidget):
     name = "News Scraper"
     description = "Combines hardcoded and smart news scraping. Outputs Table and Corpus."
     icon = "icons/news_scraper.svg"
@@ -76,21 +68,18 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         corpus = Output("Corpus", Corpus, default=True)
         data = Output("Data", Table)
 
-    width = 750
-    height = 400
+    width = 840
+    height = 580
 
     def __init__(self):
         super().__init__()
+        self.resize(self.width, self.height)
         now = datetime.datetime.now()
         if not getattr(self, "db_spin_year", 0):
             self.db_spin_year = now.year
         if getattr(self, "db_combo_month", -1) < 0:
             self.db_combo_month = now.month - 1
-        
-        # Set 3:1 ratio for controls vs log panel
-        self.main_h_layout.setStretchFactor(self.controls_panel, 3)
-        self.main_h_layout.setStretchFactor(self.log_panel, 1)
-        
+
         self.should_stop = False
 
         self.sig_log.connect(self.log_activity)
@@ -98,30 +87,19 @@ class OWNewsScraper(CzechJournalsBaseWidget):
         self.sig_finished.connect(self.on_scraping_finished)
         self.sig_partial_data.connect(self.process_output)
         self.sig_status.connect(self.on_status_updated)
-        
-        self.tabs_widget = gui.tabWidget(self.controls_panel)
-        self.controls_layout.addWidget(self.tabs_widget)
-        
-        # Tab 1: Scraper
-        t1 = gui.createTabPage(self.tabs_widget, "Scraper")
-        self.scraper_tab = ScraperTab(t1, self)
-        t1.layout().addWidget(self.scraper_tab)
-        
-        # Tab 2: Database
-        t2 = gui.createTabPage(self.tabs_widget, "Database")
-        self.db_tab = DatabaseTab(t2, self)
-        t2.layout().addWidget(self.db_tab)
-        
-        # Tab 3: On Start
-        t3 = gui.createTabPage(self.tabs_widget, "On Start")
-        self.on_start_tab = OnStartTab(t3, self)
-        t3.layout().addWidget(self.on_start_tab)
-        
-        # Tab 4: Stats
-        t4 = gui.createTabPage(self.tabs_widget, "Stats")
-        self.stats_tab = StatsTab(t4, self)
-        t4.layout().addWidget(self.stats_tab)
-        
+
+        self.tabs_widget = self.main_tabs
+
+        self.scraper_tab = ScraperTab(self.tabs_widget, self)
+        self.add_tab(self.scraper_tab, "Scraper")
+
+        self.db_tab = DatabaseTab(self.tabs_widget, self)
+        self.add_tab(self.db_tab, "Database")
+
+        self.on_start_tab = OnStartTab(self.tabs_widget, self)
+        self.add_tab(self.on_start_tab, "On Start")
+
+        self.ensure_log_tab()
         self.tabs_widget.currentChanged.connect(self.on_tab_changed)
 
         try:
@@ -144,6 +122,11 @@ class OWNewsScraper(CzechJournalsBaseWidget):
             self.freeze_outputs,
             export_btn=self.db_tab.btn_load,
         )
+        funcs.style_freeze_button(
+            self.scraper_tab.btn_freeze,
+            self.freeze_outputs,
+            export_btn=self.scraper_tab.btn_toggle,
+        )
 
         # Execute startup action if configured
         from AnyQt.QtCore import QTimer
@@ -155,16 +138,11 @@ class OWNewsScraper(CzechJournalsBaseWidget):
     def _preload_db_tabs(self):
         if not getattr(self.db_tab, "loaded", False):
             self.db_tab.refresh_ui()
-        if not getattr(self.stats_tab, "loaded", False):
-            self.stats_tab.refresh_stats()
 
     def on_tab_changed(self, index):
         if index == 1:
             if not getattr(self.db_tab, "loaded", False):
                 self.db_tab.refresh_ui()
-        elif index == 3:
-            if not self.stats_tab.loaded:
-                self.stats_tab.refresh_stats()
 
     def switch_to_startup_tab(self):
         self.on_start_tab.refresh_ui()
@@ -177,6 +155,14 @@ class OWNewsScraper(CzechJournalsBaseWidget):
             checked,
             self.db_tab.btn_freeze,
             self.db_tab.btn_load,
+        )
+        self.scraper_tab.btn_freeze.blockSignals(True)
+        self.scraper_tab.btn_freeze.setChecked(bool(checked))
+        self.scraper_tab.btn_freeze.blockSignals(False)
+        funcs.style_freeze_button(
+            self.scraper_tab.btn_freeze,
+            checked,
+            export_btn=self.scraper_tab.btn_toggle,
         )
 
     def _restore_frozen_outputs(self):
@@ -192,8 +178,6 @@ class OWNewsScraper(CzechJournalsBaseWidget):
     def refresh_all_tabs(self):
         self.scraper_tab.refresh_sources()
         self.db_tab.refresh_ui()
-        if hasattr(self, 'stats_tab'):
-            self.stats_tab.refresh_stats()
 
     def log(self, message):
         self.log_activity(message)

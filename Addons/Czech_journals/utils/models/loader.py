@@ -16,13 +16,9 @@ def get_models_root_dir():
 
 
 def _resolve_model_subdir(sub):
-    primary = os.path.join(get_models_root_dir(), sub)
-    legacy = os.path.join(get_addon_root(), "DATA", "models", sub)
-    if os.path.isdir(primary) and os.listdir(primary):
-        return primary
-    if os.path.isdir(legacy) and os.listdir(legacy):
-        return legacy
-    return primary
+    path = os.path.join(get_models_root_dir(), sub)
+    os.makedirs(path, exist_ok=True)
+    return path
 
 
 def get_topic_models_dir():

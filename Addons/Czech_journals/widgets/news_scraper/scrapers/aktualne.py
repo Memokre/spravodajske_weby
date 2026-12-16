@@ -98,14 +98,16 @@ class AktualneScraper(AbstractScraper):
                     dt = await time_el.get_attribute("data-e-ui-timeago-datetime-value")
                 if dt:
                     date_str = dt.strip()
-                else:
-                    date_str = (await time_el.inner_text()).strip()
             if not date_str:
                 meta_date = page.locator("meta[property='article:published_time'], meta[name='publication_date']").first
                 if await meta_date.count() > 0:
                     val = await meta_date.get_attribute("content")
                     if val:
                         date_str = val.strip()
+            if not date_str and await time_el.count() > 0:
+                raw_txt = (await time_el.inner_text()).strip()
+                if raw_txt and any(ch.isdigit() for ch in raw_txt) and "před" not in raw_txt.lower():
+                    date_str = raw_txt
             if not date_str:
                 now = datetime.now()
                 date_str = now.strftime("%Y-%m-%dT%H:%M:%S")

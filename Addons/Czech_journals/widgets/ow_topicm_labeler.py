@@ -6,14 +6,14 @@ import hashlib
 import numpy as np
 
 from AnyQt.QtCore import Qt
-from AnyQt.QtWidgets import QMessageBox, QLabel, QPushButton, QProgressBar
+from AnyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QProgressBar
 
 from Orange.widgets import gui
-from Orange.widgets.widget import OWWidget, Input, Output, Msg
+from Orange.widgets.widget import Input, Output, Msg
 from Orange.widgets.settings import Setting
-from Orange.data import StringVariable, ContinuousVariable, DiscreteVariable, Domain, Table
+from Orange.data import Table
 
-from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsTwoColumnWidget
 from Addons.Czech_journals.utils.signals import Corpus, TopicModelConfig
 from Addons.Czech_journals.utils.corpus import detect_corpus_attributes
 from Addons.Czech_journals.widgets.topicm_labeler.worker import LabelerWorker, TopicModelDownloadWorker
@@ -26,7 +26,7 @@ from Addons.Czech_journals.utils.models import (
     is_model_downloaded
 )
 from Addons.Czech_journals.widgets.common.download_worker import update_download_progress
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, style_combo, style_button_info, make_dot_icon
 
 WIDGETS_DIR = os.path.dirname(__file__)
 ADDON_ROOT = os.path.abspath(os.path.join(WIDGETS_DIR, '..'))
@@ -34,18 +34,17 @@ DATA_MAPS_DIR = get_topic_maps_dir()
 
 
 
-class OWTopicmLabeler(CzechJournalsBaseWidget):
+class OWTopicmLabeler(CzechJournalsTwoColumnWidget):
     name = "Topic Map Labeler"
     help = "widgets/topicm_labeler"
     description = "Assigns topic labels and exact probability distributions to articles using trained topic models."
     icon = "icons/topicm_labeler.svg"
     priority = 30
     category = "Czech Journals"
-    
-    want_main_area = False
-    resizing_enabled = False
-    width = 750
-    height = 500
+
+    resizing_enabled = True
+    width = 960
+    height = 580
 
     model_idx = Setting(0, schema_only=True)
     model_key = Setting("", schema_only=True)
@@ -57,7 +56,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
     topic_map_mode = Setting(0, schema_only=True)
     ignore_noise = Setting(True, schema_only=True)
 
-    class Warning(CzechJournalsBaseWidget.Warning):
+    class Warning(CzechJournalsTwoColumnWidget.Warning):
         no_text = Msg("Input lacks a recognized text column (e.g. 'full_content', 'filtered_content', 'body').")
         raw_text_warning = Msg("Corpus is not cleaned ('filtered_content' missing). Connect Corpus Cleaner for better topic quality.")
 
@@ -73,6 +72,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
 
     def __init__(self):
         super().__init__()
+        self.resize(self.width, self.height)
         self.corpus = None
         self.worker = None
         self.downloader = None
@@ -91,68 +91,70 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
             if self.available_models:
                 self.model_key = self.available_models[self.model_idx]
 
-        box = gui.widgetBox(self.controls_panel, "Topic Model Settings")
-
+        _, model_layout = self.add_sidebar_card("Topic Model")
         model_display_names = [m["model_name"].replace("_", " ") if isinstance(m, dict) else m.replace("_", " ") for m in self.discovered_models] if self.discovered_models else self.available_models
-        self.combo_model = gui.comboBox(
-            box, self, "model_idx", items=model_display_names,
-            label="Model:", sendSelectedValue=False, callback=self.on_model_changed
-        )
 
-        self.status_lbl = QLabel("Checking model status...")
-        self.status_lbl.setStyleSheet("font-size: 11px; font-weight: 500; padding: 4px 0;")
-        box.layout().addWidget(self.status_lbl)
+        self.combo_model = gui.comboBox(
+            None, self, "model_idx", items=model_display_names,
+            sendSelectedValue=False, callback=self.on_model_changed
+        )
+        style_combo(self.combo_model)
+        model_layout.addWidget(self.combo_model)
 
         self.download_btn = QPushButton("Download Model")
-        self.download_btn.setStyleSheet(f"background-color: {P.INFO}; color: white; padding: 6px; border-radius: 4px; font-weight: bold;")
+        self.download_btn.setFixedHeight(30)
+        style_button_info(self.download_btn, font_size=12)
         self.download_btn.clicked.connect(self.start_model_download)
         self.download_btn.setVisible(False)
-        box.layout().addWidget(self.download_btn)
+        model_layout.addWidget(self.download_btn)
 
         self.download_progress = QProgressBar()
         self.download_progress.setRange(0, 100)
         self.download_progress.setValue(0)
         self.download_progress.setVisible(False)
-        box.layout().addWidget(self.download_progress)
+        model_layout.addWidget(self.download_progress)
 
+        _, settings_layout = self.add_sidebar_card("Mapping & Performance")
         self.spin_threshold = gui.spin(
-            box, self, "threshold", 1, 100, step=1,
+            None, self, "threshold", 1, 100, step=1,
             label="Confidence Threshold (%):", callback=self.on_setting_changed
         )
+        settings_layout.addWidget(self.spin_threshold)
 
         self.combo_topic_level = gui.comboBox(
-            box, self, "topic_map_mode", items=["SPECIFIC", "GENERAL"],
+            None, self, "topic_map_mode", items=["SPECIFIC", "GENERAL"],
             label="Topic Granularity:", callback=self.on_setting_changed
         )
+        style_combo(self.combo_topic_level)
+        settings_layout.addWidget(self.combo_topic_level)
 
-        gui.checkBox(
-            box, self, "include_sidetopics", "Include secondary topics",
+        settings_layout.addWidget(gui.checkBox(
+            None, self, "include_sidetopics", "Include secondary topics",
             callback=self.on_setting_changed
-        )
-
-        gui.checkBox(
-            box, self, "ignore_noise", "Ignore 'Datový šum' mapping",
+        ))
+        settings_layout.addWidget(gui.checkBox(
+            None, self, "ignore_noise", "Ignore 'Datový šum' mapping",
             callback=self.on_setting_changed
-        )
-
-        gui.checkBox(
-            box, self, "is_multi", "MULTITHREAD",
+        ))
+        settings_layout.addWidget(gui.checkBox(
+            None, self, "is_multi", "MULTITHREAD",
             callback=self.toggle_multithread
-        )
-
+        ))
         self.spin_threads = gui.spin(
-            box, self, "num_threads", 1, 16, step=1,
+            None, self, "num_threads", 1, 16, step=1,
             label="THREADS:"
         )
         self.spin_threads.setEnabled(self.is_multi)
+        settings_layout.addWidget(self.spin_threads)
 
-        self.controls_layout.addSpacing(20)
-
-        self.controls_layout.addStretch()
+        self.controls_layout.addStretch(1)
 
         self.apply_btn = self.build_action_button("APPLY MODEL")
         self.apply_btn.clicked.connect(self.commit)
-        self.controls_layout.addWidget(self.apply_btn)
+        self.set_sidebar_action_button(self.apply_btn)
+
+        self.preview_panel = self.add_preview_tab("Outputs Preview")
+        self.ensure_log_tab()
 
         self.update_model_status_ui()
         self.log_activity("Component initialized. Ready for data.")
@@ -178,22 +180,22 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         return None
 
     def update_model_status_ui(self):
-        meta = self.get_selected_model_meta()
+        for idx, m_name in enumerate(self.available_models):
+            ready = is_model_downloaded(m_name)
+            self.combo_model.setItemIcon(idx, make_dot_icon(P.EMERALD_500 if ready else P.ACCENT))
+
         selected_name = self.get_selected_model_name()
         if not selected_name:
-            self.status_lbl.setText("No models available.")
             self.download_btn.setVisible(False)
             return
 
         downloaded = is_model_downloaded(selected_name)
         if downloaded:
-            self.status_lbl.setText(f'<span style="color: {P.EMERALD_500}; font-size: 13px;">●</span> Model ready locally')
-            self.status_lbl.setStyleSheet("font-size: 11px; font-weight: 500; padding: 4px 0;")
+            self.combo_model.setToolTip("Model ready locally")
             self.download_btn.setVisible(False)
             self.apply_btn.setEnabled(True)
         else:
-            self.status_lbl.setText(f'<span style="color: {P.DANGER}; font-size: 13px;">●</span> Model not downloaded')
-            self.status_lbl.setStyleSheet("font-size: 11px; font-weight: 500; padding: 4px 0;")
+            self.combo_model.setToolTip("Model not downloaded")
             self.download_btn.setText(f"Download {selected_name}")
             self.download_btn.setVisible(True)
             self.apply_btn.setEnabled(False)
@@ -224,7 +226,6 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         self.download_btn.setEnabled(False)
         self.download_progress.setVisible(True)
         self.download_progress.setValue(0)
-        self.status_lbl.setText(f'<span style="color: {P.INFO}; font-size: 13px;">●</span> Downloading {model_name} from Hugging Face...')
 
         self.downloader = TopicModelDownloadWorker(model_name, hf_repo, hf_folder)
         self.downloader.progress.connect(
@@ -392,11 +393,16 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         self._set_applied()
         if new_corpus:
             self.log_activity("Inference complete! Outputting mapped data.")
+            self.preview_panel.set_table(
+                new_corpus,
+                priority_cols=["title", "topic", "topic_confidence", "side_topics"],
+            )
             self.Outputs.corpus.send(new_corpus)
 
             topics_table = build_topic_labels_table(new_corpus)
             self.Outputs.topic_labels_data.send(topics_table)
         else:
+            self.preview_panel.clear("Inference finished but no data returned.")
             self.log_activity("Inference finished but no data returned.")
             self.Outputs.topic_labels_data.send(None)
 

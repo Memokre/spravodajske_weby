@@ -13,8 +13,14 @@ from Orange.widgets.settings import Setting
 from Orange.widgets import gui
 from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
+from Addons.Czech_journals.utils.signals import RelationshipTable
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
-from Addons.Czech_journals.widgets.common.style import style_button_secondary, P, hover_color
+from Addons.Czech_journals.widgets.common.style import (
+    style_button_secondary,
+    style_button_info,
+    build_card,
+    P,
+)
 from .relationship_visualizer.svg_generator import (
     parse_relationships_table,
     filter_subgraph,
@@ -47,7 +53,7 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
     highlighted_types = Setting(["Topic", "Person", "Organization", "Location", "Misc", "Source", "Article", "Entity"], schema_only=True)
 
     class Inputs:
-        visualizer_table = Input("Visualizer Table", Table)
+        visualizer_table = Input("Visualizer Table", RelationshipTable, default=True)
 
     class Outputs:
         selected_nodes = Output("Selected Nodes", Table, default=True)
@@ -79,10 +85,18 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
         self.sidebar_layout = QVBoxLayout()
         self.sidebar_layout.setContentsMargins(0, 0, 8, 0)
         self.sidebar.setLayout(self.sidebar_layout)
-        self.sidebar.setMinimumWidth(260)
-        self.sidebar.setMaximumWidth(320)
+        self.sidebar.setMinimumWidth(275)
+        self.sidebar.setMaximumWidth(305)
 
-        box_filters = gui.widgetBox(self.sidebar, "Topology && Complexity")
+        box_filters, _ = build_card(
+            "Topology & Complexity",
+            self.sidebar,
+            help_text=(
+                "Max Visible Nodes: caps graph size for readability.\n"
+                "Connection Density (Tree <-> Dense): 0% shows the core spanning tree; 100% shows all strong links."
+            ),
+        )
+        self.sidebar_layout.addWidget(box_filters)
         gui.spin(
             box_filters, self, "max_nodes",
             minv=1, maxv=1000000, step=10, controlWidth=80,
@@ -107,20 +121,7 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
 
         btn_rebalance = QPushButton("Rebalance")
         btn_rebalance.setToolTip("Revert density slider to default balanced state (35%)")
-        btn_rebalance.setStyleSheet(f"""
-            QPushButton {{
-                padding: 3px 8px;
-                border: 1px solid {P.SLATE_300};
-                border-radius: 4px;
-                background-color: {P.SLATE_100};
-                color: {P.SLATE_500};
-                font-size: 11px;
-                font-weight: bold;
-            }}
-            QPushButton:hover {{
-                background-color: {P.SLATE_200};
-            }}
-        """)
+        style_button_secondary(btn_rebalance)
         btn_rebalance.clicked.connect(self._rebalance_density)
         density_row.addWidget(btn_rebalance)
 
@@ -137,46 +138,40 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
             callback=self._mark_dirty
         )
 
-        box_visual = gui.widgetBox(self.sidebar, "Styling && Toggles")
+        box_visual, _ = build_card("Styling & Toggles", self.sidebar)
+        self.sidebar_layout.addWidget(box_visual)
         gui.checkBox(box_visual, self, "show_labels", "Show Node Labels", callback=self._update_canvas_styling)
         gui.checkBox(box_visual, self, "show_arrows", "Show Directed Arrows", callback=self._update_canvas_styling)
         gui.checkBox(box_visual, self, "dark_mode", "Dark Background", callback=self._update_canvas_styling)
 
-        box_highlight = gui.widgetBox(self.sidebar, "Node Highlight")
+        box_highlight, hl_layout = build_card("Node Highlight", self.sidebar)
+        self.sidebar_layout.addWidget(box_highlight)
         self.dropdown_highlight = HighlightTypeDropdown(
             list(NODE_COLORS.keys()),
             self.highlighted_types,
             self
         )
         self.dropdown_highlight.selectionChanged.connect(self._on_highlight_types_changed)
-        box_highlight.layout().addWidget(self.dropdown_highlight)
+        hl_layout.addWidget(self.dropdown_highlight)
 
-        box_generate = gui.widgetBox(self.sidebar, "Layout && Rendering")
+        box_generate, gen_layout = build_card("Layout & Rendering", self.sidebar)
+        self.sidebar_layout.addWidget(box_generate)
         self.btn_generate = self.build_action_button("Generate Graph")
         self.btn_generate.clicked.connect(self._on_generate_clicked)
         self.btn_generate.setEnabled(False)
-        box_generate.layout().addWidget(self.btn_generate)
+        gen_layout.addWidget(self.btn_generate)
 
-        box_actions = gui.widgetBox(self.sidebar, "Controls && Export")
+        box_actions, actions_layout = build_card("Controls & Export", self.sidebar)
+        self.sidebar_layout.addWidget(box_actions)
         btn_reset = QPushButton("Reset Zoom / Center")
         style_button_secondary(btn_reset)
         btn_reset.clicked.connect(self._reset_canvas_view)
-        box_actions.layout().addWidget(btn_reset)
+        actions_layout.addWidget(btn_reset)
 
         btn_export = QPushButton("Export Graph...")
-        btn_export.setStyleSheet(f"""
-            QPushButton {{
-                padding: 7px;
-                background-color: {P.INFO};
-                border: 1px solid {P.INFO};
-                border-radius: 4px;
-                font-weight: 600;
-                color: white;
-            }}
-            QPushButton:hover {{ background-color: {hover_color(P.INFO)}; }}
-        """)
+        style_button_info(btn_export)
         btn_export.clicked.connect(self._open_export_dialog)
-        box_actions.layout().addWidget(btn_export)
+        actions_layout.addWidget(btn_export)
 
         box_nodes = gui.widgetBox(self.sidebar, "Visible Nodes")
         self.nodes_list_layout = QVBoxLayout()

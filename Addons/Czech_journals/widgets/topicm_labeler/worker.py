@@ -87,15 +87,19 @@ class LabelerWorker(QThread):
             primary_topic_var = StringVariable("Primary_Topic")
             primary_score_var = ContinuousVariable("Primary_Topic_Score")
 
-            existing_metas = list(self.corpus.domain.metas)
-            existing_metas = [m for m in existing_metas if m.name not in ("maintopic", "topics_json", "Primary_Topic", "Primary_Topic_Score")]
+            drop_names = ("TOPICS", "maintopic", "topics_json", "Primary_Topic", "Primary_Topic_Score")
+            keep_attr_idx = [i for i, a in enumerate(self.corpus.domain.attributes) if a.name not in drop_names]
+            new_attrs = tuple(self.corpus.domain.attributes[i] for i in keep_attr_idx)
+            new_X = self.corpus.X[:, keep_attr_idx] if len(keep_attr_idx) < len(self.corpus.domain.attributes) else self.corpus.X
+
+            existing_metas = [m for m in self.corpus.domain.metas if m.name not in drop_names]
 
             for v in [topics_var, primary_topic_var, primary_score_var]:
                 if v not in existing_metas:
                     existing_metas.append(v)
 
             new_domain = Domain(
-                self.corpus.domain.attributes,
+                new_attrs,
                 self.corpus.domain.class_vars,
                 tuple(existing_metas)
             )
@@ -309,7 +313,7 @@ class LabelerWorker(QThread):
             
             new_corpus = Table.from_numpy(
                 new_domain,
-                self.corpus.X,
+                new_X,
                 self.corpus.Y,
                 new_metas,
                 self.corpus.W

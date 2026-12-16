@@ -172,7 +172,7 @@ def render_article_html(article_data, corpus_caps=None, view_mode="article"):
     if publisher:
         meta_parts.append(f'<span style="color: {P.SLATE_800}; font-weight: bold; font-size: 12px;">{publisher}</span>')
     if category:
-        meta_parts.append(f'<span style="background-color: {P.SLATE_200}; color: {P.SLATE_500}; padding: 2px 7px; border-radius: 3px; font-size: 11px;">{category}</span>')
+        meta_parts.append(f'<span style="color: {P.SLATE_500}; font-size: 12px;">{category}</span>')
     if author:
         meta_parts.append(f'<span style="color: {P.SLATE_500}; font-size: 12px;">Author: <b>{author}</b></span>')
     if date_str:

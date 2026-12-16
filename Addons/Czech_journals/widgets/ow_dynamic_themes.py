@@ -9,7 +9,7 @@ from Addons.Czech_journals.utils.signals import Corpus
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Addons.Czech_journals.widgets.common.download_worker import update_download_progress
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, make_dot_icon
 from Addons.Czech_journals.utils.corpus import detect_corpus_attributes
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 from .dynamic_themes.engine import is_bertopic_model_available
@@ -446,13 +446,19 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         if not hasattr(self, "lbl_bertopic_model_status"):
             return
         ready = is_bertopic_model_available()
+        if hasattr(self, "combo_method"):
+            idx_bt = self.combo_method.findData("bertopic")
+            if idx_bt >= 0:
+                self.combo_method.setItemIcon(idx_bt, make_dot_icon(P.EMERALD_500 if ready else P.ACCENT))
         if ready:
             self.lbl_bertopic_model_status.setText(
                 f'<span style="color: {P.EMERALD_500}; font-size: 13px;">●</span> MiniLM-L12-v2 ready locally'
             )
+            self.lbl_bertopic_model_status.setVisible(False)
             self.btn_download_bertopic.setVisible(False)
             self.Warning.missing_bertopic_model.clear()
         else:
+            self.lbl_bertopic_model_status.setVisible(True)
             self.lbl_bertopic_model_status.setText(
                 f'<span style="color: {P.DANGER}; font-size: 13px;">●</span> MiniLM-L12-v2 not downloaded'
             )

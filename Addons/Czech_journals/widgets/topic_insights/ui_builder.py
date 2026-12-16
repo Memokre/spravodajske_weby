@@ -3,7 +3,7 @@ from AnyQt.QtWidgets import (
     QRadioButton, QTextBrowser, QListWidget, QAbstractItemView
 )
 from Orange.widgets import gui
-from Addons.Czech_journals.widgets.common.style import get_global_css, P
+from Addons.Czech_journals.widgets.common.style import get_global_css, P, build_card, style_button_secondary
 from Addons.Czech_journals.widgets.universal_drawer import UniversalDrawer
 
 
@@ -18,10 +18,11 @@ def build_topic_insights_ui(widget, vis_container_cls):
     widget.sidebar_layout = QVBoxLayout()
     widget.sidebar_layout.setContentsMargins(0, 0, 8, 0)
     widget.sidebar.setLayout(widget.sidebar_layout)
-    widget.sidebar.setMinimumWidth(250)
-    widget.sidebar.setMaximumWidth(350)
+    widget.sidebar.setMinimumWidth(270)
+    widget.sidebar.setMaximumWidth(310)
 
-    box_mode = gui.widgetBox(widget.sidebar, "View Mode")
+    box_mode, _ = build_card("View Mode", widget.sidebar)
+    widget.sidebar_layout.addWidget(box_mode)
     hbox_mode = gui.hBox(box_mode)
     widget.radio_corpus = QRadioButton("CORPUS Level")
     widget.radio_article = QRadioButton("ARTICLE Level")
@@ -42,18 +43,7 @@ def build_topic_insights_ui(widget, vis_container_cls):
     gui.checkBox(box_mode, widget, "unique_words_only", "Show only unique words", callback=widget.on_unique_words_changed)
 
     widget.btn_random = QPushButton("Choose Random Article")
-    widget.btn_random.setStyleSheet(f"""
-        QPushButton {{
-            background-color: {P.SLATE_100};
-            border: 1px solid {P.SLATE_300};
-            border-radius: 4px;
-            padding: 8px;
-            font-weight: bold;
-            color: {P.SLATE_500};
-        }}
-        QPushButton:hover {{ background-color: {P.SLATE_200}; }}
-        QPushButton:disabled {{ color: {P.SLATE_300}; background-color: {P.SLATE_100}; }}
-    """)
+    style_button_secondary(widget.btn_random)
     widget.btn_random.clicked.connect(widget.choose_random_article)
     widget.btn_random.setEnabled(widget.view_mode == "ARTICLE")
     widget.sidebar_layout.addWidget(widget.btn_random)

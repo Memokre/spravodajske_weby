@@ -14,7 +14,10 @@ from .tabs import (
     TokensTab,
     MetadataTab
 )
-from Addons.Czech_journals.widgets.common.style import P, hover_color
+from Addons.Czech_journals.widgets.common.style import (
+    P, hover_color, build_card, style_combo, style_tab_widget,
+    style_button_secondary, make_gear_icon
+)
 
 def build_ui(widget):
     widget.controlArea.layout().setContentsMargins(8, 8, 8, 8)
@@ -27,33 +30,6 @@ def build_ui(widget):
     widget.sidebar.setLayout(widget.sidebar_layout)
     widget.sidebar.setMinimumWidth(260)
     widget.sidebar.setMaximumWidth(340)
-
-    widget.btn_random = QPushButton("Choose Random Article")
-    widget.btn_random.setStyleSheet(f"""
-        QPushButton {{
-            background-color: {P.INFO};
-            color: white;
-            font-size: 10pt;
-            font-weight: bold;
-            padding: 10px;
-            border: none;
-            border-radius: 6px;
-        }}
-        QPushButton:hover {{
-            background-color: {hover_color(P.INFO)};
-        }}
-        QPushButton:pressed {{
-            background-color: {hover_color(P.INFO, 0.24)};
-        }}
-        QPushButton:disabled {{
-            background-color: {P.SLATE_300};
-            color: {P.SLATE_100};
-        }}
-    """)
-    widget.btn_random.setCursor(Qt.PointingHandCursor)
-    widget.btn_random.setEnabled(False)
-    widget.btn_random.clicked.connect(widget._select_random)
-    widget.sidebar_layout.addWidget(widget.btn_random)
 
     widget.article_list = QListWidget()
     widget.article_list.setSelectionMode(QAbstractItemView.ExtendedSelection)
@@ -71,31 +47,55 @@ def build_ui(widget):
     """)
     widget.article_list.currentRowChanged.connect(widget._on_article_selected)
     widget.article_list.itemSelectionChanged.connect(widget._on_selection_changed)
-    widget.sidebar_layout.addWidget(widget.article_list)
+    widget.sidebar_layout.addWidget(widget.article_list, stretch=1)
+
+    bottom_bar = QHBoxLayout()
+    bottom_bar.setContentsMargins(0, 2, 0, 0)
+    bottom_bar.setSpacing(6)
+
+    widget.btn_random = QPushButton("Choose Random Article")
+    widget.btn_random.setStyleSheet(f"""
+        QPushButton {{
+            background-color: {P.INFO};
+            color: white;
+            font-size: 9.5pt;
+            font-weight: bold;
+            padding: 7px 10px;
+            border: none;
+            border-radius: 6px;
+        }}
+        QPushButton:hover {{
+            background-color: {hover_color(P.INFO)};
+        }}
+        QPushButton:pressed {{
+            background-color: {hover_color(P.INFO, 0.24)};
+        }}
+        QPushButton:disabled {{
+            background-color: {P.SLATE_300};
+            color: {P.SLATE_100};
+        }}
+    """)
+    widget.btn_random.setCursor(Qt.PointingHandCursor)
+    widget.btn_random.setFixedHeight(32)
+    widget.btn_random.setEnabled(False)
+    widget.btn_random.clicked.connect(widget._select_random)
+    bottom_bar.addWidget(widget.btn_random, stretch=1)
+
+    widget.btn_field_settings = QPushButton("")
+    widget.btn_field_settings.setIcon(make_gear_icon(P.SLATE_800, size=16))
+    style_button_secondary(widget.btn_field_settings)
+    widget.btn_field_settings.setFixedSize(32, 32)
+    widget.btn_field_settings.setToolTip("Map incoming corpus columns to article preview fields")
+    widget.btn_field_settings.setEnabled(False)
+    widget.btn_field_settings.clicked.connect(widget._open_field_mapping_dialog)
+    bottom_bar.addWidget(widget.btn_field_settings)
+
+    widget.sidebar_layout.addLayout(bottom_bar)
 
     right_panel = QWidget()
     right_layout = QVBoxLayout(right_panel)
     right_layout.setContentsMargins(0, 0, 0, 0)
     right_layout.setSpacing(6)
-
-    body_bar = QHBoxLayout()
-    body_bar.setContentsMargins(0, 0, 0, 0)
-    body_bar.setSpacing(6)
-    widget.chk_custom_body = gui.checkBox(
-        None,
-        widget,
-        "use_custom_body_field",
-        "Custom body field:",
-        callback=widget._on_body_field_changed,
-    )
-    widget.combo_body_field = QComboBox()
-    widget.combo_body_field.setMinimumWidth(180)
-    widget.combo_body_field.setEnabled(bool(getattr(widget, "use_custom_body_field", False)))
-    widget.combo_body_field.currentIndexChanged.connect(widget._on_body_field_changed)
-    body_bar.addWidget(widget.chk_custom_body)
-    body_bar.addWidget(widget.combo_body_field)
-    body_bar.addStretch()
-    right_layout.addLayout(body_bar)
 
     widget.article_view = QTextBrowser()
     widget.article_view.setReadOnly(True)
@@ -127,14 +127,16 @@ def build_article_insights_ui(widget):
     widget.left_layout.setContentsMargins(0, 0, 4, 0)
     widget.left_layout.setSpacing(8)
 
-    search_box = gui.widgetBox(widget.left_panel, "Search Articles")
+    search_box, search_layout = build_card("Search Articles", widget.left_panel, padding=8)
+    widget.left_layout.addWidget(search_box)
     widget.search_input = QLineEdit()
     widget.search_input.setPlaceholderText("Search title, author, text...")
     widget.search_input.setText(widget.search_query)
     widget.search_input.textChanged.connect(widget._on_search_text_changed)
-    search_box.layout().addWidget(widget.search_input)
+    search_layout.addWidget(widget.search_input)
 
-    filter_box = gui.widgetBox(widget.left_panel, "Annotation Filter")
+    filter_box, _ = build_card("Annotation Filter", widget.left_panel, padding=8)
+    widget.left_layout.addWidget(filter_box)
     gui.checkBox(filter_box, widget, "filter_has_ner", "Has Named Entities", callback=widget._apply_filters)
     gui.checkBox(filter_box, widget, "filter_has_sentiment", "Has Sentiment / Emotion", callback=widget._apply_filters)
     gui.checkBox(filter_box, widget, "filter_has_topics", "Has Assigned Topics", callback=widget._apply_filters)
@@ -145,7 +147,8 @@ def build_article_insights_ui(widget):
     widget.caps_layout.setSpacing(4)
     widget.left_layout.addWidget(widget.caps_strip)
 
-    list_box = gui.widgetBox(widget.left_panel, "Article List")
+    list_box, list_layout = build_card("Article List", widget.left_panel, padding=8)
+    widget.left_layout.addWidget(list_box, 1)
     widget.article_table = QTableWidget()
     widget.article_table.setColumnCount(3)
     widget.article_table.setHorizontalHeaderLabels(["#", "Title", "Date"])
@@ -156,11 +159,11 @@ def build_article_insights_ui(widget):
     widget.article_table.setSelectionMode(QAbstractItemView.SingleSelection)
     widget.article_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
     widget.article_table.itemSelectionChanged.connect(widget._on_table_selection_changed)
-    list_box.layout().addWidget(widget.article_table, 1)
+    list_layout.addWidget(widget.article_table, 1)
 
     widget.count_label = QLabel("No corpus connected.")
     widget.count_label.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px;")
-    list_box.layout().addWidget(widget.count_label)
+    list_layout.addWidget(widget.count_label)
 
     widget.splitter.addWidget(widget.left_panel)
 
@@ -170,6 +173,7 @@ def build_article_insights_ui(widget):
     widget.right_layout.setSpacing(4)
 
     widget.tabs = QTabWidget()
+    style_tab_widget(widget.tabs)
     widget.tab_text = ArticleTextTab(widget)
     widget.tab_sentiment = SentimentTab(widget)
     widget.tab_topics = TopicsTab(widget)

@@ -1,7 +1,13 @@
 import os
 from AnyQt.QtCore import Qt, QSize, pyqtSignal
-from AnyQt.QtWidgets import QWidget, QListWidgetItem, QMessageBox, QFileDialog, QInputDialog
-from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_disabled
+from AnyQt.QtWidgets import (
+    QWidget, QListWidget, QListWidgetItem, QMessageBox, QFileDialog,
+    QInputDialog, QDialog, QVBoxLayout, QHBoxLayout, QLineEdit,
+    QPushButton, QLabel
+)
+from Addons.Czech_journals.widgets.common.style import (
+    style_button_primary, style_button_disabled, style_button_secondary, P
+)
 from Addons.Czech_journals.widgets.ner_cleaner.custom_widgets import RemovableItemWidget
 from Addons.Czech_journals.widgets.ner_cleaner.workers import NERAutoSuggestWorker
 from Addons.Czech_journals.widgets.ner_cleaner.mapping_ui import (
@@ -11,9 +17,10 @@ from Addons.Czech_journals.widgets.ner_cleaner.mapping_ui import (
 )
 from Addons.Czech_journals.widgets.ner_cleaner.mapping_io import (
     save_rules_to_json,
-    load_and_merge_json_rules,
-    load_and_merge_db_rules,
+    read_json_rules,
+    merge_rules_dict,
 )
+from Addons.Czech_journals.utils import database
 
 
 class MappingEditorWidget(QWidget):
@@ -261,12 +268,95 @@ class MappingEditorWidget(QWidget):
                 self.variant_list.addItem(item)
                 self.variant_list.setItemWidget(item, widget)
 
+    def _select_rules_dialog(self, title, confirm_label, rules_dict):
+        if not rules_dict:
+            return None
+        dlg = QDialog(self)
+        dlg.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
+        dlg.setWindowTitle(title)
+        dlg.resize(440, 480)
+        lay = QVBoxLayout(dlg)
+        lay.setContentsMargins(10, 10, 10, 10)
+        lay.setSpacing(6)
+
+        search = QLineEdit()
+        search.setPlaceholderText("Filter rules...")
+        lay.addWidget(search)
+
+        btn_row = QHBoxLayout()
+        btn_all = QPushButton("Select All")
+        btn_none = QPushButton("Select None")
+        style_button_secondary(btn_all)
+        style_button_secondary(btn_none)
+        lbl_cnt = QLabel("")
+        lbl_cnt.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px;")
+        btn_row.addWidget(btn_all)
+        btn_row.addWidget(btn_none)
+        btn_row.addStretch()
+        btn_row.addWidget(lbl_cnt)
+        lay.addLayout(btn_row)
+
+        lst = QListWidget()
+        for key in sorted(rules_dict.keys()):
+            val = rules_dict[key]
+            n_vars = len(val.get("variants", [])) if isinstance(val, dict) else len(val or [])
+            item = QListWidgetItem(f"{key}  ({n_vars} variants)")
+            item.setData(Qt.UserRole, key)
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Checked)
+            lst.addItem(item)
+        lay.addWidget(lst, 1)
+
+        def _update_count():
+            n_sel = sum(1 for i in range(lst.count()) if lst.item(i).checkState() == Qt.Checked)
+            lbl_cnt.setText(f"{n_sel} / {lst.count()} selected")
+
+        def _filter(txt):
+            q = txt.strip().lower()
+            for i in range(lst.count()):
+                it = lst.item(i)
+                it.setHidden(bool(q) and q not in it.data(Qt.UserRole).lower())
+
+        def _set_all(state):
+            for i in range(lst.count()):
+                it = lst.item(i)
+                if not it.isHidden():
+                    it.setCheckState(state)
+            _update_count()
+
+        search.textChanged.connect(_filter)
+        btn_all.clicked.connect(lambda: _set_all(Qt.Checked))
+        btn_none.clicked.connect(lambda: _set_all(Qt.Unchecked))
+        lst.itemChanged.connect(lambda _it: _update_count())
+        _update_count()
+
+        btn_ok = QPushButton(confirm_label)
+        btn_ok.setFixedHeight(34)
+        style_button_primary(btn_ok, font_size=12)
+        btn_ok.clicked.connect(dlg.accept)
+        lay.addWidget(btn_ok)
+
+        if dlg.exec() != QDialog.Accepted:
+            return None
+        return [
+            lst.item(i).data(Qt.UserRole)
+            for i in range(lst.count())
+            if lst.item(i).checkState() == Qt.Checked
+        ]
+
     def save_rules(self):
+        if not self.mapping_rules:
+            QMessageBox.information(self, "Export Rules", "No mapping rules to export.")
+            return
+        selected = self._select_rules_dialog("Select Rules to Export", "EXPORT SELECTED", self.mapping_rules)
+        if not selected:
+            return
+        subset = {k: self.mapping_rules[k] for k in selected if k in self.mapping_rules}
         path, _ = QFileDialog.getSaveFileName(self, "Save NER Mapping Rules", "NER_maps.json", "JSON Files (*.json)")
         if path:
             try:
-                save_rules_to_json(path, self.mapping_rules)
-                QMessageBox.information(self, "Success", f"Rules saved to {os.path.basename(path)}")
+                save_rules_to_json(path, subset)
+                QMessageBox.information(self, "Success", f"Saved {len(subset)} rules to {os.path.basename(path)}")
             except Exception as e:
                 QMessageBox.critical(self, "Error", f"Could not save rules: {e}")
 
@@ -274,20 +364,28 @@ class MappingEditorWidget(QWidget):
         path, _ = QFileDialog.getOpenFileName(self, "Load NER Mapping Rules", "", "JSON Files (*.json)")
         if path:
             try:
-                load_and_merge_json_rules(path, self.mapping_rules)
+                incoming = read_json_rules(path)
+                selected = self._select_rules_dialog("Select Rules to Import", "IMPORT SELECTED", incoming)
+                if not selected:
+                    return
+                count = merge_rules_dict(incoming, self.mapping_rules, selected_keys=selected)
                 self.refresh_main_list()
                 self.refresh_variant_list()
                 self.rules_changed.emit()
-                QMessageBox.information(self, "Success", f"Rules loaded from {os.path.basename(path)}")
+                QMessageBox.information(self, "Success", f"Imported {count} rules from {os.path.basename(path)}")
             except Exception as e:
                 QMessageBox.critical(self, "Error", f"Could not load rules: {e}")
 
     def load_rules_from_db(self):
         try:
-            count = load_and_merge_db_rules(self.mapping_rules)
-            if count == 0:
-                QMessageBox.information(self, "Database Rules", "No NER cleaner rules found in database model cache.")
+            db_rules = database.get_ner_cleaner_rules()
+            if not db_rules:
+                QMessageBox.information(self, "Database Rules", "No NER cleaner rules found in database.")
                 return
+            selected = self._select_rules_dialog("Select Rules to Import from DB", "IMPORT SELECTED", db_rules)
+            if not selected:
+                return
+            count = merge_rules_dict(db_rules, self.mapping_rules, selected_keys=selected)
             self.refresh_main_list()
             self.refresh_variant_list()
             self.rules_changed.emit()

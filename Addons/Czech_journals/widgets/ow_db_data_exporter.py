@@ -1,14 +1,12 @@
 import datetime
-import pandas as pd
 from AnyQt.QtCore import QTimer
-from Orange.widgets import gui
 from Orange.widgets.widget import Output
 from Orange.widgets.settings import Setting
 from Orange.data import Table
 
 from Addons.Czech_journals.utils.signals import Corpus, HAS_CORPUS as TRY_CORPUS, table_to_corpus, corpus_to_table
 
-from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsTabbedWidget
 from Addons.Czech_journals.utils import database
 from Addons.Czech_journals.utils import funcs
 from Addons.Czech_journals.widgets.db_data_exporter.export_tab import ExportTab
@@ -18,7 +16,7 @@ from Addons.Czech_journals.widgets.db_data_exporter.on_start_tab import OnStartT
 from Addons.Czech_journals.widgets.db_data_exporter.startup_executor import execute_startup_export
 
 
-class OWDbDataExporter(CzechJournalsBaseWidget):
+class OWDbDataExporter(CzechJournalsTabbedWidget):
     name = "Database Insights"
     description = "Exports articles from local database to Orange Data/Corpus and manages database cache & defragmentation."
     icon = "icons/db_data_exporter.svg"
@@ -82,28 +80,21 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
         if getattr(self, "db_combo_month", -1) < 0:
             self.db_combo_month = now.month - 1
 
-        self.main_h_layout.setStretchFactor(self.controls_panel, 3)
-        self.main_h_layout.setStretchFactor(self.log_panel, 1)
+        self.tabs_widget = self.main_tabs
 
-        self.tabs_widget = gui.tabWidget(self.controls_panel)
-        self.controls_layout.addWidget(self.tabs_widget)
+        self.export_tab = ExportTab(self.tabs_widget, self)
+        self.add_tab(self.export_tab, "Export Data")
 
-        t1 = gui.createTabPage(self.tabs_widget, "Export Data")
-        self.export_tab = ExportTab(t1, self)
-        t1.layout().addWidget(self.export_tab)
+        self.maintenance_tab = MaintenanceTab(self.tabs_widget, self)
+        self.add_tab(self.maintenance_tab, "Cache Maintenance")
 
-        t2 = gui.createTabPage(self.tabs_widget, "Cache Maintenance")
-        self.maintenance_tab = MaintenanceTab(t2, self)
-        t2.layout().addWidget(self.maintenance_tab)
+        self.article_maintenance_tab = ArticleMaintenanceTab(self.tabs_widget, self)
+        self.add_tab(self.article_maintenance_tab, "Article Maintenance")
 
-        t3 = gui.createTabPage(self.tabs_widget, "Article Maintenance")
-        self.article_maintenance_tab = ArticleMaintenanceTab(t3, self)
-        t3.layout().addWidget(self.article_maintenance_tab)
+        self.on_start_tab = OnStartTab(self.tabs_widget, self)
+        self.add_tab(self.on_start_tab, "On Start")
 
-        t4 = gui.createTabPage(self.tabs_widget, "On Start")
-        self.on_start_tab = OnStartTab(t4, self)
-        t4.layout().addWidget(self.on_start_tab)
-
+        self.ensure_log_tab()
         self.tabs_widget.currentChanged.connect(self.on_tab_changed)
 
         database.init_db()

@@ -131,6 +131,9 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                 except:
                     pass
 
+        for bad in soup.select(".poll, .pollNormal, .section-inarticle, .section-brown"):
+            bad.decompose()
+
         from .base_scraper import AbstractScraper
         full_content = AbstractScraper.extract_clean_soup_body(
             soup,

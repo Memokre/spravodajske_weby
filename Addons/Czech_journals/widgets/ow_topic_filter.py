@@ -10,6 +10,7 @@ from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 from Addons.Czech_journals.utils.signals import Corpus, to_corpus_and_table
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
+from Addons.Czech_journals.widgets.common.style import build_card, style_combo, style_button_secondary
 from .topic_filter.core import extract_and_update_settings, build_topic_ui_rows
 from .topic_filter.workers import TopicExtractWorker, TopicFilterWorker
 
@@ -99,8 +100,8 @@ class OWTopicFilter(CzechJournalsWidgetBase):
         # Build UI
         self.controlArea.layout().setContentsMargins(5, 5, 5, 5)
 
-        # Mode Selection
-        box_mode = gui.widgetBox(self.controlArea, "Filtering Mode")
+        box_mode, _ = build_card("Filtering Mode", self.controlArea, padding=8)
+        self.controlArea.layout().addWidget(box_mode)
         gui.radioButtons(
             box_mode, self, "filter_mode", 
             btnLabels=["Match ANY active topic (OR)", "Match ALL active topics (AND)"],
@@ -113,28 +114,29 @@ class OWTopicFilter(CzechJournalsWidgetBase):
             callback=self.set_apply_pending
         )
 
-        # Scroll area for dynamic topics
-        box_topics = gui.widgetBox(self.controlArea, "Topics (average ratio)")
+        box_topics, topics_card_layout = build_card("Topics (average ratio)", self.controlArea, padding=8)
+        self.controlArea.layout().addWidget(box_topics)
         
-        # Sorting dropdown + show-all checkbox
         sort_box = gui.hBox(box_topics)
-        gui.comboBox(
+        cb_sort = gui.comboBox(
             sort_box, self, "sort_mode",
             items=["Name (A to Z)", "Name (Z to A)", "Average (Highest to Lowest)", "Average (Lowest to Highest)"],
             callback=self.rebuild_topics_ui,
             label="Sort by:",
             orientation=Qt.Horizontal
         )
+        style_combo(cb_sort)
         sort_box.layout().addStretch()
         gui.checkBox(
             sort_box, self, "show_all_rules",
             label="Show active rules",
             callback=self.rebuild_topics_ui
         )
-        gui.button(
+        btn_clear = gui.button(
             sort_box, self, "Clear Rules",
             callback=self.clear_all_rules
         )
+        style_button_secondary(btn_clear)
         
         self.scroll_area = QScrollArea()
         self.scroll_area.setWidgetResizable(True)
@@ -146,7 +148,7 @@ class OWTopicFilter(CzechJournalsWidgetBase):
         self.topics_layout.setAlignment(Qt.AlignTop)
         
         self.scroll_area.setWidget(self.topics_container)
-        box_topics.layout().addWidget(self.scroll_area)
+        topics_card_layout.addWidget(self.scroll_area)
 
         self.controlArea.layout().addStretch()
         self.apply_btn = self.build_action_button("Apply Filter")

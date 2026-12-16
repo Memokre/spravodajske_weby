@@ -8,17 +8,17 @@ from Orange.data import Table
 
 from Addons.Czech_journals.utils.signals import Corpus, table_to_corpus
 
-from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
+from Addons.Czech_journals.widgets.core_ui import CzechJournalsTwoColumnWidget
 from Addons.Czech_journals.widgets.sentiment.main_panel import setup_sentiment_ui
 from Addons.Czech_journals.widgets.sentiment.workers import SentimentDownloadWorker, SentimentInferenceWorker
 from Addons.Czech_journals.utils.models import is_sentiment_model_available
 from Addons.Czech_journals.widgets.common.download_worker import update_download_progress
-from Addons.Czech_journals.widgets.common.style import P
+from Addons.Czech_journals.widgets.common.style import P, make_dot_icon
 
 WIDGETS_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
-class OWCzechSentiment(CzechJournalsBaseWidget):
+class OWCzechSentiment(CzechJournalsTwoColumnWidget):
     name = "Sentiment Labeler"
     help = "widgets/sentiment_labeler"
     description = "Analyzes article sentiment polarity and 6 emotional tones using fine-tuned transformer models."
@@ -26,8 +26,8 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
     priority = 34
     category = "Czech Journals"
 
-    want_main_area = False
-    resizing_enabled = False
+    default_width = 1080
+    default_height = 640
     width = 750
     height = 700
 
@@ -125,7 +125,18 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
             if not is_sentiment_model_available(emo_key):
                 missing.append(f"Emotion ({emo_key})")
 
+        if hasattr(self, "combo_polarity"):
+            for i, pol_key in enumerate(self.polarity_keys):
+                ready = is_sentiment_model_available(pol_key)
+                self.combo_polarity.setItemIcon(i, make_dot_icon(P.EMERALD_500 if ready else P.ACCENT))
+        if hasattr(self, "combo_emotion"):
+            for i, emo_key in enumerate(self.emotion_keys):
+                ready = is_sentiment_model_available(emo_key)
+                self.combo_emotion.setItemIcon(i, make_dot_icon(P.EMERALD_500 if ready else P.ACCENT))
+
         if missing:
+            if hasattr(self, "box_model_status"):
+                self.box_model_status.setVisible(True)
             if hasattr(self, "status_lbl"):
                 self.status_lbl.setText(f"Missing models: {', '.join(missing)}")
                 self.status_lbl.setStyleSheet(f"color: {P.DANGER}; font-weight: bold;")
@@ -134,6 +145,8 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
                 self.download_btn.setEnabled(True)
             return False
         else:
+            if hasattr(self, "box_model_status"):
+                self.box_model_status.setVisible(False)
             if hasattr(self, "status_lbl"):
                 self.status_lbl.setText("Selected models ready for inference.")
                 self.status_lbl.setStyleSheet(f"color: {P.GREEN_700}; font-weight: bold;")
@@ -367,8 +380,14 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         self.apply_btn.setText("START SENTIMENT ANALYSIS")
         if result_corpus:
             self.log_activity(f"Sentiment analysis completed successfully on {len(result_corpus)} articles.")
-            self.Outputs.corpus.send(table_to_corpus(result_corpus))
+            out_corpus = table_to_corpus(result_corpus)
+            self.Outputs.corpus.send(out_corpus)
             self.Outputs.sentiment_data.send(details_table)
+            if hasattr(self, "preview_panel"):
+                self.preview_panel.set_table(
+                    out_corpus,
+                    priority_cols=["title", "polarity", "polarity_score", "emotion"],
+                )
         else:
             self.log_activity("Inference finished with empty output.")
 
