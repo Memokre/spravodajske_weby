@@ -133,11 +133,18 @@ def find_topic_model_file(model_name):
             return os.path.join(mdir, fname)
     return None
 
+def is_bert_topic_model(model_name="", model_file=""):
+    if model_file and str(model_file).endswith("model_config.json"):
+        return True
+    lowered = str(model_name or "").lower()
+    return any(tok in lowered for tok in ("bert", "minilm", "retromae", "e5"))
+
+
 def load_topic_model(model_file, model_type):
     if not os.path.exists(model_file):
         raise FileNotFoundError(f"Model file not found: {model_file}")
 
-    if model_file.endswith("model_config.json") or "bert" in model_type.lower() or "minilm" in model_type.lower() or "retromae" in model_type.lower() or "e5" in model_type.lower():
+    if is_bert_topic_model(model_type, model_file):
         model_dir = os.path.dirname(model_file) if os.path.isfile(model_file) else model_file
         cfg_path = model_file if model_file.endswith("model_config.json") else os.path.join(model_dir, "model_config.json")
         config = {}

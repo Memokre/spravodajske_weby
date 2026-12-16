@@ -37,9 +37,12 @@ def infer_sentiment_batch(clauses, session, tokenizer, max_len=256, batch_size=3
             })
     return results
 
-def aggregate_entity_sentiment(mentions_records, macro=True):
+def aggregate_entity_sentiment(mentions_records, macro=True, prior_m=5.0):
     if not mentions_records:
         return []
+
+    all_scores = [m["polarity_score"] for m in mentions_records]
+    corpus_prior = float(np.mean(all_scores)) if all_scores else 0.0
 
     grouped = defaultdict(list)
     for m in mentions_records:
@@ -52,17 +55,42 @@ def aggregate_entity_sentiment(mentions_records, macro=True):
         mentions_count = len(scores)
 
         doc_groups = defaultdict(list)
+        doc_conf_groups = defaultdict(list)
         for m in group:
             doc_key = m.get("url") or str(m.get("doc_id", ""))
             doc_groups[doc_key].append(m["polarity_score"])
+            conf = max(
+                float(m.get("p_neg", 0.0)),
+                float(m.get("p_neu", 0.0)),
+                float(m.get("p_pos", 0.0)),
+            )
+            if conf <= 0.0:
+                conf = 1.0
+            doc_conf_groups[doc_key].append((m["polarity_score"], conf))
 
         articles_count = len(doc_groups)
 
         if macro:
             doc_averages = [float(np.mean(vals)) for vals in doc_groups.values()]
             avg_polarity = float(np.mean(doc_averages))
+            doc_conf_avgs = []
+            for pairs in doc_conf_groups.values():
+                w_sum = sum(w for _, w in pairs)
+                if w_sum > 0:
+                    doc_conf_avgs.append(sum(s * w for s, w in pairs) / w_sum)
+                else:
+                    doc_conf_avgs.append(float(np.mean([s for s, _ in pairs])))
+            conf_net = float(np.mean(doc_conf_avgs)) if doc_conf_avgs else avg_polarity
         else:
             avg_polarity = float(np.mean(scores))
+            conf_net = avg_polarity
+
+        shrunk_net = (mentions_count * conf_net + prior_m * corpus_prior) / (mentions_count + prior_m)
+        pos_share = sum(1 for m in group if m.get("polarity_label") == "positive") / mentions_count
+        neg_share = sum(1 for m in group if m.get("polarity_label") == "negative") / mentions_count
+        neu_share = sum(1 for m in group if m.get("polarity_label") == "neutral") / mentions_count
+        subj_rate = 1.0 - neu_share
+        dispersion = float(np.std(scores)) if mentions_count > 1 else 0.0
 
         min_polarity = float(np.min(scores))
         max_polarity = float(np.max(scores))
@@ -99,6 +127,13 @@ def aggregate_entity_sentiment(mentions_records, macro=True):
             "mentions": mentions_count,
             "articles": articles_count,
             "avg_polarity": round(avg_polarity, 4),
+            "conf_net": round(conf_net, 4),
+            "shrunk_net": round(shrunk_net, 4),
+            "pos_share": round(pos_share, 4),
+            "neu_share": round(neu_share, 4),
+            "neg_share": round(neg_share, 4),
+            "subjective_rate": round(subj_rate, 4),
+            "dispersion": round(dispersion, 4),
             "max_polarity": round(max_polarity, 4),
             "median_polarity": round(median_polarity, 4),
             "min_polarity": round(min_polarity, 4),
@@ -110,7 +145,7 @@ def aggregate_entity_sentiment(mentions_records, macro=True):
             "primary_role": primary_role
         })
 
-    aggregated.sort(key=lambda x: (x["mentions"], abs(x["avg_polarity"])), reverse=True)
+    aggregated.sort(key=lambda x: (x["mentions"], abs(x["shrunk_net"])), reverse=True)
     return aggregated
 
 def aggregate_mentions_per_article(mentions_records):

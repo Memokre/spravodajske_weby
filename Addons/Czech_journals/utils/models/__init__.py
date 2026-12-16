@@ -9,6 +9,7 @@ from .loader import (
     get_sentiment_model_path,
     is_sentiment_model_available,
     find_topic_model_file,
+    is_bert_topic_model,
     load_topic_model
 )
 from .extractor import extract_topic_words

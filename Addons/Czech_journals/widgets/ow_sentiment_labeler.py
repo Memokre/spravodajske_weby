@@ -6,7 +6,7 @@ from Orange.widgets.widget import Input, Output
 from Orange.widgets.settings import Setting
 from Orange.data import Table
 
-from Addons.Czech_journals.utils.signals import Corpus
+from Addons.Czech_journals.utils.signals import Corpus, table_to_corpus
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.widgets.sentiment.main_panel import setup_sentiment_ui
@@ -29,14 +29,22 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
     want_main_area = False
     resizing_enabled = False
     width = 750
-    height = 560
+    height = 700
 
+    sentiment_method = Setting("transformer", schema_only=True)
+    ml_classifier = Setting("logreg", schema_only=True)
     analyze_polarity = Setting(True, schema_only=True)
     analyze_emotion = Setting(True, schema_only=True)
     polarity_model_idx = Setting(0, schema_only=True)
     emotion_model_idx = Setting(0, schema_only=True)
     polarity_model_key = Setting("", schema_only=True)
     emotion_model_key = Setting("", schema_only=True)
+    temperature = Setting(1.0, schema_only=True)
+    neutral_prior_boost = Setting(1.0, schema_only=True)
+    uncertain_threshold = Setting(0.0, schema_only=True)
+    use_subjectivity_filter = Setting(False, schema_only=True)
+    subjectivity_threshold = Setting(0.15, schema_only=True)
+    include_sentence_evidence = Setting(False, schema_only=True)
     is_multi = Setting(True, schema_only=True)
     num_threads = Setting(4, schema_only=True)
 
@@ -56,14 +64,27 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         self.downloader = None
         self._run_gen = 0
 
-        self.polarity_options = ["RobeCzech Sentiment (3-class)"]
-        self.polarity_keys = ["robeczech"]
+        self.polarity_options = [
+            "RobeCzech Sentiment (3-class)",
+            "XLM-R Multilingual Sentiment",
+            "SlovakBERT Sentiment",
+            "FERNET-C5 Base (Czech)",
+            "Czert-B Base (Czech)",
+        ]
+        self.polarity_keys = [
+            "robeczech",
+            "xlmr_sentiment",
+            "slovakbert_sentiment",
+            "fernet_c5",
+            "czert_b",
+        ]
 
         self.emotion_options = ["Emotion RoBERTa (6-class)"]
         self.emotion_keys = ["emotion_roberta"]
 
         self._sync_model_keys_and_indices()
         setup_sentiment_ui(self)
+        self._update_method_visibility()
 
         self.toggle_multithread()
         self.check_models_status()
@@ -94,7 +115,7 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         if 0 <= self.emotion_model_idx < len(self.emotion_keys):
             self.emotion_model_key = self.emotion_keys[self.emotion_model_idx]
         missing = []
-        if self.analyze_polarity:
+        if self.analyze_polarity and self.sentiment_method == "transformer":
             pol_key = self.polarity_keys[self.polarity_model_idx]
             if not is_sentiment_model_available(pol_key):
                 missing.append(f"Polarity ({pol_key})")
@@ -122,7 +143,7 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
 
     def start_manual_download(self):
         models_to_download = []
-        if self.analyze_polarity:
+        if self.analyze_polarity and self.sentiment_method == "transformer":
             pol_key = self.polarity_keys[self.polarity_model_idx]
             if not is_sentiment_model_available(pol_key):
                 models_to_download.append(pol_key)
@@ -198,17 +219,65 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         if self.check_models_status() and (self.analyze_polarity or self.analyze_emotion):
             self.commit()
 
+    def _update_method_visibility(self):
+        is_bert = self.sentiment_method == "transformer"
+        is_classic = self.sentiment_method == "classical_ml"
+        needs_neural = (self.analyze_polarity and is_bert) or self.analyze_emotion
+
+        if hasattr(self, "ml_row_widget"):
+            self.ml_row_widget.setVisible(is_classic)
+        if hasattr(self, "combo_polarity"):
+            target_pol = getattr(self.combo_polarity, "box", self.combo_polarity)
+            target_pol.setVisible(bool(self.analyze_polarity and is_bert))
+        if hasattr(self, "combo_emotion"):
+            target_emo = getattr(self.combo_emotion, "box", self.combo_emotion)
+            target_emo.setVisible(bool(self.analyze_emotion))
+        if hasattr(self, "box_model_status"):
+            self.box_model_status.setVisible(bool(needs_neural))
+        if hasattr(self, "row_temperature_widget"):
+            self.row_temperature_widget.setVisible(self.sentiment_method != "lexicon")
+        if hasattr(self, "box_perf"):
+            self.box_perf.setVisible(bool(needs_neural or is_classic))
+
+    def on_method_changed(self):
+        if hasattr(self, "combo_method"):
+            self.sentiment_method = self.combo_method.currentData() or "transformer"
+        self._update_method_visibility()
+        self.on_settings_changed()
+
+    def on_ml_classifier_changed(self):
+        if hasattr(self, "combo_ml_classifier"):
+            self.ml_classifier = self.combo_ml_classifier.currentData() or "logreg"
+        self.on_settings_changed()
+
+    def on_calibration_changed(self):
+        if hasattr(self, "spin_temperature"):
+            self.temperature = float(self.spin_temperature.value())
+        if hasattr(self, "spin_neutral_boost"):
+            self.neutral_prior_boost = float(self.spin_neutral_boost.value())
+        if hasattr(self, "spin_uncertain"):
+            self.uncertain_threshold = float(self.spin_uncertain.value())
+        self.on_settings_changed()
+
     def get_current_settings(self):
         return {
+            "sentiment_method": self.sentiment_method,
+            "ml_classifier": self.ml_classifier,
             "analyze_polarity": self.analyze_polarity,
             "analyze_emotion": self.analyze_emotion,
             "polarity_model_idx": self.polarity_model_idx,
-            "emotion_model_idx": self.emotion_model_idx
+            "emotion_model_idx": self.emotion_model_idx,
+            "temperature": round(float(self.temperature), 3),
+            "neutral_prior_boost": round(float(self.neutral_prior_boost), 3),
+            "uncertain_threshold": round(float(self.uncertain_threshold), 3),
+            "use_subjectivity_filter": bool(self.use_subjectivity_filter),
+            "include_sentence_evidence": bool(self.include_sentence_evidence),
         }
 
     def on_settings_changed(self):
+        self._update_method_visibility()
         if hasattr(self, "combo_polarity"):
-            self.combo_polarity.setEnabled(self.analyze_polarity)
+            self.combo_polarity.setEnabled(self.analyze_polarity and self.sentiment_method == "transformer")
         if hasattr(self, "combo_emotion"):
             self.combo_emotion.setEnabled(self.analyze_emotion)
 
@@ -270,7 +339,15 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
             is_multi=self.is_multi,
             num_threads=self.num_threads,
             clear_article_cache=False,
-            widgets_dir=WIDGETS_DIR
+            widgets_dir=WIDGETS_DIR,
+            sentiment_method=self.sentiment_method,
+            ml_classifier=self.ml_classifier,
+            temperature=self.temperature,
+            neutral_prior_boost=self.neutral_prior_boost,
+            uncertain_threshold=self.uncertain_threshold,
+            use_subjectivity_filter=self.use_subjectivity_filter,
+            subjectivity_threshold=self.subjectivity_threshold,
+            include_sentence_evidence=self.include_sentence_evidence,
         )
 
         self.worker.progress.connect(lambda v, g=gen: self.set_inference_progress(v) if g == self._run_gen else None)
@@ -290,7 +367,7 @@ class OWCzechSentiment(CzechJournalsBaseWidget):
         self.apply_btn.setText("START SENTIMENT ANALYSIS")
         if result_corpus:
             self.log_activity(f"Sentiment analysis completed successfully on {len(result_corpus)} articles.")
-            self.Outputs.corpus.send(result_corpus)
+            self.Outputs.corpus.send(table_to_corpus(result_corpus))
             self.Outputs.sentiment_data.send(details_table)
         else:
             self.log_activity("Inference finished with empty output.")

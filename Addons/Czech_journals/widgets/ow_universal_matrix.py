@@ -17,7 +17,7 @@ from Orange.widgets.settings import Setting
 from Orange.widgets import gui
 from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
-from Addons.Czech_journals.utils.signals import Corpus
+from Addons.Czech_journals.utils.signals import Corpus, table_to_corpus
 
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 from .universal_matrix.matrix_diagram import UniversalMatrixDiagram
@@ -353,7 +353,7 @@ class OWUniversalMatrix(CzechJournalsWidgetBase):
                     selected_indices.add(a_idx)
 
         if selected_indices:
-            self.Outputs.selected_corpus.send(self.corpus[sorted(selected_indices)])
+            self.Outputs.selected_corpus.send(table_to_corpus(self.corpus, sorted(selected_indices)))
         else:
             self.Outputs.selected_corpus.send(None)
 

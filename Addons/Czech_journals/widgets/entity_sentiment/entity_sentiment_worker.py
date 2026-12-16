@@ -191,12 +191,23 @@ def main():
 
     batch_size = 32
     max_len = 256
-    total_clauses = len(all_mentions)
-    clauses = [_center_clause_around_entity(m["clause"], m["entity"]) for m in all_mentions]
+    dedup_map = {}
+    unique_clauses = []
+    mention_map = []
+    for m in all_mentions:
+        c_text = _center_clause_around_entity(m["clause"], m["entity"])
+        key = (c_text, m["entity"])
+        if key not in dedup_map:
+            dedup_map[key] = len(unique_clauses)
+            unique_clauses.append(c_text)
+        mention_map.append(dedup_map[key])
+
+    total_clauses = len(unique_clauses)
+    unique_results = [None] * total_clauses
 
     for b_start in range(0, total_clauses, batch_size):
         b_end = min(b_start + batch_size, total_clauses)
-        batch = clauses[b_start:b_end]
+        batch = unique_clauses[b_start:b_end]
 
         inputs = tokenizer(
             batch,
@@ -214,18 +225,28 @@ def main():
         probs = exp_logits / np.sum(exp_logits, axis=-1, keepdims=True)
 
         for i, p in enumerate(probs):
-            mid = b_start + i
+            uid = b_start + i
             best_idx = int(np.argmax(p))
             polarity_score = float(p[2] - p[0])
-            all_mentions[mid]["polarity_score"] = round(polarity_score, 4)
-            all_mentions[mid]["polarity_label"] = LABEL_MAP[best_idx]
-            all_mentions[mid]["p_neg"] = round(float(p[0]), 4)
-            all_mentions[mid]["p_neu"] = round(float(p[1]), 4)
-            all_mentions[mid]["p_pos"] = round(float(p[2]), 4)
+            unique_results[uid] = {
+                "polarity_score": round(polarity_score, 4),
+                "polarity_label": LABEL_MAP[best_idx],
+                "p_neg": round(float(p[0]), 4),
+                "p_neu": round(float(p[1]), 4),
+                "p_pos": round(float(p[2]), 4),
+            }
 
         done_pct = 65 + int(25.0 * b_end / total_clauses)
         if b_start % (batch_size * 2) == 0 or b_end == total_clauses:
-            print(json.dumps({"type": "progress", "value": done_pct, "msg": f"Classified {b_end}/{total_clauses} clauses..."}), flush=True)
+            print(json.dumps({"type": "progress", "value": done_pct, "msg": f"Classified {b_end}/{total_clauses} unique clauses..."}), flush=True)
+
+    for idx_m, m in enumerate(all_mentions):
+        res = unique_results[mention_map[idx_m]]
+        m["polarity_score"] = res["polarity_score"]
+        m["polarity_label"] = res["polarity_label"]
+        m["p_neg"] = res["p_neg"]
+        m["p_neu"] = res["p_neu"]
+        m["p_pos"] = res["p_pos"]
 
     print(json.dumps({"type": "done", "mentions": all_mentions}), flush=True)
 

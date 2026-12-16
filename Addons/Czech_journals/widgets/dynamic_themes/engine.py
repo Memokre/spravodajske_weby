@@ -1,13 +1,16 @@
 import hashlib
 import json
 import math
+import os
 import re
 from collections import Counter, defaultdict
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import numpy as np
+from scipy.spatial.distance import jensenshannon
 from scipy.sparse import csr_matrix, hstack, issparse, vstack
-from sklearn.cluster import AgglomerativeClustering
+from sklearn.cluster import AgglomerativeClustering, HDBSCAN
+from sklearn.decomposition import NMF, PCA
 from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
 from sklearn.preprocessing import normalize
 
@@ -254,6 +257,347 @@ def cluster_target_vectors(T, cluster_threshold=0.30):
         return model.fit_predict(dist_mat)
 
     return _online_centroid_clustering(T, cluster_threshold)
+
+
+def cluster_target_nmf(T, n_topics=25, min_weight=0.22):
+    n = T.shape[0]
+    if n == 0:
+        return np.array([], dtype=int)
+    if n == 1:
+        return np.array([0], dtype=int)
+
+    k = min(max(2, int(n_topics)), max(2, n // 3))
+    nmf = NMF(n_components=k, init="nndsvd", random_state=42, max_iter=300)
+    W = nmf.fit_transform(T)
+    row_sums = W.sum(axis=1, keepdims=True)
+    W_norm = np.divide(W, np.maximum(row_sums, 1e-12))
+    best_comp = np.argmax(W_norm, axis=1)
+    best_share = W_norm[np.arange(n), best_comp]
+
+    labels = np.full(n, -1, dtype=int)
+    for idx in range(n):
+        if best_share[idx] >= min_weight and row_sums[idx, 0] > 1e-6:
+            labels[idx] = int(best_comp[idx])
+    return labels
+
+
+BERTOPIC_MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+
+
+def is_bertopic_model_available(model_name=BERTOPIC_MODEL_NAME):
+    try:
+        from huggingface_hub import try_to_load_from_cache
+
+        cfg = try_to_load_from_cache(model_name, "config.json")
+        if not isinstance(cfg, str) or not os.path.exists(cfg):
+            return False
+        for weight_file in ("model.safetensors", "pytorch_model.bin"):
+            w = try_to_load_from_cache(model_name, weight_file)
+            if isinstance(w, str) and os.path.exists(w):
+                return True
+        return False
+    except Exception:
+        return False
+
+
+def _resolve_embedding_cache_dir():
+    base = os.environ.get("CZECH_JOURNALS_DATA_DIR")
+    if not base:
+        base = os.path.join(os.path.expanduser("~"), ".orange-czech-journals")
+    cache_dir = os.path.join(base, "cache", "dynamic_themes_emb")
+    os.makedirs(cache_dir, exist_ok=True)
+    return cache_dir
+
+
+def _compute_sentence_embeddings(
+    texts,
+    model_name=BERTOPIC_MODEL_NAME,
+    batch_size=32,
+    use_cache=True,
+):
+    cache_path = None
+    if use_cache:
+        cache_dir = _resolve_embedding_cache_dir()
+        digest = hashlib.md5(
+            (model_name + "\n" + "\n".join(t[:200] for t in texts)).encode("utf-8")
+        ).hexdigest()[:12]
+        cache_path = os.path.join(cache_dir, f"emb_{digest}_{len(texts)}.npz")
+        if os.path.exists(cache_path):
+            return np.load(cache_path)["embeddings"]
+
+    import torch
+    from transformers import AutoModel, AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(model_name, local_files_only=True)
+    model = AutoModel.from_pretrained(model_name, local_files_only=True)
+    model.eval()
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model.to(device)
+
+    all_embs = []
+    with torch.no_grad():
+        for start in range(0, len(texts), batch_size):
+            batch = [t[:1000] for t in texts[start : start + batch_size]]
+            enc = tokenizer(
+                batch,
+                padding=True,
+                truncation=True,
+                max_length=256,
+                return_tensors="pt",
+            ).to(device)
+            out = model(**enc)
+            mask = enc["attention_mask"].unsqueeze(-1).expand(out.last_hidden_state.size()).float()
+            summed = torch.sum(out.last_hidden_state * mask, dim=1)
+            counts = torch.clamp(mask.sum(dim=1), min=1e-9)
+            all_embs.append((summed / counts).cpu().numpy())
+
+    mat = normalize(np.vstack(all_embs), norm="l2")
+    if cache_path is not None:
+        np.savez_compressed(cache_path, embeddings=mat)
+    return mat
+
+
+def cluster_target_bertopic(
+    texts,
+    min_cluster_size=5,
+    umap_neighbors=15,
+    use_cache=True,
+):
+    n = len(texts)
+    if n == 0:
+        return np.array([], dtype=int)
+    if n < 4:
+        return np.zeros(n, dtype=int)
+
+    embs = _compute_sentence_embeddings(texts, use_cache=use_cache)
+    n_neighbors = min(max(2, int(umap_neighbors)), max(2, n - 1))
+    n_components = min(5, max(2, n - 2))
+
+    try:
+        import umap
+
+        reducer = umap.UMAP(
+            n_neighbors=n_neighbors,
+            n_components=n_components,
+            min_dist=0.0,
+            metric="cosine",
+            random_state=42,
+        )
+        reduced = reducer.fit_transform(embs)
+    except ImportError:
+        n_pca = min(15, n - 1, embs.shape[1])
+        reduced = PCA(n_components=max(2, n_pca), random_state=42).fit_transform(embs)
+        reduced = normalize(reduced, norm="l2")
+
+    clusterer = HDBSCAN(
+        min_cluster_size=min(max(2, int(min_cluster_size)), n),
+        min_samples=2,
+        metric="euclidean",
+        copy=True,
+    )
+    return clusterer.fit_predict(reduced)
+
+
+def _kleinberg_bursts(counts, totals, s=2.0, gamma=1.0):
+    n = len(counts)
+    if n < 3 or sum(counts) == 0:
+        return []
+
+    total_c = float(sum(counts))
+    total_n = float(sum(totals))
+    if total_n <= 0:
+        return []
+
+    p0 = min(max(total_c / total_n, 1e-6), 0.99)
+    p1 = min(p0 * max(float(s), 1.05), 0.999)
+    tau = max(float(gamma), 0.05) * math.log(max(n, 2))
+
+    def _neg_log_binom(c, m, p):
+        if m <= 0:
+            return 0.0
+        c_clamped = min(max(float(c), 0.0), float(m))
+        return -(
+            c_clamped * math.log(max(p, 1e-12))
+            + (m - c_clamped) * math.log(max(1.0 - p, 1e-12))
+        )
+
+    dp = np.zeros((n, 2), dtype=float)
+    back = np.zeros((n, 2), dtype=int)
+    dp[0, 0] = _neg_log_binom(counts[0], totals[0], p0)
+    dp[0, 1] = _neg_log_binom(counts[0], totals[0], p1) + tau
+
+    for t in range(1, n):
+        e0 = _neg_log_binom(counts[t], totals[t], p0)
+        e1 = _neg_log_binom(counts[t], totals[t], p1)
+        if dp[t - 1, 0] <= dp[t - 1, 1]:
+            dp[t, 0] = dp[t - 1, 0] + e0
+            back[t, 0] = 0
+        else:
+            dp[t, 0] = dp[t - 1, 1] + e0
+            back[t, 0] = 1
+
+        stay_1 = dp[t - 1, 1] + e1
+        jump_1 = dp[t - 1, 0] + tau + e1
+        if jump_1 < stay_1:
+            dp[t, 1] = jump_1
+            back[t, 1] = 0
+        else:
+            dp[t, 1] = stay_1
+            back[t, 1] = 1
+
+    states = [0] * n
+    states[-1] = 1 if dp[-1, 1] < dp[-1, 0] else 0
+    for t in range(n - 1, 0, -1):
+        states[t - 1] = back[t, states[t]]
+
+    intervals = []
+    start = None
+    for idx, st in enumerate(states):
+        if st == 1 and start is None:
+            start = idx
+        elif st == 0 and start is not None:
+            weight = sum(
+                _neg_log_binom(counts[k], totals[k], p0) - _neg_log_binom(counts[k], totals[k], p1)
+                for k in range(start, idx)
+            )
+            intervals.append((start, idx - 1, float(weight)))
+            start = None
+    if start is not None:
+        weight = sum(
+            _neg_log_binom(counts[k], totals[k], p0) - _neg_log_binom(counts[k], totals[k], p1)
+            for k in range(start, n)
+        )
+        intervals.append((start, n - 1, float(weight)))
+    return intervals
+
+
+def _detect_changepoints_l2(series):
+    y = np.asarray(series, dtype=float)
+    n = len(y)
+    if n < 4:
+        return []
+    var = float(np.var(y))
+    if var < 1e-12:
+        return []
+    penalty = 2.0 * math.log(n) * var
+
+    csum = np.concatenate([[0.0], np.cumsum(y)])
+    csum2 = np.concatenate([[0.0], np.cumsum(y * y)])
+
+    def _seg_cost(a, b):
+        length = b - a
+        if length <= 0:
+            return 0.0
+        s1 = csum[b] - csum[a]
+        s2 = csum2[b] - csum2[a]
+        return s2 - (s1 * s1) / length
+
+    dp = np.full(n + 1, np.inf)
+    dp[0] = -penalty
+    prev = np.zeros(n + 1, dtype=int)
+
+    for b in range(1, n + 1):
+        for a in range(b):
+            if b - a < 2 and a > 0:
+                continue
+            cand = dp[a] + _seg_cost(a, b) + penalty
+            if cand < dp[b]:
+                dp[b] = cand
+                prev[b] = a
+
+    cps = []
+    cur = n
+    while cur > 0:
+        a = prev[cur]
+        if a > 0:
+            cps.append(a)
+        cur = a
+    cps.reverse()
+    return cps
+
+
+def _compute_bin_term_shifts(texts, dates, member_indices, sorted_days):
+    if not member_indices or len(sorted_days) < 2:
+        return []
+    cv = CountVectorizer(
+        ngram_range=(1, 1),
+        token_pattern=r"(?u)\b[^\W\d_]{3,}\b",
+        stop_words=list(_CZECH_STOPS),
+        min_df=2,
+        max_features=3000,
+    )
+    cluster_texts = [texts[i] for i in member_indices]
+    try:
+        mat = cv.fit_transform(cluster_texts)
+    except ValueError:
+        return []
+    vocab = cv.get_feature_names_out()
+    if len(vocab) == 0:
+        return []
+
+    day_to_rows = defaultdict(list)
+    for pos, idx in enumerate(member_indices):
+        day_to_rows[dates[idx]].append(pos)
+
+    prev_dist = None
+    prev_day = None
+    shifts = []
+    for day in sorted_days:
+        rows = day_to_rows.get(day, [])
+        if len(rows) < 2:
+            continue
+        vec = np.asarray(mat[rows].sum(axis=0)).ravel().astype(float)
+        tot = vec.sum()
+        if tot <= 0:
+            continue
+        dist = vec / tot
+        if prev_dist is not None:
+            jsd = float(jensenshannon(prev_dist + 1e-9, dist + 1e-9))
+            diff = dist - prev_dist
+            gained_idx = np.argsort(-diff)[:3]
+            lost_idx = np.argsort(diff)[:3]
+            gained = [str(vocab[i]) for i in gained_idx if diff[i] > 0.01]
+            lost = [str(vocab[i]) for i in lost_idx if diff[i] < -0.01]
+            shifts.append((prev_day, day, jsd, gained, lost))
+        prev_dist = dist
+        prev_day = day
+    return shifts
+
+
+def _attach_burst_and_drift_overlays(themes, target_dates, target_texts, burst_s=2.0, burst_gamma=1.0):
+    if not themes or not target_dates:
+        return
+    sorted_days = sorted({d for d in target_dates if d is not None})
+    if not sorted_days:
+        return
+    day_totals = [sum(1 for d in target_dates if d == day) for day in sorted_days]
+    day_to_pos = {d: i for i, d in enumerate(sorted_days)}
+
+    for th in themes:
+        members = th.get("member_indices", [])
+        counts = [0] * len(sorted_days)
+        for idx in members:
+            d = target_dates[idx]
+            if d in day_to_pos:
+                counts[day_to_pos[d]] += 1
+        rates = [c / max(tot, 1) for c, tot in zip(counts, day_totals)]
+        bursts = _kleinberg_bursts(counts, day_totals, s=burst_s, gamma=burst_gamma)
+        cps = _detect_changepoints_l2(rates)
+        shifts = _compute_bin_term_shifts(target_texts, target_dates, members, sorted_days)
+
+        th["burst_intervals"] = ", ".join(
+            f"{sorted_days[s]}..{sorted_days[e]} (w={w:.1f})"
+            for s, e, w in bursts
+        )
+        th["changepoint_dates"] = ", ".join(str(sorted_days[c]) for c in cps)
+        if shifts:
+            d1, d2, jsd, gained, lost = max(shifts, key=lambda x: x[2])
+            g_str = ",".join(gained) if gained else "-"
+            l_str = ",".join(lost) if lost else "-"
+            th["top_word_shift"] = f"{d1}->{d2} JSD={jsd:.2f} (+{g_str} / -{l_str})"
+        else:
+            th["top_word_shift"] = ""
 
 
 def score_novelty(C, B, top_m=5, chunk_size=50000):
@@ -681,6 +1025,14 @@ def run_dynamic_themes(
     baseline_min_anchors=1,
     baseline_min_total=3,
     baseline_match_similarity=0.30,
+    nmf_topics=25,
+    nmf_min_weight=0.22,
+    hdbscan_min_cluster=5,
+    umap_neighbors=15,
+    cache_embeddings=True,
+    detect_bursts=True,
+    burst_s=2.0,
+    burst_gamma=1.0,
     progress_cb=None,
 ):
     def _emit_prog(val):
@@ -708,7 +1060,22 @@ def run_dynamic_themes(
     zero_target_idx = [i for i in range(n_t) if t_norms[i] <= 1e-12]
     clusters_by_raw = {}
     if nz_target_idx:
-        raw_labels = cluster_target_vectors(T[nz_target_idx], cluster_threshold=cluster_threshold)
+        if method == "nmf":
+            raw_labels = cluster_target_nmf(
+                T[nz_target_idx],
+                n_topics=nmf_topics,
+                min_weight=nmf_min_weight,
+            )
+        elif method == "bertopic":
+            nz_texts = [target_texts[i] for i in nz_target_idx]
+            raw_labels = cluster_target_bertopic(
+                nz_texts,
+                min_cluster_size=hdbscan_min_cluster,
+                umap_neighbors=umap_neighbors,
+                use_cache=cache_embeddings,
+            )
+        else:
+            raw_labels = cluster_target_vectors(T[nz_target_idx], cluster_threshold=cluster_threshold)
         for pos, raw_id in enumerate(raw_labels):
             if int(raw_id) >= 0:
                 clusters_by_raw.setdefault(int(raw_id), []).append(nz_target_idx[pos])
@@ -738,7 +1105,7 @@ def run_dynamic_themes(
                 stop_words=vectorizer.stop_words,
             )
             b_mat = cv.transform(baseline_texts)
-            if method == "tfcluster":
+            if method in ("tfcluster", "nmf", "bertopic"):
                 b_sums = np.asarray((b_mat > 0).sum(axis=0)).ravel()
                 n_b_tokens = len(baseline_texts)
             else:
@@ -879,7 +1246,7 @@ def run_dynamic_themes(
             )
 
         c_texts = [target_texts[i] for i in member_indices]
-        if method == "tfcluster":
+        if method in ("tfcluster", "nmf", "bertopic"):
             fallback_label, top_terms = label_cluster_ctfidf(
                 c_texts, b_counts, n_b_tokens, min_term_df=min_term_df
             )
@@ -944,6 +1311,9 @@ def run_dynamic_themes(
             "member_indices": sorted(member_indices),
             "baseline_members": theme_baseline_members,
             "baseline_rule": rules_by_orig.get(idx_orig),
+            "burst_intervals": "",
+            "changepoint_dates": "",
+            "top_word_shift": "",
         })
 
         for d_str, a_val, m_cnt, p_cnt, src_cnt, st_t in tl:
@@ -995,5 +1365,14 @@ def run_dynamic_themes(
             "mention_type": "partial" if best_weight >= partial_thresh and best_theme is not None else "none",
             "mention_weight": best_weight if best_weight >= partial_thresh else 0.0,
         }
+
+    if detect_bursts and themes and target_dates:
+        _attach_burst_and_drift_overlays(
+            themes,
+            target_dates,
+            target_texts,
+            burst_s=burst_s,
+            burst_gamma=burst_gamma,
+        )
 
     return themes, assignments, baseline_counts_cache, timeline_rows, baseline_assignments

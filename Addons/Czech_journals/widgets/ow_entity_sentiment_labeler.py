@@ -1,7 +1,7 @@
 import os
 import sys
 
-from AnyQt.QtWidgets import QMessageBox
+from AnyQt.QtWidgets import QMessageBox, QTableWidgetItem
 from Orange.widgets.widget import Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Orange.data import Table
@@ -25,10 +25,10 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
     priority = 36
     category = "Czech Journals"
 
-    want_main_area = False
-    resizing_enabled = False
-    width = 820
-    height = 620
+    want_main_area = True
+    resizing_enabled = True
+    width = 1240
+    height = 720
 
     min_freq = Setting(1, schema_only=True)
     analysis_mode_idx = Setting(0, schema_only=True)
@@ -62,8 +62,12 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
         self.entities_table = None
         self.worker = None
         self.downloader = None
+        self._aggregated_rows = []
+        self._mention_rows = []
 
+        self.resize(1240, 720)
         setup_entity_sentiment_ui(self)
+        self._update_method_visibility()
         self.check_models_status()
         self.toggle_multithread()
 
@@ -152,11 +156,35 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
         self.update_entity_source_ui()
         self.on_settings_changed()
 
+    def _get_selected_method(self):
+        if self.analysis_mode_idx == 1:
+            return "lexicon"
+        if self.analysis_mode_idx == 2:
+            return "hybrid"
+        return "robeczech"
+
+    def _update_method_visibility(self):
+        is_lex = self._get_selected_method() == "lexicon"
+        if hasattr(self, "box_syntax_options"):
+            self.box_syntax_options.setVisible(not is_lex)
+        if hasattr(self, "box_model_status"):
+            self.box_model_status.setVisible(not is_lex)
+        if hasattr(self, "box_performance"):
+            self.box_performance.setVisible(not is_lex)
+        if hasattr(self, "chk_disagree_only"):
+            self.chk_disagree_only.setVisible(self._get_selected_method() == "hybrid")
+
+    def on_method_changed(self):
+        self._update_method_visibility()
+        self.check_models_status()
+        self.on_settings_changed()
+
     def get_current_settings(self):
         return {
             "text_col": self.text_col_name,
             "target_col": self.target_col_name,
             "mentions_format_idx": self.mentions_format_idx,
+            "analysis_mode_idx": self.analysis_mode_idx,
             "track_roles": self.track_roles,
             "track_anaphora": self.track_anaphora
         }
@@ -244,6 +272,17 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
         self.cb_target_col.blockSignals(False)
 
     def check_models_status(self):
+        method = self._get_selected_method()
+        if method == "lexicon":
+            if hasattr(self, "status_lbl"):
+                self.status_lbl.setText("Lexicon + Window mode ready (no model needed).")
+                self.status_lbl.setStyleSheet(f"color: {P.GREEN_700}; font-weight: bold;")
+            if hasattr(self, "download_btn"):
+                self.download_btn.setVisible(False)
+            if hasattr(self, "apply_btn") and self.corpus is not None:
+                self.apply_btn.setEnabled(True)
+            return True
+
         is_ready = is_sentiment_model_available("robeczech")
         if not is_ready:
             if hasattr(self, "status_lbl"):
@@ -310,6 +349,7 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
 
         threads_count = self.num_threads if self.is_multi else 1
         mentions_fmt = "per_article" if self.mentions_format_idx == 1 else "per_sentence"
+        method = self._get_selected_method()
 
         self.worker = EntitySentimentWorker(
             corpus=self.corpus,
@@ -324,22 +364,80 @@ class OWEntitySentimentLabeler(CzechJournalsBaseWidget):
             text_col=self.text_col_name,
             mentions_format=mentions_fmt,
             track_roles=self.track_roles,
-            track_anaphora=self.track_anaphora
+            track_anaphora=self.track_anaphora,
+            method=method
         )
         self.worker.progress.connect(lambda v, g=gen: self.set_inference_progress(v) if g == self._run_gen else None)
         self.worker.log_msg.connect(self.log_activity)
-        self.worker.finished.connect(lambda et, mt, ec, g=gen: self.on_worker_finished(et, mt, ec, g))
+        self.worker.finished.connect(lambda et, mt, ec, agg, mnts, g=gen: self.on_worker_finished(et, mt, ec, agg, mnts, g))
         self.worker.error.connect(lambda msg, g=gen: self.on_worker_error(msg, g))
         self.worker.start()
 
     def set_inference_progress(self, val):
         self.progressBarSet(val)
 
-    def on_worker_finished(self, ent_table, ment_table, enriched_corpus, gen=None):
+    def refresh_evidence_tables(self):
+        if hasattr(self, "tbl_entity_summary"):
+            tbl = self.tbl_entity_summary
+            tbl.setSortingEnabled(False)
+            tbl.setRowCount(len(self._aggregated_rows))
+            for r_idx, row in enumerate(self._aggregated_rows):
+                vals = [
+                    str(row.get("entity", "")),
+                    str(row.get("type", "")),
+                    str(row.get("mentions", 0)),
+                    str(row.get("articles", 0)),
+                    f"{row.get('pos_share', 0.0) * 100:.1f}",
+                    f"{row.get('neu_share', 0.0) * 100:.1f}",
+                    f"{row.get('neg_share', 0.0) * 100:.1f}",
+                    f"{row.get('subjective_rate', 0.0) * 100:.1f}",
+                    f"{row.get('dispersion', 0.0):.2f}",
+                    f"{row.get('avg_polarity', 0.0):+.3f}",
+                    f"{row.get('shrunk_net', 0.0):+.3f}",
+                    str(row.get("primary_role", "MENTION")),
+                ]
+                for c_idx, txt in enumerate(vals):
+                    tbl.setItem(r_idx, c_idx, QTableWidgetItem(txt))
+            tbl.setSortingEnabled(True)
+
+        if hasattr(self, "tbl_mention_evidence"):
+            q = self.txt_mention_filter.text().strip().lower() if hasattr(self, "txt_mention_filter") else ""
+            dis_only = bool(self.chk_disagree_only.isChecked()) if hasattr(self, "chk_disagree_only") else False
+            filtered = []
+            for m in self._mention_rows:
+                if dis_only and not m.get("disagreement"):
+                    continue
+                if q:
+                    hay = f"{m.get('entity', '')} {m.get('clause', '')} {m.get('lex_evidence', '')}".lower()
+                    if q not in hay:
+                        continue
+                filtered.append(m)
+            mtbl = self.tbl_mention_evidence
+            mtbl.setRowCount(min(len(filtered), 500))
+            for r_idx, m in enumerate(filtered[:500]):
+                rob_txt = f"{m.get('polarity_label', '')} ({m.get('polarity_score', 0.0):+.2f})"
+                lex_lbl = m.get("lex_label", "")
+                lex_txt = f"{lex_lbl} ({m.get('lex_score', 0.0):+.2f})" if lex_lbl else "-"
+                vals = [
+                    str(m.get("entity", "")),
+                    str(m.get("role", "MENTION")),
+                    rob_txt,
+                    lex_txt,
+                    "YES" if m.get("disagreement") else "",
+                    str(m.get("lex_evidence", "")),
+                    str(m.get("clause", ""))[:220],
+                ]
+                for c_idx, txt in enumerate(vals):
+                    mtbl.setItem(r_idx, c_idx, QTableWidgetItem(txt))
+
+    def on_worker_finished(self, ent_table, ment_table, enriched_corpus, aggregated=None, mentions=None, gen=None):
         if gen is not None and gen != self._run_gen:
             return
         self.progressBarFinished()
         self._set_applied()
+        self._aggregated_rows = list(aggregated or [])
+        self._mention_rows = list(mentions or [])
+        self.refresh_evidence_tables()
 
         if ent_table is not None:
             self.log_activity(f"Analysis complete: {len(ent_table)} entities, {len(ment_table)} mentions.")

@@ -48,9 +48,12 @@ def parse_sentiment_json(inst, v_info):
     if not val:
         return None
     try:
-        return json.loads(str(val))
+        parsed = json.loads(str(val))
     except Exception:
         return None
+    if isinstance(parsed, dict) and "sentiment" in parsed and isinstance(parsed["sentiment"], dict) and "polarity" not in parsed and "emotion" not in parsed:
+        return parsed["sentiment"]
+    return parsed
 
 
 def extract_topics(corpus, v_info, mode, inst=None):

@@ -31,6 +31,13 @@ def build_output_tables(aggregated_entities, mentions_records, corpus=None, ment
     var_mentions = ContinuousVariable("Mentions")
     var_articles = ContinuousVariable("Articles")
     var_avg = ContinuousVariable("Avg_Polarity")
+    var_conf_net = ContinuousVariable("Conf_Net")
+    var_shrunk_net = ContinuousVariable("Shrunk_Net")
+    var_pos_share = ContinuousVariable("Pos_Share")
+    var_neu_share = ContinuousVariable("Neu_Share")
+    var_neg_share = ContinuousVariable("Neg_Share")
+    var_subj_rate = ContinuousVariable("Subjective_Rate")
+    var_dispersion = ContinuousVariable("Dispersion")
     var_max = ContinuousVariable("Max_Polarity")
     var_median = ContinuousVariable("Median_Polarity")
     var_min = ContinuousVariable("Min_Polarity")
@@ -41,7 +48,9 @@ def build_output_tables(aggregated_entities, mentions_records, corpus=None, ment
 
     ent_attrs = [
         var_entity, var_label, var_role,
-        var_mentions, var_articles, var_avg, var_max, var_median, var_min,
+        var_mentions, var_articles, var_avg, var_conf_net, var_shrunk_net,
+        var_pos_share, var_neu_share, var_neg_share, var_subj_rate, var_dispersion,
+        var_max, var_median, var_min,
         var_ment_src, var_ment_tgt, var_avg_src, var_avg_tgt
     ]
 
@@ -71,13 +80,20 @@ def build_output_tables(aggregated_entities, mentions_records, corpus=None, ment
             x_data[i, 3] = ent.get("mentions", 0)
             x_data[i, 4] = ent.get("articles", 0)
             x_data[i, 5] = ent.get("avg_polarity", 0.0)
-            x_data[i, 6] = ent.get("max_polarity", 0.0)
-            x_data[i, 7] = ent.get("median_polarity", 0.0)
-            x_data[i, 8] = ent.get("min_polarity", 0.0)
-            x_data[i, 9] = ent.get("mentions_source", 0)
-            x_data[i, 10] = ent.get("mentions_target", 0)
-            x_data[i, 11] = ent.get("avg_polarity_source", np.nan)
-            x_data[i, 12] = ent.get("avg_polarity_target", np.nan)
+            x_data[i, 6] = ent.get("conf_net", 0.0)
+            x_data[i, 7] = ent.get("shrunk_net", 0.0)
+            x_data[i, 8] = ent.get("pos_share", 0.0)
+            x_data[i, 9] = ent.get("neu_share", 0.0)
+            x_data[i, 10] = ent.get("neg_share", 0.0)
+            x_data[i, 11] = ent.get("subjective_rate", 0.0)
+            x_data[i, 12] = ent.get("dispersion", 0.0)
+            x_data[i, 13] = ent.get("max_polarity", 0.0)
+            x_data[i, 14] = ent.get("median_polarity", 0.0)
+            x_data[i, 15] = ent.get("min_polarity", 0.0)
+            x_data[i, 16] = ent.get("mentions_source", 0)
+            x_data[i, 17] = ent.get("mentions_target", 0)
+            x_data[i, 18] = ent.get("avg_polarity_source", np.nan)
+            x_data[i, 19] = ent.get("avg_polarity_target", np.nan)
 
             if has_any_types:
                 metas[i, 0] = ent.get("type", "")
@@ -165,18 +181,22 @@ def build_output_tables(aggregated_entities, mentions_records, corpus=None, ment
         var_p_pos = ContinuousVariable("P_positive")
         var_p_neu = ContinuousVariable("P_neutral")
         var_p_neg = ContinuousVariable("P_negative")
+        var_lex_score = ContinuousVariable("Lex_Score")
 
         var_url = StringVariable("Article_URL")
         var_title = StringVariable("Article_Title")
         var_gov = StringVariable("Governing_Predicate")
+        var_lex_lbl = StringVariable("Lex_Label")
+        var_lex_ev = StringVariable("Lex_Evidence")
+        var_disagree = StringVariable("Disagreement")
         var_clause = StringVariable("Context_Clause")
         var_sent = StringVariable("Sentence")
 
         ment_attrs = [
             var_entity, var_role, var_lbl, var_mtype,
-            var_score, var_p_pos, var_p_neu, var_p_neg
+            var_score, var_p_pos, var_p_neu, var_p_neg, var_lex_score
         ]
-        ment_metas = [var_url, var_title, var_gov, var_clause, var_sent]
+        ment_metas = [var_url, var_title, var_gov, var_lex_lbl, var_lex_ev, var_disagree, var_clause, var_sent]
 
         ment_domain = Domain(ment_attrs, metas=ment_metas)
 
@@ -206,12 +226,16 @@ def build_output_tables(aggregated_entities, mentions_records, corpus=None, ment
                 x_data[i, 5] = m.get("p_pos", 0.0)
                 x_data[i, 6] = m.get("p_neu", 0.0)
                 x_data[i, 7] = m.get("p_neg", 0.0)
+                x_data[i, 8] = m.get("lex_score", 0.0)
 
                 metas[i, 0] = m.get("url", "")
                 metas[i, 1] = m.get("title", "")
                 metas[i, 2] = m.get("gov_lemma", "")
-                metas[i, 3] = m.get("clause", "")
-                metas[i, 4] = m.get("sentence", "")
+                metas[i, 3] = m.get("lex_label", "")
+                metas[i, 4] = m.get("lex_evidence", "")
+                metas[i, 5] = "YES" if m.get("disagreement") else ""
+                metas[i, 6] = m.get("clause", "")
+                metas[i, 7] = m.get("sentence", "")
 
             ment_table = Table.from_numpy(ment_domain, x_data, metas=metas)
 

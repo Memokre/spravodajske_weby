@@ -6,7 +6,7 @@ from Orange.widgets.widget import Output
 from Orange.widgets.settings import Setting
 from Orange.data import Table
 
-from Addons.Czech_journals.utils.signals import Corpus, HAS_CORPUS as TRY_CORPUS
+from Addons.Czech_journals.utils.signals import Corpus, HAS_CORPUS as TRY_CORPUS, table_to_corpus, corpus_to_table
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsBaseWidget
 from Addons.Czech_journals.utils import database
@@ -182,9 +182,9 @@ class OWDbDataExporter(CzechJournalsBaseWidget):
             corpus = funcs.transform_to_corpus(data_list)
             if corpus is not None:
                 self._last_emitted_corpus = corpus
-                if TRY_CORPUS and isinstance(corpus, Corpus):
-                    self.Outputs.corpus.send(corpus)
-                self.Outputs.data.send(corpus)
+                if TRY_CORPUS:
+                    self.Outputs.corpus.send(table_to_corpus(corpus))
+                self.Outputs.data.send(corpus_to_table(corpus))
             else:
                 self._last_emitted_corpus = None
                 self._clear_outputs()

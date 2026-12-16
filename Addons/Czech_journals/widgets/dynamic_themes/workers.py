@@ -8,6 +8,7 @@ from Addons.Czech_journals.utils.corpus import (
     split_ner_tokens,
 )
 from .engine import (
+    BERTOPIC_MODEL_NAME,
     filter_baseline_indices,
     run_dynamic_themes,
 )
@@ -35,6 +36,26 @@ def _extract_ner_string(inst, ner_vars):
         for ent in split_ner_tokens(val):
             tokens.append(ent.replace(" ", "_").lower())
     return " ".join(tokens)
+
+
+class BertModelDownloadWorker(QThread):
+    progress = pyqtSignal(int)
+    finished = pyqtSignal(bool, str)
+
+    def __init__(self, model_name=BERTOPIC_MODEL_NAME):
+        super().__init__()
+        self.model_name = model_name
+
+    def run(self):
+        try:
+            from huggingface_hub import snapshot_download
+
+            self.progress.emit(10)
+            snapshot_download(repo_id=self.model_name)
+            self.progress.emit(100)
+            self.finished.emit(True, "")
+        except Exception as exc:
+            self.finished.emit(False, str(exc))
 
 
 class DynamicThemesWorker(QThread):
@@ -69,6 +90,14 @@ class DynamicThemesWorker(QThread):
         baseline_min_anchors=1,
         baseline_min_total=3,
         baseline_match_similarity=0.30,
+        nmf_topics=25,
+        nmf_min_weight=0.24,
+        hdbscan_min_cluster=5,
+        umap_neighbors=15,
+        cache_embeddings=True,
+        detect_bursts=True,
+        burst_s=2.0,
+        burst_gamma=1.0,
     ):
         super().__init__()
         self.target_corpus = target_corpus
@@ -96,6 +125,14 @@ class DynamicThemesWorker(QThread):
         self.baseline_min_anchors = baseline_min_anchors
         self.baseline_min_total = baseline_min_total
         self.baseline_match_similarity = baseline_match_similarity
+        self.nmf_topics = nmf_topics
+        self.nmf_min_weight = nmf_min_weight
+        self.hdbscan_min_cluster = hdbscan_min_cluster
+        self.umap_neighbors = umap_neighbors
+        self.cache_embeddings = cache_embeddings
+        self.detect_bursts = detect_bursts
+        self.burst_s = burst_s
+        self.burst_gamma = burst_gamma
         self._is_stopped = False
 
     def stop(self):
@@ -279,6 +316,14 @@ class DynamicThemesWorker(QThread):
                 baseline_min_anchors=self.baseline_min_anchors,
                 baseline_min_total=self.baseline_min_total,
                 baseline_match_similarity=self.baseline_match_similarity,
+                nmf_topics=self.nmf_topics,
+                nmf_min_weight=self.nmf_min_weight,
+                hdbscan_min_cluster=self.hdbscan_min_cluster,
+                umap_neighbors=self.umap_neighbors,
+                cache_embeddings=self.cache_embeddings,
+                detect_bursts=self.detect_bursts,
+                burst_s=self.burst_s,
+                burst_gamma=self.burst_gamma,
                 progress_cb=self.progress.emit,
             )
             self.progress.emit(100)

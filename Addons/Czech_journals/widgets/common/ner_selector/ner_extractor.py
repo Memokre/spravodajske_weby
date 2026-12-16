@@ -245,8 +245,8 @@ def filter_corpus_by_entities(corpus, article_entity_sets, selected_entity_names
         else:
             opposite_indices.append(i)
 
-    matching_corpus = corpus[matching_indices] if matching_indices else None
-    opposite_corpus = corpus[opposite_indices] if opposite_indices else None
+    matching_corpus = corpus[matching_indices] if matching_indices else corpus[[]]
+    opposite_corpus = corpus[opposite_indices] if opposite_indices else corpus[[]]
 
     if matching_corpus is not None and filter_entity_lists:
         matching_corpus = prune_corpus_entity_lists(matching_corpus, selected_entity_names)

@@ -8,9 +8,12 @@ from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Addons.Czech_journals.utils.signals import Corpus
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
+from Addons.Czech_journals.widgets.common.download_worker import update_download_progress
+from Addons.Czech_journals.widgets.common.style import P
 from Addons.Czech_journals.utils.corpus import detect_corpus_attributes
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
-from .dynamic_themes.workers import DynamicThemesWorker
+from .dynamic_themes.engine import is_bertopic_model_available
+from .dynamic_themes.workers import BertModelDownloadWorker, DynamicThemesWorker
 from .dynamic_themes.ui_builder import build_dynamic_themes_ui
 from .dynamic_themes.controller import (
     handle_header_click,
@@ -51,6 +54,15 @@ _NEWS_PRESETS = {
     },
 }
 
+_METHOD_PRESETS = {
+    ("DAILY NEWS", "nmf"): {"nmf_topics": 35, "nmf_min_weight": 0.24},
+    ("ONGOING THEMES", "nmf"): {"nmf_topics": 18, "nmf_min_weight": 0.26},
+    ("SPARSE THEMES", "nmf"): {"nmf_topics": 25, "nmf_min_weight": 0.22},
+    ("DAILY NEWS", "bertopic"): {"hdbscan_min_cluster": 4, "umap_neighbors": 10},
+    ("ONGOING THEMES", "bertopic"): {"hdbscan_min_cluster": 8, "umap_neighbors": 20},
+    ("SPARSE THEMES", "bertopic"): {"hdbscan_min_cluster": 3, "umap_neighbors": 8},
+}
+
 
 class OWDynamicThemes(CzechJournalsWidgetBase):
     name = "Dynamic Themes"
@@ -63,6 +75,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
     want_main_area = False
     resizing_enabled = True
 
+    theme_method = Setting("tfcluster", schema_only=True)
     preset_name = Setting("DAILY NEWS", schema_only=True)
     selected_fields = Setting([], schema_only=True)
     dedup_col = Setting("url", schema_only=True)
@@ -71,6 +84,14 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
     append_baseline_related = Setting(False, schema_only=True)
     append_baseline_statuses = Setting(["ongoing", "resurfacing", "decaying"], schema_only=True)
     cluster_threshold = Setting(0.40, schema_only=True)
+    nmf_topics = Setting(25, schema_only=True)
+    nmf_min_weight = Setting(0.24, schema_only=True)
+    hdbscan_min_cluster = Setting(5, schema_only=True)
+    umap_neighbors = Setting(15, schema_only=True)
+    cache_embeddings = Setting(True, schema_only=True)
+    detect_bursts = Setting(True, schema_only=True)
+    burst_s = Setting(2.0, schema_only=True)
+    burst_gamma = Setting(1.0, schema_only=True)
     novelty_threshold = Setting(0.90, schema_only=True)
     min_articles = Setting(2, schema_only=True)
     min_sources = Setting(2, schema_only=True)
@@ -97,6 +118,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
 
     class Warning(CzechJournalsWidgetBase.Warning):
         no_baseline = Msg("No Baseline Corpus connected: novelty scores are unavailable.")
+        missing_bertopic_model = Msg("BERTopic model not downloaded. Click 'Download MiniLM-L12-v2' in the sidebar.")
 
     corpus_requirements = {
         "text": "required",
@@ -111,6 +133,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         self.target_corpus = None
         self.baseline_corpus = None
         self.worker = None
+        self.download_worker = None
         self._themes = []
         self._assignments = {}
         self._baseline_assignments = {}
@@ -125,12 +148,16 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
 
         build_dynamic_themes_ui(self)
         self._sync_controls_to_state()
+        self._update_method_visibility()
+        self._update_bertopic_model_status()
         self._update_passed_visibility()
+        self._update_bursts_visibility()
         self._update_baseline_dropdown_state()
         self._update_threshold_labels()
 
     def _stop_worker(self):
         self.stop_worker("worker")
+        self.stop_worker("download_worker")
 
     def _update_threshold_labels(self):
         self.lbl_cluster_thresh.setText(f"Cluster Similarity: {self.cluster_threshold:.2f}")
@@ -139,6 +166,18 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
             self.lbl_ner_weight.setText(f"NER Weight: {int(round(self.ner_weight * 100))}%")
         if hasattr(self, "lbl_baseline_sim"):
             self.lbl_baseline_sim.setText(f"Baseline Match Similarity: {self.baseline_match_similarity:.2f}")
+        if hasattr(self, "lbl_nmf_topics"):
+            self.lbl_nmf_topics.setText(f"NMF Topics (K): {int(self.nmf_topics)}")
+        if hasattr(self, "lbl_nmf_min_weight"):
+            self.lbl_nmf_min_weight.setText(f"NMF Min Weight: {self.nmf_min_weight:.2f}")
+        if hasattr(self, "lbl_hdbscan_min"):
+            self.lbl_hdbscan_min.setText(f"HDBSCAN Min Cluster: {int(self.hdbscan_min_cluster)}")
+        if hasattr(self, "lbl_umap_neighbors"):
+            self.lbl_umap_neighbors.setText(f"UMAP Neighbors: {int(self.umap_neighbors)}")
+        if hasattr(self, "lbl_burst_s"):
+            self.lbl_burst_s.setText(f"Burst Ratio (s): {self.burst_s:.1f}")
+        if hasattr(self, "lbl_burst_gamma"):
+            self.lbl_burst_gamma.setText(f"Burst Sensitivity (gamma): {self.burst_gamma:.1f}")
 
     def _clear_outputs(self):
         if self.Outputs.classified_target:
@@ -267,6 +306,12 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         self.Error.worker_failed.clear()
         self.Warning.no_baseline.clear()
         self.Warning.state_mismatch.clear()
+        self.Warning.missing_bertopic_model.clear()
+
+        if self.theme_method == "bertopic" and not is_bertopic_model_available():
+            self._update_bertopic_model_status()
+            self.Warning.missing_bertopic_model()
+            return
 
         if self.baseline_corpus is None or len(self.baseline_corpus) == 0:
             self.Warning.no_baseline()
@@ -297,7 +342,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
             dedup_col=self.dedup_col,
             source_col="" if self.source_col == "(None)" else self.source_col,
             exclude_target=self.exclude_target_from_baseline,
-            method="tfcluster",
+            method=self.theme_method,
             cluster_threshold=self.cluster_threshold,
             novelty_threshold=self.novelty_threshold,
             min_articles=self.min_articles,
@@ -312,6 +357,14 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
             append_baseline_related=self.append_baseline_related,
             append_baseline_statuses=self.append_baseline_statuses,
             baseline_match_similarity=self.baseline_match_similarity,
+            nmf_topics=self.nmf_topics,
+            nmf_min_weight=self.nmf_min_weight,
+            hdbscan_min_cluster=self.hdbscan_min_cluster,
+            umap_neighbors=self.umap_neighbors,
+            cache_embeddings=self.cache_embeddings,
+            detect_bursts=self.detect_bursts,
+            burst_s=self.burst_s,
+            burst_gamma=self.burst_gamma,
         )
         self.worker.progress.connect(self.progressBarSet)
         self.worker.finished.connect(self._on_worker_finished)
@@ -352,6 +405,20 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
             self.slider_baseline_sim.setValue(max(10, min(60, int(round(self.baseline_match_similarity * 100)))))
             self.slider_baseline_sim.blockSignals(False)
 
+        for slider_attr, lo, hi, val in (
+            ("slider_nmf_topics", 5, 80, int(self.nmf_topics)),
+            ("slider_nmf_min_weight", 5, 50, int(round(self.nmf_min_weight * 100))),
+            ("slider_hdbscan_min", 2, 40, int(self.hdbscan_min_cluster)),
+            ("slider_umap_neighbors", 5, 50, int(self.umap_neighbors)),
+            ("slider_burst_s", 12, 35, int(round(self.burst_s * 10))),
+            ("slider_burst_gamma", 3, 25, int(round(self.burst_gamma * 10))),
+        ):
+            sldr = getattr(self, slider_attr, None)
+            if sldr is not None:
+                sldr.blockSignals(True)
+                sldr.setValue(max(lo, min(hi, val)))
+                sldr.blockSignals(False)
+
         for spin_attr, val in (
             ("spin_min_articles_box", self.min_articles),
             ("spin_min_sources_box", self.min_sources),
@@ -365,6 +432,93 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
 
         self._update_threshold_labels()
 
+    def _update_method_visibility(self):
+        if hasattr(self, "panel_tfcluster"):
+            self.panel_tfcluster.setVisible(self.theme_method == "tfcluster")
+        if hasattr(self, "panel_nmf"):
+            self.panel_nmf.setVisible(self.theme_method == "nmf")
+        if hasattr(self, "panel_bertopic"):
+            self.panel_bertopic.setVisible(self.theme_method == "bertopic")
+        if self.theme_method == "bertopic":
+            self._update_bertopic_model_status()
+
+    def _update_bertopic_model_status(self):
+        if not hasattr(self, "lbl_bertopic_model_status"):
+            return
+        ready = is_bertopic_model_available()
+        if ready:
+            self.lbl_bertopic_model_status.setText(
+                f'<span style="color: {P.EMERALD_500}; font-size: 13px;">●</span> MiniLM-L12-v2 ready locally'
+            )
+            self.btn_download_bertopic.setVisible(False)
+            self.Warning.missing_bertopic_model.clear()
+        else:
+            self.lbl_bertopic_model_status.setText(
+                f'<span style="color: {P.DANGER}; font-size: 13px;">●</span> MiniLM-L12-v2 not downloaded'
+            )
+            self.btn_download_bertopic.setVisible(True)
+            self.btn_download_bertopic.setEnabled(True)
+
+    def start_bertopic_download(self):
+        if self.download_worker is not None and self.download_worker.isRunning():
+            return
+        self.btn_download_bertopic.setEnabled(False)
+        self.bar_bertopic_download.setVisible(True)
+        update_download_progress(self.bar_bertopic_download, 0)
+        self.lbl_bertopic_model_status.setText(
+            f'<span style="color: {P.INFO}; font-size: 13px;">●</span> Downloading MiniLM-L12-v2 from Hugging Face...'
+        )
+        self.download_worker = BertModelDownloadWorker()
+        self.download_worker.progress.connect(
+            lambda v, bar=self.bar_bertopic_download: update_download_progress(bar, v)
+        )
+        self.download_worker.finished.connect(self._on_bertopic_download_finished)
+        self.download_worker.start()
+
+    def _on_bertopic_download_finished(self, success, err_msg):
+        self.bar_bertopic_download.setVisible(False)
+        self.btn_download_bertopic.setEnabled(True)
+        self._update_bertopic_model_status()
+        if success:
+            if self.target_corpus is not None and len(self.target_corpus) > 0:
+                self._start_worker()
+        else:
+            self.Error.worker_failed(f"MiniLM-L12-v2 download failed: {err_msg}")
+
+    def _update_bursts_visibility(self):
+        if hasattr(self, "panel_bursts"):
+            self.panel_bursts.setVisible(bool(self.detect_bursts))
+
+    def _apply_preset_profile(self, preset_name):
+        profile = _NEWS_PRESETS.get(preset_name)
+        if profile is None:
+            return False
+        self.cluster_threshold = profile["cluster_threshold"]
+        self.novelty_threshold = profile["novelty_threshold"]
+        self.ner_weight = profile["ner_weight"]
+        self.baseline_match_similarity = profile["baseline_match_similarity"]
+        self.min_articles = profile["min_articles"]
+        self.min_sources = profile["min_sources"]
+        self.half_life_days = profile["half_life_days"]
+        m_profile = _METHOD_PRESETS.get((preset_name, self.theme_method))
+        if m_profile is not None:
+            for k, v in m_profile.items():
+                setattr(self, k, v)
+        return True
+
+    def on_method_changed(self, _index):
+        new_method = self.combo_method.currentData()
+        if not new_method or new_method == self.theme_method:
+            return
+        self.theme_method = new_method
+        self._baseline_cache = None
+        if self.preset_name != "CUSTOM":
+            self._apply_preset_profile(self.preset_name)
+        self._sync_controls_to_state()
+        self._update_method_visibility()
+        mark_workflow_unsaved(self)
+        self._start_worker()
+
     def _mark_custom_preset(self):
         if self.preset_name != "CUSTOM":
             self.preset_name = "CUSTOM"
@@ -376,15 +530,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         if text == self.preset_name:
             return
         self.preset_name = text
-        profile = _NEWS_PRESETS.get(text)
-        if profile is not None:
-            self.cluster_threshold = profile["cluster_threshold"]
-            self.novelty_threshold = profile["novelty_threshold"]
-            self.ner_weight = profile["ner_weight"]
-            self.baseline_match_similarity = profile["baseline_match_similarity"]
-            self.min_articles = profile["min_articles"]
-            self.min_sources = profile["min_sources"]
-            self.half_life_days = profile["half_life_days"]
+        if self._apply_preset_profile(text):
             self._sync_controls_to_state()
             mark_workflow_unsaved(self)
             self._start_worker()
@@ -418,6 +564,51 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         mark_workflow_unsaved(self)
         self._start_worker()
 
+    def on_nmf_topics_changed(self, val):
+        self.nmf_topics = int(val)
+        self._update_threshold_labels()
+        self._mark_custom_preset()
+        mark_workflow_unsaved(self)
+        self._start_worker()
+
+    def on_nmf_min_weight_changed(self, val):
+        self.nmf_min_weight = round(val / 100.0, 2)
+        self._update_threshold_labels()
+        self._mark_custom_preset()
+        mark_workflow_unsaved(self)
+        self._start_worker()
+
+    def on_hdbscan_min_changed(self, val):
+        self.hdbscan_min_cluster = int(val)
+        self._update_threshold_labels()
+        self._mark_custom_preset()
+        mark_workflow_unsaved(self)
+        self._start_worker()
+
+    def on_umap_neighbors_changed(self, val):
+        self.umap_neighbors = int(val)
+        self._update_threshold_labels()
+        self._mark_custom_preset()
+        mark_workflow_unsaved(self)
+        self._start_worker()
+
+    def on_bursts_toggled(self):
+        self._update_bursts_visibility()
+        mark_workflow_unsaved(self)
+        self._start_worker()
+
+    def on_burst_s_changed(self, val):
+        self.burst_s = round(val / 10.0, 1)
+        self._update_threshold_labels()
+        mark_workflow_unsaved(self)
+        self._start_worker()
+
+    def on_burst_gamma_changed(self, val):
+        self.burst_gamma = round(val / 10.0, 1)
+        self._update_threshold_labels()
+        mark_workflow_unsaved(self)
+        self._start_worker()
+
     def on_novelty_slider_changed(self, val):
         self.novelty_threshold = round(val / 100.0, 2)
         self._update_threshold_labels()
@@ -430,6 +621,12 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         mark_workflow_unsaved(self)
         self._start_worker()
 
+    def on_spin_param_changed(self, attr, val):
+        setattr(self, attr, int(val))
+        self._mark_custom_preset()
+        mark_workflow_unsaved(self)
+        self._start_worker()
+
     def on_recompute_param_changed(self):
         mark_workflow_unsaved(self)
         self._start_worker()
@@ -438,10 +635,8 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         enabled = bool(self.append_baseline_related)
         if hasattr(self, "baseline_status_dropdown") and self.baseline_status_dropdown is not None:
             self.baseline_status_dropdown.setEnabled(enabled)
-        if hasattr(self, "slider_baseline_sim") and self.slider_baseline_sim is not None:
-            self.slider_baseline_sim.setEnabled(enabled)
-        if hasattr(self, "lbl_baseline_sim") and self.lbl_baseline_sim is not None:
-            self.lbl_baseline_sim.setEnabled(enabled)
+        if hasattr(self, "panel_baseline_sim") and self.panel_baseline_sim is not None:
+            self.panel_baseline_sim.setVisible(enabled)
 
     def on_append_baseline_toggled(self):
         self._update_baseline_dropdown_state()
@@ -470,9 +665,11 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
             self._start_worker()
 
     def _update_passed_visibility(self):
+        enabled = bool(self.detect_passed)
         if hasattr(self, "spin_fade_days_box") and self.spin_fade_days_box is not None:
-            target = getattr(self.spin_fade_days_box, "box", self.spin_fade_days_box)
-            target.setVisible(bool(self.detect_passed))
+            self.spin_fade_days_box.setEnabled(enabled)
+        if hasattr(self, "lbl_half_life") and self.lbl_half_life is not None:
+            self.lbl_half_life.setEnabled(enabled)
 
     def on_passed_toggled(self):
         self._update_passed_visibility()

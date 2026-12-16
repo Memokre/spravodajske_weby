@@ -116,7 +116,12 @@ def save_stage_records(task_type, stage_hash, db_records):
         pass
 
 
-def build_sentiment_meta_variables(analyze_polarity, analyze_emotion):
+def build_sentiment_meta_variables(
+    analyze_polarity,
+    analyze_emotion,
+    include_sentence_evidence=False,
+    include_coverage=False,
+):
     vars_dict = {
         "polarity": {},
         "emotion": {},
@@ -129,7 +134,7 @@ def build_sentiment_meta_variables(analyze_polarity, analyze_emotion):
     vars_dict["var_configdata"] = var_configdata
 
     if analyze_polarity:
-        var_pol = DiscreteVariable("Polarity", values=["positive", "neutral", "negative"])
+        var_pol = DiscreteVariable("Polarity", values=["positive", "neutral", "negative", "uncertain/mixed"])
         var_pol_score = ContinuousVariable("Polarity_Score")
         var_p_pos = ContinuousVariable("P_positive")
         var_p_neu = ContinuousVariable("P_neutral")
@@ -143,6 +148,8 @@ def build_sentiment_meta_variables(analyze_polarity, analyze_emotion):
         }
         vars_dict["corpus_vars"].extend([var_pol, var_pol_score])
         vars_dict["detail_vars"].extend([var_pol, var_pol_score, var_p_pos, var_p_neu, var_p_neg])
+        if include_coverage:
+            vars_dict["detail_vars"].append(ContinuousVariable("Lexicon_Coverage"))
 
     if analyze_emotion:
         var_emo = DiscreteVariable("Emotion", values=["joy", "sadness", "anger", "fear", "disgust", "neutral"])
@@ -166,14 +173,50 @@ def build_sentiment_meta_variables(analyze_polarity, analyze_emotion):
         vars_dict["corpus_vars"].extend([var_emo, var_emo_score])
         vars_dict["detail_vars"].extend([var_emo, var_emo_score, var_p_joy, var_p_sad, var_p_ang, var_p_fear, var_p_disg, var_p_neu_emo])
 
+    if include_sentence_evidence:
+        for ev_name in (
+            "Sentence_Mean",
+            "Sentence_Trimmed_Mean",
+            "Sentence_Max_Abs",
+            "Sentence_Dispersion",
+            "Author_Score",
+            "Quoted_Score",
+            "Quoted_Ratio",
+        ):
+            vars_dict["detail_vars"].append(ContinuousVariable(ev_name))
+
     vars_dict["corpus_vars"].append(var_configdata)
     vars_dict["all_vars"] = vars_dict["corpus_vars"]
     return vars_dict
 
 
-def build_output_tables(corpus, urls, title_idx, cached_results, results_map, analyze_polarity, analyze_emotion):
+def build_output_tables(
+    corpus,
+    urls,
+    title_idx,
+    cached_results,
+    results_map,
+    analyze_polarity,
+    analyze_emotion,
+    temperature=1.0,
+    neutral_prior_boost=1.0,
+    uncertain_threshold=0.0,
+    use_subjectivity_filter=False,
+    subjectivity_threshold=0.15,
+    include_sentence_evidence=False,
+    include_coverage=False,
+    evidence_map=None,
+    subjectivity_map=None,
+):
+    from Addons.Czech_journals.widgets.sentiment.calibration import postprocess_polarity_record
+
     total = len(corpus)
-    vars_dict = build_sentiment_meta_variables(analyze_polarity, analyze_emotion)
+    vars_dict = build_sentiment_meta_variables(
+        analyze_polarity,
+        analyze_emotion,
+        include_sentence_evidence=include_sentence_evidence,
+        include_coverage=include_coverage,
+    )
     new_meta_vars = vars_dict["corpus_vars"]
     new_meta_names = [v.name for v in new_meta_vars]
 
@@ -227,9 +270,19 @@ def build_output_tables(corpus, urls, title_idx, cached_results, results_map, an
             var_pol_score = pol_vars["var_pol_score"]
 
             pol_data = res.get("polarity", {})
-            pol_label = pol_data.get("label", "neutral")
-            pol_score = pol_data.get("score", 0.0)
-            pol_probs = pol_data.get("probs", {})
+            subj_score = subjectivity_map.get(i) if subjectivity_map else None
+            pol_post = postprocess_polarity_record(
+                pol_data,
+                temperature=temperature,
+                neutral_prior_boost=neutral_prior_boost,
+                uncertain_threshold=uncertain_threshold,
+                use_subjectivity_filter=use_subjectivity_filter,
+                subjectivity_threshold=subjectivity_threshold,
+                subjectivity_score=subj_score,
+            )
+            pol_label = pol_post.get("label", "neutral")
+            pol_score = pol_post.get("score", 0.0)
+            pol_probs = pol_post.get("probs", {})
 
             if pol_label not in var_pol.values:
                 pol_label = "neutral"
@@ -251,6 +304,8 @@ def build_output_tables(corpus, urls, title_idx, cached_results, results_map, an
             row_detail["P_positive"] = pol_probs.get("positive", 0.0)
             row_detail["P_neutral"] = pol_probs.get("neutral", 0.0)
             row_detail["P_negative"] = pol_probs.get("negative", 0.0)
+            if include_coverage:
+                row_detail["Lexicon_Coverage"] = float(pol_data.get("coverage", 0.0) or 0.0)
 
         if analyze_emotion and emo_vars:
             var_emo = emo_vars["var_emo"]
@@ -284,6 +339,17 @@ def build_output_tables(corpus, urls, title_idx, cached_results, results_map, an
             row_detail["P_fear"] = emo_probs.get("fear", 0.0)
             row_detail["P_disgust"] = emo_probs.get("disgust", 0.0)
             row_detail["P_neutral_emotion"] = emo_probs.get("neutral", 0.0)
+
+        if include_sentence_evidence and evidence_map and i in evidence_map:
+            ev = evidence_map[i]
+            json_record["evidence"] = ev
+            row_detail["Sentence_Mean"] = ev.get("mean", 0.0)
+            row_detail["Sentence_Trimmed_Mean"] = ev.get("trimmed_mean", 0.0)
+            row_detail["Sentence_Max_Abs"] = ev.get("max_abs", 0.0)
+            row_detail["Sentence_Dispersion"] = ev.get("std", 0.0)
+            row_detail["Author_Score"] = ev.get("author_mean", 0.0)
+            row_detail["Quoted_Score"] = ev.get("quoted_mean", 0.0)
+            row_detail["Quoted_Ratio"] = ev.get("quoted_ratio", 0.0)
 
         old_cd = corpus.metas[i, old_cd_idx] if old_cd_idx >= 0 else None
         new_meta_matrix[i, idx_configdata] = merge_configdata(old_cd, step="sentiment", sentiment=json_record)

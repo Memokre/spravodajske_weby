@@ -293,8 +293,8 @@ class OWEntityFilter(CzechJournalsWidgetBase):
     def _on_filter_finished(self, res):
         matching_corpus, opposite_corpus = res
         rules_table = build_selected_entities_table(self.selected_entity_names, self._entity_type_map, self.entities_data)
-        m_corpus, m_table = to_corpus_and_table(matching_corpus)
-        o_corpus, o_table = to_corpus_and_table(opposite_corpus)
+        m_corpus, m_table = to_corpus_and_table(matching_corpus, empty_as_table=True)
+        o_corpus, o_table = to_corpus_and_table(opposite_corpus, empty_as_table=True)
         self.Outputs.matching_corpus.send(m_corpus)
         self.Outputs.matching_table.send(m_table)
         self.Outputs.opposite_corpus.send(o_corpus)

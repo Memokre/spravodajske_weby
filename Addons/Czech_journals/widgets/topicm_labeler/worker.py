@@ -162,29 +162,43 @@ class LabelerWorker(QThread):
             self.log_msg.emit(f"Checking Topic model cache for {total} articles...")
             cache_hits = database.get_model_cache(urls, 'TOPIC', model_hash) if not self.clear_cache else {}
 
+            from Addons.Czech_journals.utils.models import is_bert_topic_model
+            is_bert = is_bert_topic_model(self.model_name, model_file)
+
             import subprocess
             all_data = []
-            
+
             for i in range(total):
                 url = urls[i]
                 if url and url in cache_hits:
                     continue
-                    
-                tokens = []
-                row_txt = extract_row_text(self.corpus, i, text_var=text_var)
-                if row_txt:
-                    tokens = extract_tokens(row_txt)
 
-                if not tokens and fallback_raw_var is not None and fallback_raw_var != text_var:
-                    raw_txt = extract_row_text(self.corpus, i, text_var=fallback_raw_var)
-                    if raw_txt:
-                        tokens = extract_tokens(raw_txt)
+                if is_bert:
+                    doc_text = ""
+                    if fallback_raw_var is not None:
+                        doc_text = extract_row_text(self.corpus, i, text_var=fallback_raw_var)
+                    if not doc_text and text_var is not None and text_var != fallback_raw_var:
+                        doc_text = extract_row_text(self.corpus, i, text_var=text_var)
+                    if not doc_text:
+                        if tokens_list is not None and len(tokens_list) > i and tokens_list[i]:
+                            doc_text = " ".join(str(t) for t in tokens_list[i])
+                    all_data.append({"id": i, "text": doc_text})
+                else:
+                    tokens = []
+                    row_txt = extract_row_text(self.corpus, i, text_var=text_var)
+                    if row_txt:
+                        tokens = extract_tokens(row_txt)
 
-                if not tokens:
-                    if tokens_list is not None and len(tokens_list) > i and tokens_list[i]:
-                        tokens = tokens_list[i]
-                
-                all_data.append({"id": i, "tokens": tokens})
+                    if not tokens and fallback_raw_var is not None and fallback_raw_var != text_var:
+                        raw_txt = extract_row_text(self.corpus, i, text_var=fallback_raw_var)
+                        if raw_txt:
+                            tokens = extract_tokens(raw_txt)
+
+                    if not tokens:
+                        if tokens_list is not None and len(tokens_list) > i and tokens_list[i]:
+                            tokens = tokens_list[i]
+
+                    all_data.append({"id": i, "tokens": tokens})
             self.progress.emit(40)
             
             self.log_msg.emit(f"Matched {len(cache_hits)} articles in cache. {len(all_data)} uncached remaining.")

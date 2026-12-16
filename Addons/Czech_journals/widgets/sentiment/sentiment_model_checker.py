@@ -16,6 +16,26 @@ MODEL_SPECS = {
         "subfolder": "SENTIMENT/polarity_robeczech_int8",
         "fallback_repo": "cardiffnlp/twitter-xlm-roberta-base-sentiment-multilingual"
     },
+    "xlmr_sentiment": {
+        "hf_repo": "cardiffnlp/twitter-xlm-roberta-base-sentiment-multilingual",
+        "subfolder": "",
+        "fallback_repo": "cardiffnlp/twitter-xlm-roberta-base-sentiment-multilingual"
+    },
+    "slovakbert_sentiment": {
+        "hf_repo": "crabz/slovakbert-sentiment-analysis",
+        "subfolder": "",
+        "fallback_repo": "crabz/slovakbert-sentiment-analysis"
+    },
+    "fernet_c5": {
+        "hf_repo": "fav-kky/FERNET-C5",
+        "subfolder": "",
+        "fallback_repo": "fav-kky/FERNET-C5"
+    },
+    "czert_b": {
+        "hf_repo": "UWB-AIR/Czert-B-base-cased",
+        "subfolder": "",
+        "fallback_repo": "UWB-AIR/Czert-B-base-cased"
+    },
     "emotion_roberta": {
         "hf_repo": HF_OFFICIAL_REPO,
         "subfolder": "SENTIMENT/emotion_roberta_czech_int8",

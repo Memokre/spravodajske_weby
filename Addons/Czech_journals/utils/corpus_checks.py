@@ -62,9 +62,12 @@ CORPUS_FEATURES: Dict[str, Dict[str, Any]] = {
             "NER_MISC",
             "NER_JSON",
             "entities_per",
+            "entities_person",
             "entities_org",
             "entities_loc",
             "entities_misc",
+            "entities_json",
+            "ner_json",
         ),
         "upstream": "NER Labeler",
         "hint": "before this step",
@@ -86,6 +89,15 @@ CORPUS_FEATURES: Dict[str, Dict[str, Any]] = {
             "P_FEAR",
             "P_DISG",
             "P_NEU_EMO",
+            "P_positive",
+            "P_neutral",
+            "P_negative",
+            "P_joy",
+            "P_sadness",
+            "P_anger",
+            "P_fear",
+            "P_disgust",
+            "P_neutral_emotion",
         ),
         "upstream": "Sentiment Labeler",
         "hint": "before this step",
@@ -102,7 +114,7 @@ CORPUS_FEATURES: Dict[str, Dict[str, Any]] = {
     },
     "topics": {
         "label": "topics",
-        "columns": ("TOPICS", "topics_json", "Primary_Topic"),
+        "columns": ("TOPICS", "topics_json", "Primary_Topic", "Primary_Topic_Score", "maintopic"),
         "upstream": "Topic Map Labeler",
         "hint": "before this step",
     },
@@ -159,10 +171,16 @@ CORPUS_FEATURES: Dict[str, Dict[str, Any]] = {
             "distinct_articles",
             "min_hop",
             "connected_via",
+            "source",
+            "target",
+            "weight",
         ),
         "upstream": "Relationship Explorer",
         "hint": "before Relationship Visualizer",
-        "require_all_columns": ("target_node", "type", "total_weight"),
+        "schema_variants": (
+            ("target_node", "type", "total_weight"),
+            ("source", "target"),
+        ),
     },
 }
 
@@ -368,9 +386,23 @@ def corpus_capabilities(corpus: Any, sample_limit: int = 1000) -> Dict[str, Any]
             and len(getattr(corpus, "documents", ())) > 0
         )
 
+        schema_variants = spec.get("schema_variants")
         req_all = spec.get("require_all_columns", ())
         missing_cols: List[str] = []
-        if req_all:
+        effective_req_count = len(req_all)
+        if schema_variants:
+            best_missing = None
+            for variant in schema_variants:
+                variant_missing = [req_c for req_c in variant if req_c.lower() not in col_map]
+                if not variant_missing:
+                    best_missing = []
+                    effective_req_count = len(variant)
+                    break
+                if best_missing is None or len(variant_missing) < len(best_missing):
+                    best_missing = variant_missing
+                    effective_req_count = len(variant)
+            missing_cols = best_missing or []
+        elif req_all:
             for req_c in req_all:
                 if req_c.lower() not in col_map:
                     missing_cols.append(req_c)
@@ -385,7 +417,7 @@ def corpus_capabilities(corpus: Any, sample_limit: int = 1000) -> Dict[str, Any]
             continue
 
         if row_count == 0:
-            status = "partial" if missing_cols and len(missing_cols) < len(req_all) else "present"
+            status = "partial" if missing_cols and len(missing_cols) < effective_req_count else "present"
             features[feat_name] = Capability(
                 feature=feat_name,
                 status=status,
@@ -406,7 +438,7 @@ def corpus_capabilities(corpus: Any, sample_limit: int = 1000) -> Dict[str, Any]
             configdata_section=cd_section,
         )
 
-        if missing_cols and len(missing_cols) < len(req_all):
+        if missing_cols and len(missing_cols) < effective_req_count:
             status = "partial"
         elif non_empty == 0:
             status = "empty"

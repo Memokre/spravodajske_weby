@@ -27,6 +27,7 @@ INSTALL_REQUIRES = [
     "gensim>=4.3,<5",
     "tomotopy>=0.12,<1",
     "ufal.nametag>=1.2",
+    "umap-learn>=0.5,<1",
 ]
 
 EXTRAS_REQUIRE = {

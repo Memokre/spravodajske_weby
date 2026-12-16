@@ -111,11 +111,13 @@ def _build_baseline_child_items(widget, baseline_members, italic_font):
             "",
             auth,
             "",
+            "",
+            "",
         ])
         child.setTextAlignment(2, Qt.AlignCenter)
         child.setFont(0, italic_font)
         child.setFont(2, italic_font)
-        for col in range(8):
+        for col in range(10):
             child.setBackground(col, bg_brush)
             child.setForeground(col, fg_brush)
         child.setToolTip(0, title)
@@ -159,6 +161,8 @@ def render_themes(widget):
             aware_str,
             th.get("top_ners", ""),
             th.get("top_terms", ""),
+            th.get("burst_intervals", ""),
+            th.get("top_word_shift", "") or th.get("changepoint_dates", ""),
         ])
         theme_item.setTextAlignment(1, Qt.AlignCenter)
         theme_item.setTextAlignment(2, Qt.AlignCenter)
@@ -170,7 +174,7 @@ def render_themes(widget):
         theme_item.setFont(2, bold_font)
 
         row_bg = QBrush(_STATUS_COLORS.get(status, _STATUS_COLORS["unverified"]))
-        for col in range(8):
+        for col in range(10):
             theme_item.setBackground(col, row_bg)
 
         theme_item.setData(0, Qt.UserRole, {
@@ -199,6 +203,8 @@ def render_themes(widget):
                 f"{sim:.2f}",
                 "",
                 m.get("author", ""),
+                "",
+                "",
                 "",
             ])
             child.setToolTip(0, art_title)

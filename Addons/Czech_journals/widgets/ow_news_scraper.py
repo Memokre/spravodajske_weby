@@ -12,7 +12,7 @@ from Orange.widgets.widget import OWWidget, Output
 from Orange.widgets.settings import Setting
 from Orange.data import Table
 
-from Addons.Czech_journals.utils.signals import Corpus, HAS_CORPUS
+from Addons.Czech_journals.utils.signals import Corpus, HAS_CORPUS, table_to_corpus, corpus_to_table
 
 from Addons.Czech_journals.widgets.news_scraper.scraper_tab import ScraperTab
 from Addons.Czech_journals.widgets.news_scraper.db_tab import DatabaseTab
@@ -359,9 +359,9 @@ class OWNewsScraper(CzechJournalsBaseWidget):
             corpus = funcs.transform_to_corpus(data_list)
             if corpus is not None:
                 self._last_emitted_corpus = corpus
-                if HAS_CORPUS and isinstance(corpus, Corpus):
-                    self.Outputs.corpus.send(corpus)
-                self.Outputs.data.send(corpus)
+                if HAS_CORPUS:
+                    self.Outputs.corpus.send(table_to_corpus(corpus))
+                self.Outputs.data.send(corpus_to_table(corpus))
             else:
                 self._last_emitted_corpus = None
                 self._clear_outputs()

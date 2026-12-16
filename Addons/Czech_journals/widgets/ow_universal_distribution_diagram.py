@@ -11,7 +11,7 @@ from Orange.widgets.widget import OWWidget, Input, Output, Msg
 from Orange.widgets.settings import Setting
 from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 
-from Addons.Czech_journals.utils.signals import Corpus
+from Addons.Czech_journals.utils.signals import Corpus, table_to_corpus
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
@@ -328,7 +328,7 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
             if item is not None:
                 corpus_idx = item.data(Qt.UserRole)
                 if corpus_idx is not None and 0 <= corpus_idx < len(self.corpus):
-                    self.Outputs.selected_corpus.send(self.corpus[[corpus_idx]])
+                    self.Outputs.selected_corpus.send(table_to_corpus(self.corpus, [corpus_idx]))
                     return
             self.Outputs.selected_corpus.send(None)
             return
@@ -341,7 +341,7 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
                         selected_indices.add(idx)
 
         if selected_indices:
-            self.Outputs.selected_corpus.send(self.corpus[sorted(selected_indices)])
+            self.Outputs.selected_corpus.send(table_to_corpus(self.corpus, sorted(selected_indices)))
         else:
             self.Outputs.selected_corpus.send(None)
 

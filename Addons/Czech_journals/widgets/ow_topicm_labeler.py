@@ -22,6 +22,7 @@ from Addons.Czech_journals.utils.models import (
     find_topic_model_file,
     get_topic_maps_dir,
     discover_topic_models,
+    is_bert_topic_model,
     is_model_downloaded
 )
 from Addons.Czech_journals.widgets.common.download_worker import update_download_progress
@@ -197,11 +198,20 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
             self.download_btn.setVisible(True)
             self.apply_btn.setEnabled(False)
 
+    def _get_corpus_requirements(self):
+        selected_name = self.get_selected_model_name() or ""
+        model_file = find_topic_model_file(selected_name) if selected_name else ""
+        if is_bert_topic_model(selected_name, model_file):
+            return {"text": "required", "text_state": "raw"}
+        return self.corpus_requirements
+
     def on_model_changed(self):
         if self.available_models and 0 <= self.model_idx < len(self.available_models):
             self.model_key = self.available_models[self.model_idx]
         self.update_model_status_ui()
         self.on_setting_changed()
+        if self.corpus is not None:
+            self.validate_corpus(requirements=self._get_corpus_requirements(), clear_on_error=False)
 
     def start_model_download(self):
         meta = self.get_selected_model_meta()
@@ -261,7 +271,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
         self.Warning.raw_text_warning.clear()
         self.Error.processing_error.clear()
         self.Error.worker_failed.clear()
-        if not self.validate_corpus():
+        if not self.validate_corpus(requirements=self._get_corpus_requirements()):
             return
         self.log_activity(f"Received {len(self.corpus)} articles.")
         self.commit()
@@ -271,7 +281,7 @@ class OWTopicmLabeler(CzechJournalsBaseWidget):
             self._set_apply_pending()
 
     def commit(self):
-        if not self.validate_corpus():
+        if not self.validate_corpus(requirements=self._get_corpus_requirements()):
             return
         selected_model = self.get_selected_model_name()
         if not selected_model:

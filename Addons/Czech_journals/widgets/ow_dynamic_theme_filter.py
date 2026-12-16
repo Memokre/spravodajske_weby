@@ -313,8 +313,8 @@ class OWDynamicThemeFilter(CzechJournalsWidgetBase):
                 min_novelty=self.min_novelty,
             )
 
-            m_corpus, m_table = to_corpus_and_table(self.corpus, matched_idx)
-            o_corpus, o_table = to_corpus_and_table(self.corpus, opposite_idx)
+            m_corpus, m_table = to_corpus_and_table(self.corpus, matched_idx, empty_as_table=True)
+            o_corpus, o_table = to_corpus_and_table(self.corpus, opposite_idx, empty_as_table=True)
             self.Outputs.matches_corpus.send(m_corpus)
             self.Outputs.matches_table.send(m_table)
             self.Outputs.opposite_corpus.send(o_corpus)

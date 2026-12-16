@@ -31,7 +31,7 @@ class NERSelectorWidget(QWidget):
 
         self._debounce_timer = QTimer(self)
         self._debounce_timer.setSingleShot(True)
-        self._debounce_timer.setInterval(180)
+        self._debounce_timer.setInterval(450)
         self._debounce_timer.timeout.connect(self.rebuild_list)
 
         main_layout = QVBoxLayout(self)
@@ -166,7 +166,7 @@ class NERSelectorWidget(QWidget):
         else:
             self.active_types.discard(cat)
         self.type_filters_changed.emit(list(self.active_types))
-        self.rebuild_list()
+        self._debounce_timer.start()
 
     def _on_search_text_changed(self, text):
         self.search_query = text
@@ -174,7 +174,7 @@ class NERSelectorWidget(QWidget):
 
     def _on_min_freq_changed(self, val):
         self.min_freq = val
-        self.rebuild_list()
+        self._debounce_timer.start()
 
     def _on_sort_changed(self, idx):
         self.sort_mode = idx

@@ -124,6 +124,9 @@ def build_themes_summary(themes):
             StringVariable("theme_status"),
             StringVariable("top_ners"),
             StringVariable("top_terms"),
+            StringVariable("burst_intervals"),
+            StringVariable("changepoint_dates"),
+            StringVariable("top_word_shift"),
         ],
     )
 
@@ -145,6 +148,9 @@ def build_themes_summary(themes):
             str(th.get("theme_status", "")),
             str(th.get("top_ners", "")),
             str(th.get("top_terms", "")),
+            str(th.get("burst_intervals", "")),
+            str(th.get("changepoint_dates", "")),
+            str(th.get("top_word_shift", "")),
         ])
 
     return Table.from_numpy(

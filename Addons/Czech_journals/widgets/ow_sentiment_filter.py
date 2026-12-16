@@ -360,7 +360,7 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
         if not self.corpus:
             return
         try:
-            out_corpus, out_table = to_corpus_and_table(self.corpus, data_slice)
+            out_corpus, out_table = to_corpus_and_table(self.corpus, data_slice, empty_as_table=True)
             if is_filtered:
                 self.Outputs.matching_corpus.send(out_corpus)
                 self.Outputs.matching_table.send(out_table)
