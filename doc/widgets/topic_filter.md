@@ -13,7 +13,7 @@ Signals
 **Outputs**:
 
 - **Matches Filter (Corpus)**: *(Default)* Articles matching the active topic filtering criteria.
-- **Selected Rules (Table)**: Data table listing active topic filter rules, thresholds, and average ratios.
+- **Selected Rules (Table)**: Terminal inspection table listing active topic filter rules, thresholds, and average ratios (for **Data Table** / reporting).
 - **Unmatched Filter (Corpus)**: Articles not matching the active topic filtering criteria.
 
 Description

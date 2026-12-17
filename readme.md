@@ -1,6 +1,6 @@
 # Orange3 Czech Journals
 
-A local-first **Orange Data Mining** add-on (**Orange3-Czech-Journals** v0.2.0) providing **23 widgets** for end-to-end acquisition, cleaning, NLP labelling, filtering, exploration, and longitudinal visualisation of Czech news corpora. Designed to integrate with **Orange3-Text**.
+A local-first **Orange Data Mining** add-on (**Orange3-Czech-Journals** v0.2.1) providing **23 widgets** for end-to-end acquisition, cleaning, NLP labelling, filtering, exploration, and longitudinal visualisation of Czech news corpora. Designed to integrate with **Orange3-Text**.
 
 ## 🧩 The 23 Widgets by Pipeline Stage
 
@@ -103,7 +103,7 @@ pip install -e .
 ```bash
 python3.12 -m venv venv
 source venv/bin/activate
-pip install -e .[all]
+pip install -e .
 ```
 
 ### 4. Install Browser Binaries (Critical Step)

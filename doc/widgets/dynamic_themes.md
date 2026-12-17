@@ -27,6 +27,7 @@ The **Dynamic Themes** widget isolates coherent themes in a recent target batch 
 
 - **Leakage Guard**: Excludes target keys (using normalized `url` or another selected key column) from `Baseline Corpus` before vectorization.
 - **TF-IDF Representation**: Fits 1–2 word n-gram TF-IDF on `clean_baseline + target_corpus` using the selected `Compare Fields` (with `NER Weight` boosting named entities).
-- **Target Clustering & Support Gate**: Clusters target articles (`AgglomerativeClustering` up to 5,000 rows; Online Centroids above) and filters clusters below `Min articles` or `Min unique sources` into `outlier`.
+- **Method & Presets**: Choose between **TF-IDF Agglomerative**, **NMF Fast Mode**, and **BERTopic-Style (MiniLM)** clustering, with `DAILY NEWS`, `ONGOING THEMES`, `SPARSE THEMES`, and `CUSTOM` presets.
+- **Target Clustering & Support Gate**: Clusters target articles (`AgglomerativeClustering` / Online Centroids, `NMF`, or `UMAP + HDBSCAN`) and filters clusters below `Min articles` or `Min unique sources` into `outlier`.
 - **Novelty & Lifecycle Status**: Scores each surviving theme against the baseline (`emerging`, `ongoing`, `decaying`, `resurfacing`, `passed`, or `unverified` if no baseline is connected), falling back to `scraped_at` when `date_published` is missing.
 - **Append Baseline (Timeline Reconstruction)**: When enabled, matches related historical articles from `Baseline Corpus` using Czech light-stem confidence scoring (independent of `Novelty Threshold`), includes them in awareness timelines for the selected statuses, and renders them chronologically (`BASELINE`) inside each expanded theme in the tree.

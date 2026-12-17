@@ -57,7 +57,7 @@ async def get_front_page_links(page) -> Set[str]:
     """Sběr všech dostupných odkazů s dynamickým scrollováním."""
     unique_urls = OrderedUrlSet()
     try:
-        await page.goto(SCRAPER_CONFIG["base_url"], wait_until="networkidle", timeout=60000)
+        await page.goto(SCRAPER_CONFIG["base_url"], wait_until="domcontentloaded", timeout=30000)
         await _handle_consent(page)
 
         for _ in range(3):

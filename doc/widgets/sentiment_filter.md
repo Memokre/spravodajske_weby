@@ -11,7 +11,7 @@ Signals
 
 **Outputs**:
 - **Matches Filter (Corpus)**: Articles matching the active sentiment criteria.
-- **Selected Rules (Table)**: Data table listing active sentiment and emotion rules, thresholds, and corpus medians.
+- **Selected Rules (Table)**: Terminal inspection table listing active sentiment and emotion rules, thresholds, and corpus medians (for **Data Table** / reporting).
 - **Unmatched Filter (Corpus)**: Articles not matching the active sentiment criteria.
 
 Description

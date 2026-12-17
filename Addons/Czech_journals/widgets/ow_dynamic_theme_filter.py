@@ -79,7 +79,7 @@ class OWDynamicThemeFilter(CzechJournalsWidgetBase):
     want_main_area = False
     resizing_enabled = True
 
-    selected_statuses = Setting(["emerging", "ongoing", "resurfacing"], schema_only=True)
+    selected_statuses = Setting(["emerging", "ongoing", "resurfacing", "unverified"], schema_only=True)
     selected_themes = Setting([], schema_only=True)
     known_themes = Setting([], schema_only=True)
     min_novelty = Setting(0.0, schema_only=True)

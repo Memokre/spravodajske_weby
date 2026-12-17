@@ -131,6 +131,8 @@ class OWUniversalMatrix(CzechJournalsWidgetBase):
 
     @Inputs.data
     def set_data(self, data):
+        if data is not None and not isinstance(data, Corpus):
+            data = table_to_corpus(data)
         self.corpus = data
         self.v_info = detect_matrix_variables(self.corpus)
         self.available_axes = get_available_matrix_axes(self.v_info, self.corpus)

@@ -1,0 +1,1 @@
+recursive-include Addons/Czech_journals *.html *.json *.svg *.png *.css *.js *.woff2 *.ttf

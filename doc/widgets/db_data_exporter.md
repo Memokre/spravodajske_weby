@@ -34,10 +34,14 @@ Configure SQL query filters to slice the local archive:
 - **Clear Cache**: Independently prune **Stanza Word Cache**, **Model Cache**, and **Tagged Content** older than a chosen number of days.
 - **VACUUM Defragmentation**: Run database defragmentation and reclaim unused disk space after bulk operations.
 
-### 3. On Start Tab
+### 3. Article Maintenance Tab
+
+- Inspect, search, and delete individual stored articles or domain subsets directly from the local SQLite database.
+
+### 4. On Start Tab
 
 - **Auto-Export on Startup**: Configure an automatic export query that executes immediately when the Orange workflow is opened.
 
-### 4. Database Stats Tab
+### 5. Activity Log Tab
 
-- View total stored article counts grouped by source domain and publication timeframe.
+- Monitor database queries, export counts, and maintenance logs.

@@ -39,10 +39,6 @@ Inspects and exports locally stored articles directly from SQLite, with a **Free
 
 Displays and manages the saved startup action (`scrape` or `export`) that runs automatically when the `.ows` workflow opens.
 
-### 4. Stats Tab
+### 4. Activity Log Tab
 
-Shows total stored articles, lemmatized cache coverage, total words, model cache entries, and per-domain breakdown.
-
-### 5. Activity Log Panel
-
-Displays real-time scraping logs, timeouts, and error messages on the right side of the widget.
+Displays real-time scraping logs, timeouts, and error messages.

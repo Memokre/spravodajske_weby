@@ -77,7 +77,7 @@ def parse_relationships_table(rel_table, nodes_table=None):
         stype_var = domain["Source_Type"] if "Source_Type" in domain else None
         tgt_var = domain["Target"] if "Target" in domain else None
         ttype_var = domain["Target_Type"] if "Target_Type" in domain else None
-        w_var = domain["Weight"] if "Weight" in domain else None
+        w_var = domain["Weight"] if "Weight" in domain else (domain["Total_Weight"] if "Total_Weight" in domain else None)
         path_var = domain["Path_ID"] if "Path_ID" in domain else None
         title_var = domain["Sample_Title"] if "Sample_Title" in domain else None
 

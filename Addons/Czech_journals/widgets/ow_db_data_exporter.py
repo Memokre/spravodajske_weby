@@ -59,7 +59,7 @@ class OWDbDataExporter(CzechJournalsTabbedWidget):
     db_allow_coauthors = Setting(True, schema_only=True)
     db_domains_enabled = Setting(True, schema_only=True)
     db_authors_enabled = Setting(True, schema_only=True)
-    db_simplified_schema = Setting(True, schema_only=True)
+    db_simplified_schema = Setting(False, schema_only=True)
     db_last_n_days = Setting(7, schema_only=True)
     startup_export = Setting(False, schema_only=True)
     startup_settings = Setting({}, schema_only=True)
@@ -97,7 +97,10 @@ class OWDbDataExporter(CzechJournalsTabbedWidget):
         self.ensure_log_tab()
         self.tabs_widget.currentChanged.connect(self.on_tab_changed)
 
-        database.init_db()
+        try:
+            database.init_db()
+        except Exception as e:
+            self.log_activity(f"Database initialization warning: {e}")
         self._last_emitted_corpus = None
         funcs.style_freeze_button(
             self.export_tab.btn_freeze,

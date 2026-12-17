@@ -284,6 +284,7 @@ class OWCzechSentiment(CzechJournalsTwoColumnWidget):
             "neutral_prior_boost": round(float(self.neutral_prior_boost), 3),
             "uncertain_threshold": round(float(self.uncertain_threshold), 3),
             "use_subjectivity_filter": bool(self.use_subjectivity_filter),
+            "subjectivity_threshold": round(float(self.subjectivity_threshold), 3),
             "include_sentence_evidence": bool(self.include_sentence_evidence),
         }
 

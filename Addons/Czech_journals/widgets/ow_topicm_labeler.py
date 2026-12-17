@@ -314,17 +314,17 @@ class OWTopicmLabeler(CzechJournalsTwoColumnWidget):
             combined_map = os.path.join(DATA_MAPS_DIR, f"{selected_model}.json")
             if os.path.exists(combined_map):
                 map_file = combined_map
-            else:
+            elif os.path.isdir(DATA_MAPS_DIR):
                 prefix = selected_model + "_"
                 for fname in os.listdir(DATA_MAPS_DIR):
                     if fname.startswith(prefix) and fname.endswith(".json"):
                         map_file = os.path.join(DATA_MAPS_DIR, fname)
                         break
-        if not map_file and selected_model == "PAM_MODEL":
+        if not map_file and selected_model == "PAM":
             map_file = os.path.join(DATA_MAPS_DIR, "PAM_K25_100_Merged.json")
 
         level_str = "super" if (selected_model == "PAM" and self.topic_map_mode == 1) else "sub"
-        thresh_float = self.threshold / 100.0 if self.threshold > 1 else float(self.threshold)
+        thresh_float = float(self.threshold) / 100.0
         mtime = os.path.getmtime(model_file) if os.path.exists(model_file) else 0
         hash_str = f"{os.path.basename(model_file)}_{mtime}_{level_str}_{thresh_float}"
         topic_hash = hashlib.md5(hash_str.encode('utf-8')).hexdigest()

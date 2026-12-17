@@ -66,21 +66,35 @@ def extract_raw_article_topics(inst, corpus_domain):
         if v.name.lower() in ("topics", "topics_json", "raw_topics_json", "topics_mapped"):
             topics_var = v
             break
-    if not topics_var:
+    if topics_var:
+        t_val = inst[topics_var]
+        if t_val is not None and not (isinstance(t_val, float) and __import__('math').isnan(t_val)):
+            raw_str = topics_var.str_val(t_val) if hasattr(topics_var, "str_val") else str(t_val)
+            if raw_str and raw_str not in ("nan", "Unknown", "?"):
+                try:
+                    return json.loads(raw_str)
+                except Exception:
+                    try:
+                        return json.loads(str(t_val))
+                    except Exception:
+                        pass
+    p_var = next((v for v in all_vars if v.name.lower() in ("primary_topic", "maintopic")), None)
+    if not p_var:
         return None
-    t_val = inst[topics_var]
-    if t_val is None or (isinstance(t_val, float) and __import__('math').isnan(t_val)):
+    p_val = inst[p_var]
+    p_str = p_var.str_val(p_val) if hasattr(p_var, "str_val") else str(p_val)
+    if not p_str or p_str in ("nan", "Unknown", "?", "None"):
         return None
-    raw_str = topics_var.str_val(t_val) if hasattr(topics_var, "str_val") else str(t_val)
-    if not raw_str or raw_str in ("nan", "Unknown", "?"):
-        return None
-    try:
-        return json.loads(raw_str)
-    except Exception:
+    s_var = next((v for v in all_vars if v.name.lower() in ("primary_topic_score",)), None)
+    s_val = 1.0
+    if s_var:
         try:
-            return json.loads(str(t_val))
+            fv = float(inst[s_var])
+            if not __import__('math').isnan(fv):
+                s_val = fv
         except Exception:
-            return None
+            pass
+    return [{"name": p_str.strip(), "value": s_val}]
 
 def match_article_topics_to_global(parsed_article_topics, source_topics):
     matched = []

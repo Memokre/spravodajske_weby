@@ -139,6 +139,8 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
 
     @Inputs.data
     def set_data(self, data):
+        if data is not None and not isinstance(data, Corpus):
+            data, _ = to_corpus_and_table(data)
         self.corpus = data
         self.v_info = detect_timeline_variables(self.corpus)
         self.available_targets = get_available_timeline_targets(self.v_info, self.corpus)

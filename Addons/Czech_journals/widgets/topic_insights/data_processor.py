@@ -215,6 +215,8 @@ def compute_corpus_matching(corpus, global_topics, use_weighted=True, is_stopped
     filtered_var = find_v(["filtered_content"])
     full_var = find_v(["full_content", "text", "content", "body", "obsah", "clanek"])
     topics_var = find_v(["TOPICS", "topics_json", "raw_topics_json", "topics"])
+    primary_topic_var = find_v(["Primary_Topic", "primary_topic", "maintopic"])
+    primary_score_var = find_v(["Primary_Topic_Score", "primary_topic_score"])
 
     def get_text_from_inst(inst, var):
         if not var:
@@ -291,15 +293,14 @@ def compute_corpus_matching(corpus, global_topics, use_weighted=True, is_stopped
                                     if isinstance(t, dict):
                                         t_name = t.get("name") or t.get("topic") or t.get("label")
                                         t_val = t.get("value") if "value" in t else t.get("score", t.get("weight", 0.0))
-                                        fv = float(t_val)
-                                        if t_name and math.isfinite(fv) and fv > best_v:
-                                            best_v = fv
-                                            best = str(t_name)
                                     elif isinstance(t, (list, tuple)) and len(t) >= 2:
-                                        fv = float(t[1])
-                                        if math.isfinite(fv) and fv > best_v:
-                                            best_v = fv
-                                            best = str(t[0])
+                                        t_name, t_val = t[0], t[1]
+                                    else:
+                                        continue
+                                    fv = float(t_val)
+                                    if t_name and math.isfinite(fv) and fv > best_v:
+                                        best_v = fv
+                                        best = str(t_name)
                                 if best:
                                     doc_topics[best] = 1.0
                     elif isinstance(parsed_topics, dict):
@@ -309,6 +310,18 @@ def compute_corpus_matching(corpus, global_topics, use_weighted=True, is_stopped
                                 doc_topics[str(k)] = doc_topics.get(str(k), 0.0) + fv
                 except Exception:
                     pass
+        if not doc_topics and primary_topic_var:
+            p_name = get_text_from_inst(inst, primary_topic_var)
+            if p_name:
+                p_val = 1.0
+                if use_weighted and primary_score_var:
+                    try:
+                        fv = float(inst[primary_score_var])
+                        if math.isfinite(fv):
+                            p_val = fv
+                    except Exception:
+                        pass
+                doc_topics[p_name] = p_val
 
         matched_keys = {}
         for tname, tweight in doc_topics.items():

@@ -191,7 +191,9 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
             "mentions_format_idx": self.mentions_format_idx,
             "analysis_mode_idx": self.analysis_mode_idx,
             "track_roles": self.track_roles,
-            "track_anaphora": self.track_anaphora
+            "track_anaphora": self.track_anaphora,
+            "min_freq": int(self.min_freq),
+            "window_radius": int(self.window_radius),
         }
 
     def on_settings_changed(self):
@@ -366,7 +368,7 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
             selected_entity_names=self.selected_entity_names,
             min_freq=self.min_freq,
             use_syntax=True,
-            window_size=0,
+            window_size=int(self.window_radius),
             macro_average=True,
             num_threads=threads_count,
             target_col=self.target_col_name,
@@ -450,7 +452,8 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
         self.refresh_evidence_tables()
 
         if ent_table is not None:
-            self.log_activity(f"Analysis complete: {len(ent_table)} entities, {len(ment_table)} mentions.")
+            ment_cnt = len(ment_table) if ment_table is not None else 0
+            self.log_activity(f"Analysis complete: {len(ent_table)} entities, {ment_cnt} mentions.")
             self.Outputs.entity_sentiment_data.send(ent_table)
             self.Outputs.mentions_data.send(ment_table)
             self.Outputs.corpus.send(enriched_corpus)

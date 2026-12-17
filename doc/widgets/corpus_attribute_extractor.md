@@ -35,4 +35,4 @@ The **Corpus Attribute Extractor** transforms multi-dimensional corpus annotatio
 
 - **Search & Column Selector**: Filter available columns with live search and select specific attributes.
 - **Live Preview Table**: Inspect extracted data immediately with feature badges indicating variable types.
-- **Auto Apply**: Automatically updates output upon changing settings or column selections.
+- **Extract Attributes**: Click **Extract Attributes** to build and emit the configured output table.

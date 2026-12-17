@@ -2,7 +2,7 @@ import math
 from Addons.Czech_journals.utils.corpus import find_corpus_variable, get_instance_value
 
 
-STATUS_ORDER = ("emerging", "ongoing", "decaying", "resurfacing", "passed", "outlier")
+STATUS_ORDER = ("emerging", "ongoing", "decaying", "resurfacing", "passed", "unverified", "outlier")
 
 
 def extract_theme_records(corpus):

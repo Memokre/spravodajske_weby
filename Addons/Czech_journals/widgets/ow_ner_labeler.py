@@ -211,7 +211,7 @@ class OWCzechNER(CzechJournalsTwoColumnWidget):
                 self.download_btn.setVisible(False)
         except Exception as e:
             self.combo_engine.setToolTip(f"Check error: {e}")
-            self.status_lbl.setStyleSheet("font-size: 11px; padding: 4px 0;")
+            self.log_activity(f"NER model check error: {e}")
 
     def start_manual_download(self):
         if self.downloader is not None and self.downloader.isRunning():
@@ -221,7 +221,7 @@ class OWCzechNER(CzechJournalsTwoColumnWidget):
         self.download_btn.setEnabled(False)
         self.download_progress.setVisible(True)
         self.download_progress.setValue(0)
-        self.status_lbl.setText(f'<span style="color: {P.INFO}; font-size: 13px;">●</span> Downloading {engine} model in background...')
+        self.log_activity(f"Downloading {engine} model in background...")
 
         self.downloader = ModelDownloadWorker(engine)
         self.downloader.progress.connect(

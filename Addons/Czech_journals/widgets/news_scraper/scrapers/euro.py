@@ -1,5 +1,7 @@
 from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import OrderedUrlSet
 import asyncio
+import re
+from datetime import datetime, timedelta
 from typing import Set, Dict, Any, Optional
 
 SCRAPER_CONFIG = {
@@ -9,6 +11,32 @@ SCRAPER_CONFIG = {
     "resource_blocking": True,
     "locale": "cs-CZ"
 }
+
+
+def _parse_euro_date(text: str) -> str:
+    if not text:
+        return ""
+    t = text.strip().lower()
+    now = datetime.now()
+    if t.startswith("dnes"):
+        m = re.search(r'(\d{1,2}):(\d{2})', t)
+        if m:
+            return now.replace(hour=int(m.group(1)), minute=int(m.group(2)), second=0, microsecond=0).strftime("%Y-%m-%d %H:%M:%S")
+        return now.strftime("%Y-%m-%d 00:00:00")
+    if t.startswith("včera") or t.startswith("vcera"):
+        base = now - timedelta(days=1)
+        m = re.search(r'(\d{1,2}):(\d{2})', t)
+        if m:
+            return base.replace(hour=int(m.group(1)), minute=int(m.group(2)), second=0, microsecond=0).strftime("%Y-%m-%d %H:%M:%S")
+        return base.strftime("%Y-%m-%d 00:00:00")
+    m = re.search(r'(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})(?:\s+(\d{1,2}):(\d{2}))?', t)
+    if m:
+        d, mo, y, hh, mm = m.groups()
+        hh = hh or "00"
+        mm = mm or "00"
+        return f"{y}-{mo.zfill(2)}-{d.zfill(2)} {hh.zfill(2)}:{mm.zfill(2)}:00"
+    return text.strip()
+
 
 async def get_front_page_links(page) -> Set[str]:
     unique_urls = OrderedUrlSet()
@@ -22,9 +50,13 @@ async def get_front_page_links(page) -> Set[str]:
         links = await page.query_selector_all("a")
         for link in links:
             href = await link.get_attribute("href")
-            if href and "euro.cz" in href:
-                if not href.startswith("http"):
-                    href = "https://www.euro.cz" + href
+            if not href:
+                continue
+            href = href.strip()
+            if href.startswith("/"):
+                href = "https://www.euro.cz" + href
+            href = href.split("#")[0].split("?")[0]
+            if "euro.cz" in href:
                 if ("/clanky/" in href or "/byznys/" in href or "/politika/" in href or "/light/" in href) and len(href) > 40:
                     if "/rubrika/" not in href and "/tag/" not in href and "/autor/" not in href:
                         from .base_scraper import AbstractScraper
@@ -38,43 +70,40 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
     try:
         await page.goto(url, wait_until="domcontentloaded", timeout=30000)
         
-        # Title
         title_elem = await page.query_selector("h1")
-        title = await title_elem.inner_text() if title_elem else "No title found"
+        title = (await title_elem.inner_text()).strip() if title_elem else "No title found"
         
-        # Perex
-        perex_elem = await page.query_selector(".perex, .article-perex, p.lead, meta[name='description']")
+        perex_elem = await page.query_selector(".design-article__perex-content, .perex, .article-perex, p.lead, meta[name='description']")
         if perex_elem:
             if await perex_elem.evaluate("el => el.tagName") == "META":
-                perex = await perex_elem.get_attribute("content")
+                perex = (await perex_elem.get_attribute("content") or "").strip()
             else:
-                perex = await perex_elem.inner_text()
+                perex = (await perex_elem.inner_text()).strip()
         else:
-            perex = "No perex found"
+            perex = ""
             
-        # Content
-        paragraphs = await page.query_selector_all("article p, .article-body p, .content p, .article-content p, .post-content p, .detail-clanku p, .entry-content p")
+        paragraphs = await page.query_selector_all(".o-article__text p, .o-article__content p, article p, .article-body p, .content p, .article-content p, .post-content p, .detail-clanku p, .entry-content p")
         content_texts = []
         for p_tag in paragraphs:
-            text = await p_tag.inner_text()
-            if text.strip():
-                content_texts.append(text.strip())
+            text = (await p_tag.inner_text()).strip()
+            if text:
+                content_texts.append(text)
         
         from .base_scraper import merge_perex_body
         full_content = merge_perex_body(perex, "\n".join(content_texts))
         
-        # Date
         date = ""
-        date_elem = await page.query_selector("time, .date, .time, .article__date, meta[property='article:published_time']")
+        date_elem = await page.query_selector("meta[property='article:published_time'], time, .m-information-date__text, .m-information-date, .date, .time, .article__date")
         if date_elem:
-            if await date_elem.evaluate("el => el.tagName") == "META":
-                date = await date_elem.get_attribute("content")
-            elif await date_elem.evaluate("el => el.tagName") == "TIME":
-                date = await date_elem.get_attribute("datetime")
+            tag = await date_elem.evaluate("el => el.tagName")
+            if tag == "META":
+                date = await date_elem.get_attribute("content") or ""
+            elif tag == "TIME":
+                date = await date_elem.get_attribute("datetime") or ""
             if not date:
                 date = await date_elem.inner_text()
+            date = _parse_euro_date(date)
                 
-        # Author
         author_names = []
         meta_author = await page.query_selector("meta[name='author'], meta[property='article:author']")
         if meta_author:
@@ -83,11 +112,11 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                 author_names.append(name.strip())
                 
         if not author_names:
-            author_elements = await page.query_selector_all("a[href*='/autor/'], .article__author, .author-name, .author")
+            author_elements = await page.query_selector_all(".m-information-author__name, .m-information-author, a[href*='/autor/'], .article__author, .author-name, .author")
             for el in author_elements:
-                name = await el.inner_text()
-                if name and name.strip() and name.strip() not in author_names:
-                    author_names.append(name.strip())
+                name = (await el.inner_text()).strip()
+                if name and name not in author_names:
+                    author_names.append(name)
         
         author = ", ".join(author_names) if author_names else "Neznámý"
         

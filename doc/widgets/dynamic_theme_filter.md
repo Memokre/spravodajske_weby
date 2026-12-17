@@ -1,15 +1,14 @@
 Dynamic Theme Filter
 ====================
 
-Filter articles by dynamic theme status (`emerging`, `ongoing`, `decaying`, `resurfacing`, `passed`, `outlier`), minimum novelty score, and specific theme labels.
+Filter articles by dynamic theme status (`emerging`, `ongoing`, `decaying`, `resurfacing`, `passed`, `unverified`, `outlier`), minimum novelty score, and specific theme labels.
 
 Signals
 -------
 
 **Inputs**:
 
-- **Corpus**: An Orange Corpus annotated by Dynamic Themes (`theme_label`, `theme_status`, `novelty_score`).
-- **Table**: An Orange Table containing `theme_label` and `theme_status` (or `state_at_t`, e.g., `Theme Timeline` from **Dynamic Themes**).
+- **Data (Corpus / Table)**: An Orange Corpus or Table annotated by **Dynamic Themes** (`theme_label`, `theme_status` or `state_at_t`, `novelty_score`).
 
 **Outputs**:
 
@@ -24,6 +23,6 @@ The **Dynamic Theme Filter** narrows down outputs from **Dynamic Themes** before
 
 ### Controls
 
-- **Theme Status Filter**: Toggle `Emerging`, `Ongoing`, `Unverified`, and `Outlier` articles.
+- **Theme Status Filter**: Toggle `Emerging`, `Ongoing`, `Decaying`, `Resurfacing`, `Passed`, `Unverified`, and `Outlier` articles.
 - **Min Novelty Score**: Exclude themes below a novelty threshold.
 - **Themes Checklist**: Search and multi-select specific themes (`ALL` / `NONE` act on visible themes).

@@ -15,16 +15,18 @@ Signals
 - **Selected Corpus**: *(Default)* Articles belonging to the selected folder(s) or rows (defaults to all clustered articles when nothing is selected).
 - **Deduplicated Corpus**: One canonical (oldest) article per cluster plus all unclustered singletons, enriched with `Cluster_ID` and `Duplicate_Count`.
 - **Clusters Table**: Summary table with one row per cluster (`Cluster_ID`, `Articles_Count`, `Max_Bit_Distance`, `Oldest_Date`, `Canonical_Source`, `Canonical_Title`, `Sources`).
+- **Syndication Graph**: Directed `RelationshipTable` (`Source → Target`, `Total_Weight`, `Avg_Lag_Minutes`, `Sample_Title`) connecting directly to **Relationship Visualizer**.
 
 Description
 -----------
 
-The **Article Similarity** widget provides fast, CPU-only near-duplicate detection using **128-bit SimHash** with 13-band Locality-Sensitive Hashing (LSH) for `0–12` bit distance and exact Union-Find clustering up to `38` bits (`70.3%` match).
+The **Article Similarity** widget detects near-duplicate, partial-copy, and rewritten stories across three selectable methods (**SimHash**, **Shingle Verified (Jaccard + Containment)**, and **TF-IDF Cosine**) with `STRICT`, `BALANCED`, `LOOSE`, and `CUSTOM` presets.
 
 ### Controls
 
-- **Compare Fields**: Multi-select dropdown to choose any combination of text columns (e.g., `title` + `full_content`, `lemmatized`, etc.) to hash on the fly.
-- **Max Bit Distance**: Slider from `0` (`100%` match) to `38` (`70.3%` match).
+- **Method & Preset**: Switch between `SimHash (Fast Copies)`, `Shingle Verified (Jaccard + Contain)` (5-gram Jaccard + asymmetric Containment), and `TF-IDF Cosine (Story Rewrites)`, or pick `STRICT` / `BALANCED` / `LOOSE` presets.
+- **Compare Fields**: Multi-select dropdown to choose any combination of text columns (e.g., `title` + `full_content`, `lemmatized`, etc.) to compare on the fly.
+- **Method Thresholds**: Adjust `Max Bit Distance` (`0–38`), `5-Gram Jaccard`, `Containment`, or `TF-IDF Cosine` depending on the active method.
 - **Min articles in folder**: Minimum cluster size required to appear in the folder view.
 - **Lead words**: Maximum number of words taken from the combined selected fields.
 - **Cross-source duplicates only**: Keeps only the oldest article per news source within each cluster.

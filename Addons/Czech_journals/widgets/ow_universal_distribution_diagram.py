@@ -91,6 +91,8 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
 
     @Inputs.data
     def set_data(self, data):
+        if data is not None and not isinstance(data, Corpus):
+            data = table_to_corpus(data)
         self.corpus = data
         self.article_list.clear()
         self.drawer.hide()
