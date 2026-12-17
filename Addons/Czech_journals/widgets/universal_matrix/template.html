@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        :root {
+            --bg-color: #ffffff;
+            --surface-color: #ffffff;
+            --border-color: #e2e8f0;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --cell-empty: #f8fafc;
+            --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: var(--font-family);
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            user-select: none;
+        }
+
+        #container {
+            flex-grow: 1;
+            position: relative;
+            background-color: var(--surface-color);
+            overflow: hidden;
+            cursor: grab;
+        }
+
+        #container.dragging {
+            cursor: grabbing;
+        }
+
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        .selection-bar {
+            position: absolute;
+            top: 12px;
+            right: 16px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            z-index: 30;
+        }
+
+        .sel-info {
+            font-size: 11px;
+            color: #64748b;
+            margin-right: 4px;
+            font-weight: 500;
+        }
+
+        .sel-btn {
+            font-family: var(--font-family);
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            padding: 3px 9px;
+            border-radius: 4px;
+            border: 1px solid #cbd5e1;
+            background: rgba(248, 250, 252, 0.92);
+            color: #475569;
+            cursor: pointer;
+            transition: background 0.12s, border-color 0.12s, color 0.12s;
+        }
+
+        .sel-btn:hover {
+            background: #e2e8f0;
+            border-color: #94a3b8;
+            color: #0f172a;
+        }
+
+        .controls-toolbar {
+            position: absolute;
+            bottom: 16px;
+            right: 16px;
+            display: flex;
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(8px);
+            padding: 5px 8px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            z-index: 30;
+        }
+
+        .btn-tool {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            color: #334155;
+            font-size: 13px;
+            font-weight: 700;
+            min-width: 28px;
+            height: 28px;
+            padding: 0 8px;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s ease;
+        }
+
+        .btn-tool:hover {
+            background: #f1f5f9;
+            color: #0f172a;
+            border-color: #94a3b8;
+        }
+
+        .btn-tool:active {
+            background: #e2e8f0;
+            transform: scale(0.96);
+        }
+
+        .zoom-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: #64748b;
+            align-self: center;
+            min-width: 44px;
+            text-align: center;
+        }
+
+        .tooltip {
+            position: absolute;
+            pointer-events: none;
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(6px);
+            color: #ffffff;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.25);
+            opacity: 0;
+            transition: opacity 0.1s ease-out;
+            z-index: 40;
+            max-width: 320px;
+            line-height: 1.4;
+        }
+
+        .tooltip-row {
+            font-weight: 700;
+            font-size: 13px;
+            color: #ffffff;
+            white-space: normal;
+            word-break: break-word;
+            line-height: 1.35;
+        }
+
+        .tooltip-col {
+            color: #94a3b8;
+            font-size: 11px;
+            margin-bottom: 4px;
+            white-space: normal;
+            word-break: break-word;
+            line-height: 1.35;
+        }
+
+        .tooltip-val {
+            font-size: 14px;
+            font-weight: 700;
+            color: #60a5fa;
+        }
+
+        .tooltip-count {
+            font-size: 11px;
+            color: #cbd5e1;
+            margin-top: 2px;
+        }
+
+        .tooltip-state {
+            font-size: 10px;
+            font-weight: 600;
+            color: #fb923c;
+            margin-top: 3px;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div class="selection-bar" id="selectionBar" style="display: none;">
+            <span class="sel-info" id="selInfo"></span>
+            <button class="sel-btn" id="btnAll" type="button">ALL</button>
+            <button class="sel-btn" id="btnNone" type="button">NONE</button>
+        </div>
+        <canvas id="matrixCanvas"></canvas>
+        <div class="controls-toolbar">
+            <button class="btn-tool" id="btnZoomIn" title="Zoom In">+</button>
+            <span class="zoom-label" id="lblZoom">100%</span>
+            <button class="btn-tool" id="btnZoomOut" title="Zoom Out">&minus;</button>
+            <button class="btn-tool" id="btnFit" title="Fit to Screen">Fit</button>
+            <button class="btn-tool" id="btnReset" title="Reset (100%)">&#x21bb;</button>
+        </div>
+        <div class="tooltip" id="tooltip">
+            <div class="tooltip-row" id="ttRow"></div>
+            <div class="tooltip-col" id="ttCol"></div>
+            <div class="tooltip-val" id="ttVal"></div>
+            <div class="tooltip-count" id="ttCount"></div>
+            <div class="tooltip-state" id="ttState" style="display: none;"></div>
+        </div>
+    </div>
+
+    <script>
+        const container = document.getElementById('container');
+        const canvas = document.getElementById('matrixCanvas');
+        const ctx = canvas.getContext('2d');
+
+        if (!ctx.roundRect) {
+            ctx.roundRect = function(x, y, w, h, radii) {
+                let r = typeof radii === 'number' ? radii : (Array.isArray(radii) ? radii[0] : 0);
+                r = Math.min(r, w / 2, h / 2);
+                this.moveTo(x + r, y);
+                this.arcTo(x + w, y, x + w, y + h, r);
+                this.arcTo(x + w, y + h, x, y + h, r);
+                this.arcTo(x, y + h, x, y, r);
+                this.arcTo(x, y, x + w, y, r);
+                this.closePath();
+            };
+        }
+
+        const tooltip = document.getElementById('tooltip');
+        const ttRow = document.getElementById('ttRow');
+        const ttCol = document.getElementById('ttCol');
+        const ttVal = document.getElementById('ttVal');
+        const ttCount = document.getElementById('ttCount');
+        const ttState = document.getElementById('ttState');
+        const lblZoom = document.getElementById('lblZoom');
+        const selectionBar = document.getElementById('selectionBar');
+        const selInfo = document.getElementById('selInfo');
+        const btnAll = document.getElementById('btnAll');
+        const btnNone = document.getElementById('btnNone');
+
+        let rawData = null;
+        let scale = 1.0;
+        let panX = 0;
+        let panY = 0;
+        let isDragging = false;
+        let dragStartX = 0;
+        let dragStartY = 0;
+        let mouseDownClientX = 0;
+        let mouseDownClientY = 0;
+        let dpr = window.devicePixelRatio || 1;
+
+        let hoveredRow = -1;
+        let hoveredCol = -1;
+        let selectedCells = new Set();
+
+        const BASE_CELL_W = 48;
+        const BASE_CELL_H = 30;
+
+        function cellKey(r, c) {
+            return r + ',' + c;
+        }
+
+        function isCellActive(r, c) {
+            if (!rawData || !rawData.matrix || !rawData.matrix[r]) return false;
+            return (rawData.matrix[r][c] || 0) > 0.0001;
+        }
+
+        function notifySelection() {
+            const arr = [];
+            selectedCells.forEach(function(k) {
+                const parts = k.split(',');
+                arr.push([parseInt(parts[0], 10), parseInt(parts[1], 10)]);
+            });
+            const payload = encodeURIComponent(JSON.stringify(arr));
+            window.location.href = 'bridge://selection?cells=' + payload;
+        }
+
+        function updateSelectionBar() {
+            const hasMatrix = rawData && rawData.rows && rawData.rows.length > 0 && rawData.cols && rawData.cols.length > 0;
+            selectionBar.style.display = hasMatrix ? 'flex' : 'none';
+            if (!hasMatrix) return;
+            const cnt = selectedCells.size;
+            selInfo.textContent = cnt > 0 ? (cnt + ' selected') : '';
+        }
+
+        btnAll.addEventListener('click', function(e) {
+            e.stopPropagation();
+            if (!rawData || !rawData.rows || !rawData.cols) return;
+            selectedCells = new Set();
+            for (let r = 0; r < rawData.rows.length; r++) {
+                for (let c = 0; c < rawData.cols.length; c++) {
+                    if (isCellActive(r, c)) {
+                        selectedCells.add(cellKey(r, c));
+                    }
+                }
+            }
+            updateSelectionBar();
+            render();
+            notifySelection();
+        });
+
+        btnNone.addEventListener('click', function(e) {
+            e.stopPropagation();
+            selectedCells = new Set();
+            updateSelectionBar();
+            render();
+            notifySelection();
+        });
+
+        function isRowFullySelected(r) {
+            if (!rawData || !rawData.cols) return false;
+            let active = 0;
+            for (let c = 0; c < rawData.cols.length; c++) {
+                if (isCellActive(r, c)) {
+                    active++;
+                    if (!selectedCells.has(cellKey(r, c))) return false;
+                }
+            }
+            return active > 0;
+        }
+
+        function isColFullySelected(c) {
+            if (!rawData || !rawData.rows) return false;
+            let active = 0;
+            for (let r = 0; r < rawData.rows.length; r++) {
+                if (isCellActive(r, c)) {
+                    active++;
+                    if (!selectedCells.has(cellKey(r, c))) return false;
+                }
+            }
+            return active > 0;
+        }
+
+        function toggleRowSelection(r) {
+            const activeKeys = [];
+            for (let c = 0; c < rawData.cols.length; c++) {
+                if (isCellActive(r, c)) {
+                    activeKeys.push(cellKey(r, c));
+                }
+            }
+            if (activeKeys.length === 0) return;
+            const allSelected = activeKeys.every(function(k) { return selectedCells.has(k); });
+            if (allSelected) {
+                activeKeys.forEach(function(k) { selectedCells.delete(k); });
+            } else {
+                activeKeys.forEach(function(k) { selectedCells.add(k); });
+            }
+            updateSelectionBar();
+            render();
+            notifySelection();
+        }
+
+        function toggleColSelection(c) {
+            const activeKeys = [];
+            for (let r = 0; r < rawData.rows.length; r++) {
+                if (isCellActive(r, c)) {
+                    activeKeys.push(cellKey(r, c));
+                }
+            }
+            if (activeKeys.length === 0) return;
+            const allSelected = activeKeys.every(function(k) { return selectedCells.has(k); });
+            if (allSelected) {
+                activeKeys.forEach(function(k) { selectedCells.delete(k); });
+            } else {
+                activeKeys.forEach(function(k) { selectedCells.add(k); });
+            }
+            updateSelectionBar();
+            render();
+            notifySelection();
+        }
+
+        function getHeaderMetrics() {
+            if (!rawData || !rawData.rows || rawData.rows.length === 0) {
+                return { marginLeft: 180, marginTop: 130 };
+            }
+            ctx.font = '12px ' + getComputedStyle(document.body).fontFamily;
+            let maxW = 120;
+            rawData.rows.forEach(r => {
+                const w = ctx.measureText(r.name || '').width;
+                if (w > maxW) maxW = w;
+            });
+            const marginLeft = Math.max(160, Math.min(320, maxW + 28));
+            return { marginLeft: marginLeft, marginTop: 130 };
+        }
+
+        function resize() {
+            dpr = window.devicePixelRatio || 1;
+            const rect = container.getBoundingClientRect();
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            canvas.style.width = rect.width + 'px';
+            canvas.style.height = rect.height + 'px';
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            render();
+        }
+
+        window.addEventListener('resize', resize);
+
+        window.updateMatrix = function(data) {
+            rawData = data;
+            selectedCells = new Set();
+            if (data && Array.isArray(data.selected_cells)) {
+                data.selected_cells.forEach(function(pair) {
+                    if (Array.isArray(pair) && pair.length === 2) {
+                        selectedCells.add(cellKey(pair[0], pair[1]));
+                    }
+                });
+            }
+            updateSelectionBar();
+            render();
+        };
+
+        function getCellColor(ratio) {
+            const clamped = Math.max(0, Math.min(1, ratio));
+            const r = Math.round(239 - clamped * (239 - 30));
+            const g = Math.round(246 - clamped * (246 - 64));
+            const b = Math.round(255 - clamped * (255 - 175));
+            return `rgb(${r}, ${g}, ${b})`;
+        }
+
+        function render() {
+            const rect = container.getBoundingClientRect();
+            const width = rect.width;
+            const height = rect.height;
+
+            ctx.clearRect(0, 0, width, height);
+
+            if (!rawData || !rawData.rows || rawData.rows.length === 0 || !rawData.cols || rawData.cols.length === 0) {
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '15px ' + getComputedStyle(document.body).fontFamily;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('Connect a Corpus to build cross-tabulation matrix.', width / 2, height / 2);
+                return;
+            }
+
+            const rows = rawData.rows;
+            const cols = rawData.cols;
+            const matrix = rawData.matrix || [];
+            const metricMode = rawData.metric_mode || 'COUNT';
+            const maxVal = rawData.max_val > 0 ? rawData.max_val : 1.0;
+
+            const nRows = rows.length;
+            const nCols = cols.length;
+            const hasSelection = selectedCells.size > 0;
+
+            const { marginLeft, marginTop } = getHeaderMetrics();
+
+            const cellW = BASE_CELL_W * scale;
+            const cellH = BASE_CELL_H * scale;
+
+            ctx.save();
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(marginLeft, marginTop, width - marginLeft, height - marginTop);
+            ctx.clip();
+
+            ctx.font = `${Math.max(8, Math.min(13, 10 * scale))}px ` + getComputedStyle(document.body).fontFamily;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            for (let r = 0; r < nRows; r++) {
+                const cellY = marginTop + panY + r * cellH;
+                if (cellY + cellH < marginTop || cellY > height) continue;
+
+                for (let c = 0; c < nCols; c++) {
+                    const cellX = marginLeft + panX + c * cellW;
+                    if (cellX + cellW < marginLeft || cellX > width) continue;
+
+                    const val = (matrix[r] && matrix[r][c] !== undefined) ? matrix[r][c] : 0.0;
+                    const ratio = val / maxVal;
+                    const isHovered = (r === hoveredRow && c === hoveredCol);
+                    const isCrosshair = (r === hoveredRow || c === hoveredCol);
+                    const isSelected = selectedCells.has(cellKey(r, c));
+
+                    ctx.globalAlpha = (hasSelection && !isSelected && !isHovered && val > 0.0001) ? 0.28 : 1.0;
+
+                    if (val <= 0.0001) {
+                        ctx.fillStyle = isCrosshair ? '#f1f5f9' : '#f8fafc';
+                    } else {
+                        ctx.fillStyle = getCellColor(ratio);
+                    }
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.roundRect(cellX + 1, cellY + 1, cellW - 2, cellH - 2, 3 * scale);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    if (val > 0.001 && cellH >= 12) {
+                        ctx.fillStyle = ratio > 0.55 ? '#ffffff' : '#1e293b';
+                        let disp = '';
+                        if (metricMode.includes('NORM')) {
+                            disp = Math.round(val) + '%';
+                        } else if (val < 10) {
+                            disp = val.toFixed(1);
+                        } else {
+                            disp = Math.round(val).toString();
+                        }
+                        ctx.fillText(disp, cellX + cellW / 2, cellY + cellH / 2);
+                    }
+
+                    ctx.globalAlpha = 1.0;
+
+                    if (isSelected) {
+                        ctx.strokeStyle = '#ea580c';
+                        ctx.lineWidth = 2.5;
+                        ctx.beginPath();
+                        ctx.roundRect(cellX + 1.5, cellY + 1.5, cellW - 3, cellH - 3, 3 * scale);
+                        ctx.stroke();
+                    } else if (isHovered) {
+                        ctx.strokeStyle = '#2563eb';
+                        ctx.lineWidth = 2.5;
+                        ctx.beginPath();
+                        ctx.roundRect(cellX + 1, cellY + 1, cellW - 2, cellH - 2, 3 * scale);
+                        ctx.stroke();
+                    } else if (isCrosshair) {
+                        ctx.strokeStyle = '#cbd5e1';
+                        ctx.lineWidth = 1.2;
+                        ctx.beginPath();
+                        ctx.roundRect(cellX + 1, cellY + 1, cellW - 2, cellH - 2, 3 * scale);
+                        ctx.stroke();
+                    }
+                }
+            }
+            ctx.restore();
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(marginLeft, 0, width - marginLeft, marginTop);
+            ctx.clip();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(marginLeft, 0, width - marginLeft, marginTop);
+
+            for (let c = 0; c < nCols; c++) {
+                const cellX = marginLeft + panX + c * cellW;
+                if (cellX + cellW < marginLeft || cellX > width) continue;
+
+                const isHovered = (c === hoveredCol);
+                const isColSel = isColFullySelected(c);
+                ctx.save();
+                ctx.translate(cellX + cellW / 2, marginTop - 10);
+                ctx.rotate(-45 * Math.PI / 180);
+
+                ctx.font = ((isHovered || isColSel) ? 'bold ' : '') + `${Math.max(10, Math.min(13, 11 * Math.min(1.2, scale)))}px ` + getComputedStyle(document.body).fontFamily;
+                ctx.fillStyle = isColSel ? '#ea580c' : (isHovered ? '#1e293b' : '#64748b');
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'middle';
+
+                const name = cols[c].name || '';
+                ctx.fillText(name, 0, 0);
+                ctx.restore();
+            }
+            ctx.restore();
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, marginTop, marginLeft, height - marginTop);
+            ctx.clip();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, marginTop, marginLeft, height - marginTop);
+
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+
+            for (let r = 0; r < nRows; r++) {
+                const cellY = marginTop + panY + r * cellH;
+                if (cellY + cellH < marginTop || cellY > height) continue;
+
+                const isHovered = (r === hoveredRow);
+                const isRowSel = isRowFullySelected(r);
+                ctx.font = ((isHovered || isRowSel) ? 'bold ' : '') + `${Math.max(10, Math.min(13, 11 * Math.min(1.2, scale)))}px ` + getComputedStyle(document.body).fontFamily;
+                ctx.fillStyle = isRowSel ? '#ea580c' : (isHovered ? '#1e293b' : '#475569');
+
+                const name = rows[r].name || '';
+                ctx.fillText(name, marginLeft - 14, cellY + cellH / 2);
+            }
+            ctx.restore();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, marginLeft, marginTop);
+
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(marginLeft, 0);
+            ctx.lineTo(marginLeft, height);
+            ctx.moveTo(0, marginTop);
+            ctx.lineTo(width, marginTop);
+            ctx.stroke();
+
+            ctx.restore();
+            lblZoom.innerText = Math.round(scale * 100) + '%';
+        }
+
+        function setZoom(newScale, focalX, focalY) {
+            const clamped = Math.max(0.4, Math.min(3.0, newScale));
+            if (clamped === scale) return;
+
+            const rect = container.getBoundingClientRect();
+            const { marginLeft, marginTop } = getHeaderMetrics();
+            const fx = focalX !== undefined ? focalX : rect.width / 2;
+            const fy = focalY !== undefined ? focalY : rect.height / 2;
+
+            const matrixPointX = (fx - marginLeft - panX) / scale;
+            const matrixPointY = (fy - marginTop - panY) / scale;
+
+            scale = clamped;
+            panX = fx - marginLeft - matrixPointX * scale;
+            panY = fy - marginTop - matrixPointY * scale;
+
+            render();
+        }
+
+        function fitToView() {
+            if (!rawData || !rawData.rows || rawData.rows.length === 0) return;
+            const rect = container.getBoundingClientRect();
+            const { marginLeft, marginTop } = getHeaderMetrics();
+
+            const availableW = rect.width - marginLeft - 40;
+            const availableH = rect.height - marginTop - 40;
+
+            const neededW = rawData.cols.length * BASE_CELL_W;
+            const neededH = rawData.rows.length * BASE_CELL_H;
+
+            const scaleX = availableW / neededW;
+            const scaleY = availableH / neededH;
+            const fitScale = Math.max(0.4, Math.min(1.5, Math.min(scaleX, scaleY)));
+
+            scale = fitScale;
+            panX = 0;
+            panY = 0;
+            render();
+        }
+
+        function resetView() {
+            scale = 1.0;
+            panX = 0;
+            panY = 0;
+            render();
+        }
+
+        document.getElementById('btnZoomIn').addEventListener('click', (e) => { e.stopPropagation(); setZoom(scale * 1.25); });
+        document.getElementById('btnZoomOut').addEventListener('click', (e) => { e.stopPropagation(); setZoom(scale / 1.25); });
+        document.getElementById('btnFit').addEventListener('click', (e) => { e.stopPropagation(); fitToView(); });
+        document.getElementById('btnReset').addEventListener('click', (e) => { e.stopPropagation(); resetView(); });
+
+        container.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const rect = container.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+            setZoom(scale * factor, mouseX, mouseY);
+        }, { passive: false });
+
+        container.addEventListener('mousedown', (e) => {
+            if (e.target.closest && (e.target.closest('.controls-toolbar') || e.target.closest('#selectionBar'))) {
+                return;
+            }
+            if (e.button === 0) {
+                isDragging = true;
+                dragStartX = e.clientX - panX;
+                dragStartY = e.clientY - panY;
+                mouseDownClientX = e.clientX;
+                mouseDownClientY = e.clientY;
+                container.classList.add('dragging');
+            }
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            const rect = container.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            if (isDragging) {
+                const moved = Math.hypot(e.clientX - mouseDownClientX, e.clientY - mouseDownClientY);
+                if (moved >= 4) {
+                    panX = e.clientX - dragStartX;
+                    panY = e.clientY - dragStartY;
+                    tooltip.style.opacity = '0';
+                    render();
+                }
+                return;
+            }
+
+            if (!rawData || !rawData.rows || rawData.rows.length === 0) return;
+
+            const { marginLeft, marginTop } = getHeaderMetrics();
+            const cellW = BASE_CELL_W * scale;
+            const cellH = BASE_CELL_H * scale;
+
+            let prevR = hoveredRow;
+            let prevC = hoveredCol;
+
+            if (x >= marginLeft && y >= marginTop) {
+                const c = Math.floor((x - marginLeft - panX) / cellW);
+                const r = Math.floor((y - marginTop - panY) / cellH);
+
+                if (r >= 0 && r < rawData.rows.length && c >= 0 && c < rawData.cols.length) {
+                    hoveredRow = r;
+                    hoveredCol = c;
+                } else {
+                    hoveredRow = -1;
+                    hoveredCol = -1;
+                }
+            } else if (x >= marginLeft && y < marginTop) {
+                const c = Math.floor((x - marginLeft - panX) / cellW);
+                if (c >= 0 && c < rawData.cols.length) {
+                    hoveredRow = -1;
+                    hoveredCol = c;
+                } else {
+                    hoveredRow = -1;
+                    hoveredCol = -1;
+                }
+            } else if (x < marginLeft && y >= marginTop) {
+                const r = Math.floor((y - marginTop - panY) / cellH);
+                if (r >= 0 && r < rawData.rows.length) {
+                    hoveredRow = r;
+                    hoveredCol = -1;
+                } else {
+                    hoveredRow = -1;
+                    hoveredCol = -1;
+                }
+            } else {
+                hoveredRow = -1;
+                hoveredCol = -1;
+            }
+
+            if (hoveredRow !== prevR || hoveredCol !== prevC) {
+                render();
+            }
+
+            if (hoveredRow >= 0 && hoveredCol >= 0) {
+                const rItem = rawData.rows[hoveredRow];
+                const cItem = rawData.cols[hoveredCol];
+                const val = (rawData.matrix[hoveredRow] && rawData.matrix[hoveredRow][hoveredCol] !== undefined)
+                    ? rawData.matrix[hoveredRow][hoveredCol] : 0.0;
+                const metricMode = rawData.metric_mode || 'COUNT';
+
+                ttRow.innerText = rItem.name || 'Row';
+                ttCol.innerText = '× ' + (cItem.name || 'Col');
+                ttVal.innerText = 'Value: ' + (metricMode.includes('NORM') ? val.toFixed(1) + '%' : val.toFixed(1));
+
+                if (rawData.raw_counts && rawData.raw_counts[hoveredRow] && rawData.raw_counts[hoveredRow][hoveredCol] !== undefined) {
+                    const cnt = rawData.raw_counts[hoveredRow][hoveredCol];
+                    ttCount.innerText = 'Articles: ' + cnt;
+                    ttCount.style.display = 'block';
+                } else {
+                    ttCount.style.display = 'none';
+                }
+
+                if (selectedCells.has(cellKey(hoveredRow, hoveredCol))) {
+                    ttState.innerText = 'Selected (click to deselect)';
+                    ttState.style.display = 'block';
+                } else {
+                    ttState.style.display = 'none';
+                }
+
+                tooltip.style.opacity = '1';
+                const ttRect = tooltip.getBoundingClientRect();
+                let left = e.clientX + 14;
+                let top = e.clientY + 14;
+                if (left + ttRect.width > window.innerWidth - 10) {
+                    left = e.clientX - ttRect.width - 14;
+                }
+                if (left < 10) left = 10;
+                if (top + ttRect.height > window.innerHeight - 10) {
+                    top = e.clientY - ttRect.height - 14;
+                }
+                if (top < 10) top = 10;
+                tooltip.style.left = left + 'px';
+                tooltip.style.top = top + 'px';
+            } else {
+                tooltip.style.opacity = '0';
+            }
+        });
+
+        window.addEventListener('mouseup', (e) => {
+            if (!isDragging) return;
+            isDragging = false;
+            container.classList.remove('dragging');
+
+            const moved = Math.hypot(e.clientX - mouseDownClientX, e.clientY - mouseDownClientY);
+            if (moved >= 5 || !rawData || !rawData.rows || rawData.rows.length === 0) {
+                return;
+            }
+
+            const rect = container.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            const { marginLeft, marginTop } = getHeaderMetrics();
+            const cellW = BASE_CELL_W * scale;
+            const cellH = BASE_CELL_H * scale;
+
+            if (x >= marginLeft && y >= marginTop) {
+                const c = Math.floor((x - marginLeft - panX) / cellW);
+                const r = Math.floor((y - marginTop - panY) / cellH);
+                if (r >= 0 && r < rawData.rows.length && c >= 0 && c < rawData.cols.length && isCellActive(r, c)) {
+                    const k = cellKey(r, c);
+                    if (selectedCells.has(k)) {
+                        selectedCells.delete(k);
+                    } else {
+                        selectedCells.add(k);
+                    }
+                    updateSelectionBar();
+                    render();
+                    notifySelection();
+                }
+            } else if (x < marginLeft && y >= marginTop) {
+                const r = Math.floor((y - marginTop - panY) / cellH);
+                if (r >= 0 && r < rawData.rows.length) {
+                    toggleRowSelection(r);
+                }
+            } else if (x >= marginLeft && y < marginTop) {
+                const c = Math.floor((x - marginLeft - panX) / cellW);
+                if (c >= 0 && c < rawData.cols.length) {
+                    toggleColSelection(c);
+                }
+            }
+        });
+
+        container.addEventListener('mouseleave', () => {
+            hoveredRow = -1;
+            hoveredCol = -1;
+            tooltip.style.opacity = '0';
+            render();
+        });
+
+        resize();
+    </script>
+</body>
+</html>

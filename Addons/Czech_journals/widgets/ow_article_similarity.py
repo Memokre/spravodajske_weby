@@ -214,11 +214,7 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
         self._start_worker()
 
     def _clear_outputs(self):
-        if self.Outputs.selected_corpus:
-            self.Outputs.selected_corpus.send(None)
-        if self.Outputs.deduplicated_corpus:
-            self.Outputs.deduplicated_corpus.send(None)
-        self.Outputs.clusters_table.send(None)
+        super()._clear_outputs()
 
     def _start_worker(self):
         if self.corpus is None or len(self.corpus) == 0:

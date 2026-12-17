@@ -198,6 +198,8 @@ class OWCzechLemmatizer(CzechJournalsTwoColumnWidget):
             "do_lemma": self.do_lemma,
             "do_pos": self.do_pos,
             "lemmatize_mode": self.lemmatize_mode,
+            "is_multi": self.is_multi,
+            "num_threads": self.num_threads,
         }
 
     corpus_requirements = {"text": "required"}

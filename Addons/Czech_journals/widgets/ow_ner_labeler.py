@@ -183,7 +183,9 @@ class OWCzechNER(CzechJournalsTwoColumnWidget):
             "extract_org": self.extract_org,
             "extract_loc": self.extract_loc,
             "extract_misc": self.extract_misc,
-            "lemmatize_entities": self.lemmatize_entities
+            "lemmatize_entities": self.lemmatize_entities,
+            "is_multi": self.is_multi,
+            "num_threads": self.num_threads,
         }
 
     def update_model_status_ui(self):

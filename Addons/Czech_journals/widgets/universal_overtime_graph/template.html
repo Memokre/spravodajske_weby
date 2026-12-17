@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        :root {
+            --bg-color: #f8fafc;
+            --surface-color: #ffffff;
+            --border-color: #e2e8f0;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: var(--font-family);
+            background-color: var(--surface-color);
+            color: var(--text-main);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            user-select: none;
+        }
+
+        .canvas-container {
+            flex-grow: 1;
+            position: relative;
+            background-color: var(--surface-color);
+            padding: 16px;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+        }
+
+        .selection-bar {
+            position: absolute;
+            top: 10px;
+            right: 28px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            z-index: 25;
+        }
+
+        .sel-info {
+            font-size: 11px;
+            color: #64748b;
+            margin-right: 4px;
+            font-weight: 500;
+        }
+
+        .sel-btn {
+            font-family: var(--font-family);
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            padding: 3px 9px;
+            border-radius: 4px;
+            border: 1px solid #cbd5e1;
+            background: rgba(248, 250, 252, 0.92);
+            color: #475569;
+            cursor: pointer;
+            transition: background 0.12s, border-color 0.12s, color 0.12s;
+        }
+
+        .sel-btn:hover {
+            background: #e2e8f0;
+            border-color: #94a3b8;
+            color: #0f172a;
+        }
+
+        .tooltip {
+            position: absolute;
+            top: 0;
+            left: 0;
+            background-color: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(6px);
+            border: 1px solid var(--border-color);
+            padding: 12px;
+            border-radius: 8px;
+            box-shadow: 0 10px 20px -3px rgba(0,0,0,0.15), 0 4px 8px -4px rgba(0,0,0,0.1);
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.1s ease-out;
+            min-width: 220px;
+            max-width: 340px;
+            max-height: calc(100vh - 40px);
+            display: flex;
+            flex-direction: column;
+            z-index: 20;
+        }
+
+        .tooltip-header {
+            font-size: 13px;
+            font-weight: 700;
+            margin-bottom: 6px;
+            color: var(--text-main);
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .tooltip-total {
+            font-size: 11px;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        .tooltip-list {
+            list-style: none;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding-right: 4px;
+        }
+
+        .tooltip-list::-webkit-scrollbar { width: 4px; }
+        .tooltip-list::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+        .tooltip-item {
+            display: flex;
+            align-items: flex-start;
+            font-size: 11px;
+            justify-content: space-between;
+            padding: 3px 6px;
+            border-radius: 4px;
+            gap: 10px;
+        }
+
+        .tooltip-item.highlight {
+            background-color: #f1f5f9;
+            font-weight: 600;
+        }
+
+        .item-left {
+            display: flex;
+            align-items: flex-start;
+            gap: 6px;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .color-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            margin-top: 3px;
+        }
+
+        .item-name {
+            white-space: normal;
+            word-break: break-word;
+            line-height: 1.35;
+        }
+
+        .item-val {
+            font-weight: 600;
+            flex-shrink: 0;
+            color: var(--text-main);
+        }
+    </style>
+</head>
+<body>
+    <div class="canvas-container" id="container">
+        <div class="selection-bar" id="selectionBar" style="display: none;">
+            <span class="sel-info" id="selInfo"></span>
+            <button class="sel-btn" id="btnAll" type="button">ALL</button>
+            <button class="sel-btn" id="btnNone" type="button">NONE</button>
+        </div>
+        <canvas id="chartCanvas"></canvas>
+        <div class="tooltip" id="tooltip">
+            <div class="tooltip-header">
+                <span id="tooltip-time">Time</span>
+                <span class="tooltip-total" id="tooltip-total">Total: 0</span>
+            </div>
+            <ul class="tooltip-list" id="tooltip-list"></ul>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('chartCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('container');
+        const tooltip = document.getElementById('tooltip');
+        const tooltipTime = document.getElementById('tooltip-time');
+        const tooltipTotal = document.getElementById('tooltip-total');
+        const tooltipList = document.getElementById('tooltip-list');
+        const selectionBar = document.getElementById('selectionBar');
+        const selInfo = document.getElementById('selInfo');
+        const btnAll = document.getElementById('btnAll');
+        const btnNone = document.getElementById('btnNone');
+
+        let rawData = null;
+        let activeMode = 'daily';
+        let visualType = 'lines';
+        let highlightedTopic = null;
+        let hoverX = null;
+        let hoverY = null;
+        let selectedIndices = new Set();
+        let dpr = window.devicePixelRatio || 1;
+
+        function getPoints() {
+            if (!rawData) return [];
+            return rawData[activeMode] || [];
+        }
+
+        function getTopics() {
+            if (!rawData) return [];
+            return rawData.topics || [];
+        }
+
+        function isSelectableBucket(point) {
+            return point && ((point.article_count || 0) > 0 || (point.total || 0) > 0);
+        }
+
+        function notifySelection() {
+            const arr = Array.from(selectedIndices).sort(function(a, b) { return a - b; });
+            const payload = encodeURIComponent(JSON.stringify(arr));
+            window.location.href = 'bridge://selection?indices=' + payload;
+        }
+
+        function updateSelectionBar() {
+            const points = getPoints();
+            const hasPoints = points.length > 0 && getTopics().length > 0;
+            selectionBar.style.display = hasPoints ? 'flex' : 'none';
+            if (!hasPoints) return;
+            const cnt = selectedIndices.size;
+            selInfo.textContent = cnt > 0 ? (cnt + ' selected') : '';
+        }
+
+        btnAll.addEventListener('click', function(e) {
+            e.stopPropagation();
+            const points = getPoints();
+            selectedIndices = new Set();
+            for (let i = 0; i < points.length; i++) {
+                if (isSelectableBucket(points[i])) {
+                    selectedIndices.add(i);
+                }
+            }
+            updateSelectionBar();
+            render();
+            notifySelection();
+        });
+
+        btnNone.addEventListener('click', function(e) {
+            e.stopPropagation();
+            selectedIndices = new Set();
+            updateSelectionBar();
+            render();
+            notifySelection();
+        });
+
+        function resize() {
+            dpr = window.devicePixelRatio || 1;
+            const rect = container.getBoundingClientRect();
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            render();
+        }
+
+        window.addEventListener('resize', resize);
+
+        window.updateData = function(data, mode, vType, preSelected) {
+            rawData = data;
+            if (mode) activeMode = mode;
+            if (vType) visualType = vType;
+            if (Array.isArray(preSelected)) {
+                selectedIndices = new Set(preSelected);
+            }
+            updateSelectionBar();
+            render();
+        };
+
+        window.highlightTopic = function(topicId) {
+            highlightedTopic = (highlightedTopic === topicId) ? null : topicId;
+            render();
+        };
+
+        function getLayoutMetrics() {
+            const width = canvas.width / dpr;
+            const height = canvas.height / dpr;
+            const padding = { top: 34, right: 30, bottom: 52, left: 60 };
+            const chartW = width - padding.left - padding.right;
+            const chartH = height - padding.top - padding.bottom;
+            return { width, height, padding, chartW, chartH };
+        }
+
+        function findBucketIndexAt(x) {
+            const points = getPoints();
+            if (!points.length) return -1;
+            const { padding, chartW } = getLayoutMetrics();
+            if (x < padding.left || x > padding.left + chartW) return -1;
+            if (visualType === 'columns') {
+                const slotW = chartW / points.length;
+                return Math.min(points.length - 1, Math.max(0, Math.floor((x - padding.left) / slotW)));
+            }
+            const stepX = chartW / Math.max(1, points.length - 1);
+            return Math.min(points.length - 1, Math.max(0, Math.round((x - padding.left) / stepX)));
+        }
+
+        function render() {
+            const { width, height, padding, chartW, chartH } = getLayoutMetrics();
+            ctx.clearRect(0, 0, width, height);
+
+            const points = getPoints();
+            const topics = getTopics();
+
+            if (!points || points.length === 0 || !topics || topics.length === 0) {
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '14px ' + getComputedStyle(document.body).fontFamily;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('No timeline data available for current selection.', width / 2, height / 2);
+                return;
+            }
+
+            let maxVal = 0;
+            if (visualType === 'lines') {
+                points.forEach(p => {
+                    topics.forEach(t => {
+                        const v = p.values[t.id] || 0;
+                        if (v > maxVal) maxVal = v;
+                    });
+                });
+            } else {
+                points.forEach(p => {
+                    if (p.total > maxVal) maxVal = p.total;
+                });
+            }
+            if (maxVal <= 0) maxVal = 1;
+
+            ctx.strokeStyle = '#f1f5f9';
+            ctx.lineWidth = 1;
+            const yTicks = 5;
+            ctx.font = '10px ' + getComputedStyle(document.body).fontFamily;
+            ctx.fillStyle = '#94a3b8';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+
+            for (let i = 0; i <= yTicks; i++) {
+                const yVal = (maxVal / yTicks) * i;
+                const y = padding.top + chartH - (chartH / yTicks) * i;
+                ctx.beginPath();
+                ctx.moveTo(padding.left, y);
+                ctx.lineTo(padding.left + chartW, y);
+                ctx.stroke();
+                ctx.fillText(yVal.toFixed(yVal >= 10 ? 0 : 1), padding.left - 8, y);
+            }
+
+            const topicColors = {};
+            topics.forEach(t => topicColors[t.id] = t.color);
+            const hasDateSelection = selectedIndices.size > 0;
+
+            if (visualType === 'columns') {
+                const slotW = chartW / points.length;
+                const colW = Math.max(6, Math.min(slotW * 0.75, slotW - 6));
+                const colOffset = (slotW - colW) / 2;
+
+                for (let i = 0; i < points.length; i++) {
+                    if (selectedIndices.has(i)) {
+                        const slotX = padding.left + i * slotW;
+                        ctx.fillStyle = 'rgba(37, 99, 235, 0.08)';
+                        ctx.fillRect(slotX, padding.top, slotW, chartH);
+                    }
+                }
+
+                let hoveredTopic = null;
+                const colBases = new Array(points.length).fill(0);
+
+                topics.forEach(t => {
+                    const tid = t.id;
+                    const isTopicDimmed = highlightedTopic && highlightedTopic !== tid;
+                    const baseColor = topicColors[tid] || '#94a3b8';
+
+                    for (let i = 0; i < points.length; i++) {
+                        const val = points[i].values[tid] || 0;
+                        if (val <= 0.0001) continue;
+
+                        const x = padding.left + i * slotW + colOffset;
+                        const currentBase = colBases[i];
+                        const y = padding.top + chartH - ((currentBase + val) / maxVal) * chartH;
+                        const h = (val / maxVal) * chartH;
+                        const isColSelected = selectedIndices.has(i);
+                        const isColDimmed = hasDateSelection && !isColSelected;
+
+                        const isSegHovered = (
+                            hoverX !== null &&
+                            hoverY !== null &&
+                            hoverX >= x &&
+                            hoverX <= x + colW &&
+                            hoverY >= y &&
+                            hoverY <= y + h
+                        );
+                        if (isSegHovered) {
+                            hoveredTopic = t;
+                        }
+
+                        ctx.fillStyle = baseColor;
+                        if (isTopicDimmed) {
+                            ctx.globalAlpha = 0.15;
+                        } else if (isColDimmed) {
+                            ctx.globalAlpha = 0.30;
+                        } else {
+                            ctx.globalAlpha = isSegHovered ? 1.0 : 0.92;
+                        }
+                        ctx.fillRect(x, y, colW, h);
+
+                        ctx.strokeStyle = isSegHovered ? '#0f172a' : '#ffffff';
+                        ctx.lineWidth = isSegHovered ? 1.8 : 1;
+                        ctx.globalAlpha = (isTopicDimmed || isColDimmed) ? 0.25 : 0.85;
+                        ctx.strokeRect(x, y, colW, h);
+
+                        colBases[i] += val;
+                    }
+                });
+
+                ctx.globalAlpha = 1.0;
+
+                for (let i = 0; i < points.length; i++) {
+                    if (selectedIndices.has(i)) {
+                        const x = padding.left + i * slotW + colOffset;
+                        ctx.fillStyle = '#0f172a';
+                        ctx.fillRect(x, padding.top + chartH - 4, colW, 4);
+                    }
+                }
+
+                ctx.font = '10px ' + getComputedStyle(document.body).fontFamily;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+
+                const maxLabels = Math.floor(chartW / 80);
+                const labelInterval = Math.max(1, Math.ceil(points.length / maxLabels));
+
+                for (let i = 0; i < points.length; i += labelInterval) {
+                    const x = padding.left + i * slotW + slotW / 2;
+                    const isSel = selectedIndices.has(i);
+                    ctx.fillStyle = isSel ? '#0f172a' : '#64748b';
+                    ctx.font = (isSel ? 'bold ' : '') + '10px ' + getComputedStyle(document.body).fontFamily;
+                    const label = points[i].time || '';
+                    const lines = label.split('\n');
+                    lines.forEach((line, lineIdx) => {
+                        ctx.fillText(line, x, padding.top + chartH + 10 + lineIdx * 12);
+                    });
+                }
+
+                if (hoverX !== null && hoverX >= padding.left && hoverX <= padding.left + chartW && hoveredTopic !== null) {
+                    const hoverIdx = findBucketIndexAt(hoverX);
+                    const highlightSlotX = padding.left + hoverIdx * slotW;
+
+                    ctx.fillStyle = 'rgba(148, 163, 184, 0.12)';
+                    ctx.fillRect(highlightSlotX, padding.top, slotW, chartH);
+
+                    const snapX = highlightSlotX + slotW / 2;
+                    updateTooltipContent(points[hoverIdx], topics, snapX, hoverY, selectedIndices.has(hoverIdx), hoveredTopic);
+                } else {
+                    tooltip.style.opacity = '0';
+                }
+
+            } else if (visualType === 'lines') {
+                const stepX = chartW / Math.max(1, points.length - 1);
+                const bandW = Math.max(10, stepX * 0.55);
+
+                for (let i = 0; i < points.length; i++) {
+                    if (selectedIndices.has(i)) {
+                        const cx = padding.left + i * stepX;
+                        ctx.fillStyle = 'rgba(37, 99, 235, 0.12)';
+                        ctx.fillRect(cx - bandW / 2, padding.top, bandW, chartH);
+                    }
+                }
+
+                let hoveredTopic = null;
+                let hoverIdxForLine = -1;
+                if (hoverX !== null && hoverX >= padding.left && hoverX <= padding.left + chartW) {
+                    hoverIdxForLine = findBucketIndexAt(hoverX);
+                    if (hoverIdxForLine >= 0 && hoverY !== null) {
+                        let bestDist = 26;
+                        topics.forEach(t => {
+                            const v = points[hoverIdxForLine].values[t.id] || 0;
+                            const py = padding.top + chartH - (v / maxVal) * chartH;
+                            const d = Math.abs(hoverY - py);
+                            if (d < bestDist) {
+                                bestDist = d;
+                                hoveredTopic = t;
+                            }
+                        });
+                    }
+                }
+
+                topics.forEach(t => {
+                    const tid = t.id;
+                    const baseColor = topicColors[tid] || '#94a3b8';
+                    const isActive = (hoveredTopic && hoveredTopic.id === tid) || (highlightedTopic === tid);
+                    const isDimmed = (hoveredTopic && hoveredTopic.id !== tid) || (!hoveredTopic && highlightedTopic && highlightedTopic !== tid);
+
+                    ctx.beginPath();
+                    for (let i = 0; i < points.length; i++) {
+                        const x = padding.left + i * stepX;
+                        const val = points[i].values[tid] || 0;
+                        const y = padding.top + chartH - (val / maxVal) * chartH;
+                        if (i === 0) ctx.moveTo(x, y);
+                        else ctx.lineTo(x, y);
+                    }
+                    ctx.strokeStyle = baseColor;
+                    ctx.lineWidth = isActive ? 3.2 : 1.8;
+                    ctx.globalAlpha = isDimmed ? 0.18 : (isActive ? 1.0 : 0.85);
+                    ctx.stroke();
+
+                    if (isActive && hoverIdxForLine >= 0) {
+                        const hx = padding.left + hoverIdxForLine * stepX;
+                        const hv = points[hoverIdxForLine].values[tid] || 0;
+                        const hy = padding.top + chartH - (hv / maxVal) * chartH;
+                        ctx.fillStyle = baseColor;
+                        ctx.beginPath();
+                        ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.strokeStyle = '#ffffff';
+                        ctx.lineWidth = 1.5;
+                        ctx.stroke();
+                    }
+                });
+
+                ctx.globalAlpha = 1.0;
+
+                for (let i = 0; i < points.length; i++) {
+                    if (selectedIndices.has(i)) {
+                        const cx = padding.left + i * stepX;
+                        ctx.strokeStyle = '#1d4ed8';
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(cx, padding.top);
+                        ctx.lineTo(cx, padding.top + chartH);
+                        ctx.stroke();
+                    }
+                }
+
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+
+                const maxLabels = Math.floor(chartW / 80);
+                const labelInterval = Math.max(1, Math.ceil(points.length / maxLabels));
+
+                for (let i = 0; i < points.length; i += labelInterval) {
+                    const x = padding.left + i * stepX;
+                    const isSel = selectedIndices.has(i);
+                    ctx.fillStyle = isSel ? '#0f172a' : '#64748b';
+                    ctx.font = (isSel ? 'bold ' : '') + '10px ' + getComputedStyle(document.body).fontFamily;
+                    const label = points[i].time || '';
+                    const lines = label.split('\n');
+                    lines.forEach((line, lineIdx) => {
+                        ctx.fillText(line, x, padding.top + chartH + 10 + lineIdx * 12);
+                    });
+                }
+
+                if (hoverX !== null && hoverX >= padding.left && hoverX <= padding.left + chartW && hoveredTopic !== null) {
+                    const snapX = padding.left + hoverIdxForLine * stepX;
+                    ctx.strokeStyle = '#334155';
+                    ctx.lineWidth = 1;
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(snapX, padding.top);
+                    ctx.lineTo(snapX, padding.top + chartH);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    updateTooltipContent(points[hoverIdxForLine], topics, snapX, hoverY, selectedIndices.has(hoverIdxForLine), hoveredTopic);
+                } else {
+                    tooltip.style.opacity = '0';
+                }
+
+            } else {
+                const stepX = chartW / Math.max(1, points.length - 1);
+                const bandW = Math.max(10, stepX * 0.55);
+
+                for (let i = 0; i < points.length; i++) {
+                    if (selectedIndices.has(i)) {
+                        const cx = padding.left + i * stepX;
+                        ctx.fillStyle = 'rgba(37, 99, 235, 0.12)';
+                        ctx.fillRect(cx - bandW / 2, padding.top, bandW, chartH);
+                    }
+                }
+
+                let hoveredTopic = null;
+                let hoverIdxForLine = -1;
+                if (hoverX !== null && hoverX >= padding.left && hoverX <= padding.left + chartW) {
+                    hoverIdxForLine = findBucketIndexAt(hoverX);
+                }
+                let stackedBases = new Array(points.length).fill(0);
+
+                topics.forEach(t => {
+                    const tid = t.id;
+                    const isDimmed = highlightedTopic && highlightedTopic !== tid;
+                    const baseColor = topicColors[tid] || '#94a3b8';
+
+                    if (hoverIdxForLine >= 0 && hoverY !== null) {
+                        const hVal = points[hoverIdxForLine].values[tid] || 0;
+                        if (hVal > 0.0001) {
+                            const hBase = stackedBases[hoverIdxForLine];
+                            const yTop = padding.top + chartH - ((hBase + hVal) / maxVal) * chartH;
+                            const yBottom = padding.top + chartH - (hBase / maxVal) * chartH;
+                            if (hoverY >= yTop && hoverY <= yBottom) {
+                                hoveredTopic = t;
+                            }
+                        }
+                    }
+
+                    ctx.beginPath();
+                    for (let i = 0; i < points.length; i++) {
+                        const x = padding.left + i * stepX;
+                        const val = points[i].values[tid] || 0;
+                        const currentBase = stackedBases[i];
+                        const y = padding.top + chartH - ((currentBase + val) / maxVal) * chartH;
+
+                        if (i === 0) ctx.moveTo(x, y);
+                        else ctx.lineTo(x, y);
+                    }
+
+                    for (let i = points.length - 1; i >= 0; i--) {
+                        const x = padding.left + i * stepX;
+                        const currentBase = stackedBases[i];
+                        const y = padding.top + chartH - (currentBase / maxVal) * chartH;
+                        ctx.lineTo(x, y);
+                    }
+
+                    ctx.closePath();
+                    ctx.fillStyle = baseColor;
+                    ctx.globalAlpha = isDimmed ? 0.15 : 0.85;
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.2;
+                    ctx.globalAlpha = isDimmed ? 0.2 : 0.9;
+                    ctx.stroke();
+
+                    for (let i = 0; i < points.length; i++) {
+                        stackedBases[i] += points[i].values[tid] || 0;
+                    }
+                });
+
+                ctx.globalAlpha = 1.0;
+
+                for (let i = 0; i < points.length; i++) {
+                    if (selectedIndices.has(i)) {
+                        const cx = padding.left + i * stepX;
+                        ctx.strokeStyle = '#1d4ed8';
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(cx, padding.top);
+                        ctx.lineTo(cx, padding.top + chartH);
+                        ctx.stroke();
+                    }
+                }
+
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+
+                const maxLabels = Math.floor(chartW / 80);
+                const labelInterval = Math.max(1, Math.ceil(points.length / maxLabels));
+
+                for (let i = 0; i < points.length; i += labelInterval) {
+                    const x = padding.left + i * stepX;
+                    const isSel = selectedIndices.has(i);
+                    ctx.fillStyle = isSel ? '#0f172a' : '#64748b';
+                    ctx.font = (isSel ? 'bold ' : '') + '10px ' + getComputedStyle(document.body).fontFamily;
+                    const label = points[i].time || '';
+                    const lines = label.split('\n');
+                    lines.forEach((line, lineIdx) => {
+                        ctx.fillText(line, x, padding.top + chartH + 10 + lineIdx * 12);
+                    });
+                }
+
+                if (hoverX !== null && hoverX >= padding.left && hoverX <= padding.left + chartW && hoveredTopic !== null) {
+                    const hoverIdx = findBucketIndexAt(hoverX);
+                    const snapX = padding.left + hoverIdx * stepX;
+
+                    ctx.strokeStyle = '#334155';
+                    ctx.lineWidth = 1;
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(snapX, padding.top);
+                    ctx.lineTo(snapX, padding.top + chartH);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    updateTooltipContent(points[hoverIdx], topics, snapX, hoverY, selectedIndices.has(hoverIdx), hoveredTopic);
+                } else {
+                    tooltip.style.opacity = '0';
+                }
+            }
+        }
+
+        function updateTooltipContent(point, topics, x, y, isSelected, hoveredTopic) {
+            if (!point || !hoveredTopic) return;
+            const timeTxt = point.time ? point.time.replace('\n', ' ') : '';
+            tooltipTime.textContent = isSelected ? (timeTxt + ' [Selected]') : timeTxt;
+            const artCount = point.article_count !== undefined ? (' | Articles: ' + point.article_count) : '';
+            const trueTotal = point.true_total !== undefined ? point.true_total.toFixed(1) : point.total.toFixed(1);
+            tooltipTotal.textContent = 'Total: ' + trueTotal + artCount;
+
+            const val = point.values[hoveredTopic.id] || 0;
+            tooltipList.innerHTML = '';
+            const li = document.createElement('li');
+            li.className = 'tooltip-item highlight';
+            const valTxt = (val > 0 && val < 2) ? val.toFixed(2) : val.toFixed(1);
+            li.innerHTML = `
+                <div class="item-left">
+                    <span class="color-dot" style="background-color: ${hoveredTopic.color};"></span>
+                    <span class="item-name">${hoveredTopic.name}</span>
+                </div>
+                <span class="item-val">${valTxt}</span>
+            `;
+            tooltipList.appendChild(li);
+
+            tooltip.style.opacity = '1';
+            const tooltipRect = tooltip.getBoundingClientRect();
+            let left = x + 15;
+            let top = y - tooltipRect.height / 2;
+            if (left + tooltipRect.width > window.innerWidth - 10) {
+                left = x - tooltipRect.width - 15;
+            }
+            if (left < 10) left = 10;
+            if (top < 10) top = 10;
+            if (top + tooltipRect.height > window.innerHeight - 10) {
+                top = window.innerHeight - tooltipRect.height - 10;
+            }
+            tooltip.style.left = left + 'px';
+            tooltip.style.top = top + 'px';
+        }
+
+        container.addEventListener('click', e => {
+            if (e.target.closest && e.target.closest('#selectionBar')) return;
+            const rect = container.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const idx = findBucketIndexAt(x);
+            const points = getPoints();
+            if (idx < 0 || idx >= points.length) return;
+            if (!isSelectableBucket(points[idx])) return;
+
+            if (selectedIndices.has(idx)) {
+                selectedIndices.delete(idx);
+            } else {
+                selectedIndices.add(idx);
+            }
+            updateSelectionBar();
+            render();
+            notifySelection();
+        });
+
+        container.addEventListener('mousemove', e => {
+            const rect = container.getBoundingClientRect();
+            hoverX = e.clientX - rect.left;
+            hoverY = e.clientY - rect.top;
+            const idx = findBucketIndexAt(hoverX);
+            const points = getPoints();
+            canvas.style.cursor = (idx >= 0 && isSelectableBucket(points[idx])) ? 'pointer' : 'crosshair';
+            render();
+        });
+
+        container.addEventListener('mouseleave', () => {
+            hoverX = null;
+            hoverY = null;
+            canvas.style.cursor = 'crosshair';
+            render();
+        });
+
+        resize();
+    </script>
+</body>
+</html>

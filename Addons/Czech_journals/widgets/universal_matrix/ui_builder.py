@@ -131,8 +131,11 @@ def build_matrix_ui(widget):
     widget.vis_layout.setContentsMargins(0, 0, 0, 0)
 
     template_path = os.path.join(os.path.dirname(__file__), "template.html")
-    with open(template_path, "r", encoding="utf-8") as f:
-        html_content = f.read()
+    if os.path.exists(template_path):
+        with open(template_path, "r", encoding="utf-8") as f:
+            html_content = f.read()
+    else:
+        html_content = "<html><body><p>Template missing: template.html</p></body></html>"
 
     widget.webview = QWebEngineView()
     widget._page = BridgeWebPage(widget.webview, on_bridge_url=widget._handle_bridge_url)

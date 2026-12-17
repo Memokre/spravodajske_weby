@@ -38,6 +38,9 @@ site_knowledge.json
 
 # Local Scraper Assets & Dumps
 *.html
+!Addons/Czech_journals/widgets/universal_matrix/template.html
+!Addons/Czech_journals/widgets/universal_overtime_graph/template.html
+!Addons/Czech_journals/widgets/universal_distribution_diagram/template.html
 !Addons/Czech_journals/doc/html/*.html
 !Addons/Czech_journals/doc/html/widgets/*.html
 !doc/_build/html/*.html

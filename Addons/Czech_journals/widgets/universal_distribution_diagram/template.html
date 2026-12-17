@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        :root {
+            --bg-color: #ffffff;
+            --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: var(--font-family);
+            background-color: var(--bg-color);
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            user-select: none;
+        }
+
+        #container {
+            flex-grow: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        .selection-bar {
+            position: absolute;
+            top: 12px;
+            right: 32px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            z-index: 20;
+        }
+
+        .sel-info {
+            font-size: 11px;
+            color: #64748b;
+            margin-right: 4px;
+            font-weight: 500;
+        }
+
+        .sel-btn {
+            font-family: var(--font-family);
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            padding: 3px 9px;
+            border-radius: 4px;
+            border: 1px solid #cbd5e1;
+            background: rgba(248, 250, 252, 0.9);
+            color: #475569;
+            cursor: pointer;
+            transition: background 0.12s, border-color 0.12s, color 0.12s;
+        }
+
+        .sel-btn:hover {
+            background: #e2e8f0;
+            border-color: #94a3b8;
+            color: #0f172a;
+        }
+
+        .tooltip {
+            position: absolute;
+            pointer-events: none;
+            background: #ffffff;
+            color: #0f172a;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 10px 14px;
+            font-family: Arial, sans-serif;
+            font-size: 12px;
+            box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.12);
+            opacity: 0;
+            transition: opacity 0.1s ease-out;
+            z-index: 40;
+            max-width: 280px;
+            line-height: 1.5;
+        }
+
+        .tooltip-name {
+            font-weight: 700;
+            font-size: 13px;
+            color: #1e293b;
+            margin-bottom: 4px;
+            white-space: normal;
+            word-break: break-word;
+            line-height: 1.35;
+        }
+
+        .tooltip-color-dot {
+            display: inline-block;
+            font-size: 15px;
+            margin-right: 4px;
+            vertical-align: middle;
+        }
+
+        .tooltip-share {
+            color: #64748b;
+            font-size: 11px;
+            margin-bottom: 2px;
+        }
+
+        .tooltip-share b {
+            color: #0f172a;
+            font-size: 12px;
+        }
+
+        .tooltip-count {
+            color: #64748b;
+            font-size: 11px;
+        }
+
+        .tooltip-count b {
+            color: #0f172a;
+        }
+
+        .tooltip-state {
+            margin-top: 4px;
+            font-size: 10px;
+            font-weight: 600;
+            color: #2563eb;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div class="selection-bar" id="selectionBar" style="display: none;">
+            <span class="sel-info" id="selInfo"></span>
+            <button class="sel-btn" id="btnAll" type="button">ALL</button>
+            <button class="sel-btn" id="btnNone" type="button">NONE</button>
+        </div>
+        <canvas id="barCanvas"></canvas>
+        <div class="tooltip" id="tooltip">
+            <div class="tooltip-name" id="ttName"></div>
+            <div class="tooltip-share" id="ttShare"></div>
+            <div class="tooltip-count" id="ttCount"></div>
+            <div class="tooltip-state" id="ttState" style="display: none;"></div>
+        </div>
+    </div>
+
+    <script>
+        const container = document.getElementById('container');
+        const canvas = document.getElementById('barCanvas');
+        const ctx = canvas.getContext('2d');
+        const tooltip = document.getElementById('tooltip');
+        const ttName = document.getElementById('ttName');
+        const ttShare = document.getElementById('ttShare');
+        const ttCount = document.getElementById('ttCount');
+        const ttState = document.getElementById('ttState');
+        const selectionBar = document.getElementById('selectionBar');
+        const selInfo = document.getElementById('selInfo');
+        const btnAll = document.getElementById('btnAll');
+        const btnNone = document.getElementById('btnNone');
+
+        let rawData = null;
+        let dpr = window.devicePixelRatio || 1;
+        let hoveredIndex = -1;
+        let segmentRects = [];
+        let selectedNames = new Set();
+
+        const MARGIN = 32;
+        const BAR_HEIGHT = 84;
+        const CORNER_RADIUS = 10;
+
+        function notifySelection() {
+            const payload = encodeURIComponent(JSON.stringify(Array.from(selectedNames)));
+            window.location.href = 'bridge://selection?names=' + payload;
+        }
+
+        function updateSelectionBar() {
+            const hasSegments = rawData && rawData.segments && rawData.segments.length > 0;
+            selectionBar.style.display = hasSegments ? 'flex' : 'none';
+            if (!hasSegments) {
+                return;
+            }
+            const count = selectedNames.size;
+            selInfo.textContent = count > 0 ? (count + ' selected') : '';
+        }
+
+        btnAll.addEventListener('click', function(e) {
+            e.stopPropagation();
+            if (!rawData || !rawData.segments) return;
+            selectedNames = new Set(rawData.segments.map(function(s) { return s.name; }));
+            updateSelectionBar();
+            render();
+            notifySelection();
+        });
+
+        btnNone.addEventListener('click', function(e) {
+            e.stopPropagation();
+            selectedNames = new Set();
+            updateSelectionBar();
+            render();
+            notifySelection();
+        });
+
+        function resize() {
+            dpr = window.devicePixelRatio || 1;
+            const rect = container.getBoundingClientRect();
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            canvas.style.width = rect.width + 'px';
+            canvas.style.height = rect.height + 'px';
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            render();
+        }
+
+        window.addEventListener('resize', resize);
+
+        window.updateDistribution = function(data) {
+            rawData = data;
+            hoveredIndex = -1;
+            selectedNames = new Set(data && Array.isArray(data.selected) ? data.selected : []);
+            updateSelectionBar();
+            render();
+        };
+
+        window.setSelection = function(names) {
+            selectedNames = new Set(Array.isArray(names) ? names : []);
+            updateSelectionBar();
+            render();
+        };
+
+        function hexToRgba(hex, alpha) {
+            let h = hex.replace('#', '');
+            if (h.length === 3) {
+                h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+            }
+            const r = parseInt(h.substring(0, 2), 16);
+            const g = parseInt(h.substring(2, 4), 16);
+            const b = parseInt(h.substring(4, 6), 16);
+            return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+        }
+
+        function roundedRectPath(x, y, w, h, r) {
+            r = Math.min(r, w / 2, h / 2);
+            ctx.moveTo(x + r, y);
+            ctx.arcTo(x + w, y, x + w, y + h, r);
+            ctx.arcTo(x + w, y + h, x, y + h, r);
+            ctx.arcTo(x, y + h, x, y, r);
+            ctx.arcTo(x, y, x + w, y, r);
+            ctx.closePath();
+        }
+
+        function render() {
+            const rect = container.getBoundingClientRect();
+            const width = rect.width;
+            const height = rect.height;
+
+            ctx.clearRect(0, 0, width, height);
+            segmentRects = [];
+
+            if (!rawData || !rawData.segments || rawData.segments.length === 0) {
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '15px ' + getComputedStyle(document.body).fontFamily;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('No distribution data.', width / 2, height / 2);
+                return;
+            }
+
+            const segments = rawData.segments;
+            const title = rawData.title || '';
+            const containerWidth = width - 2 * MARGIN;
+            if (containerWidth <= 0) return;
+
+            const barY = Math.max(46, (height - BAR_HEIGHT) / 2);
+            const hasSelection = selectedNames.size > 0;
+
+            ctx.save();
+            ctx.beginPath();
+            roundedRectPath(MARGIN, barY, containerWidth, BAR_HEIGHT, CORNER_RADIUS);
+            ctx.clip();
+
+            let currentX = MARGIN;
+
+            for (let i = 0; i < segments.length; i++) {
+                const seg = segments[i];
+                const val = parseFloat(seg.value || 0);
+                const segWidth = containerWidth * val;
+                if (segWidth < 0.5) continue;
+
+                const color = seg.color || '#64748B';
+                const isSelected = selectedNames.has(seg.name);
+                const isHovered = (hoveredIndex === i);
+
+                let alpha = 1.0;
+                if (hasSelection) {
+                    alpha = (isSelected || isHovered) ? 1.0 : 0.32;
+                } else if (hoveredIndex !== -1 && !isHovered) {
+                    alpha = 0.51;
+                }
+
+                ctx.fillStyle = alpha >= 0.99 ? color : hexToRgba(color, alpha);
+                ctx.fillRect(currentX, barY, segWidth, BAR_HEIGHT);
+
+                if (i < segments.length - 1) {
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(currentX + segWidth, barY);
+                    ctx.lineTo(currentX + segWidth, barY + BAR_HEIGHT);
+                    ctx.stroke();
+                }
+
+                if (isSelected) {
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(currentX, barY + BAR_HEIGHT - 5, segWidth, 5);
+                    ctx.strokeStyle = 'rgba(15, 23, 42, 0.75)';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(currentX + 1, barY + 1, Math.max(0, segWidth - 2), BAR_HEIGHT - 2);
+                } else if (isHovered) {
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(currentX, barY, segWidth, BAR_HEIGHT);
+                }
+
+                segmentRects.push({
+                    x: currentX,
+                    y: barY,
+                    w: segWidth,
+                    h: BAR_HEIGHT,
+                    idx: i
+                });
+
+                currentX += segWidth;
+            }
+
+            ctx.restore();
+
+            ctx.strokeStyle = 'rgba(203, 213, 225, 0.71)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            roundedRectPath(MARGIN, barY, containerWidth, BAR_HEIGHT, CORNER_RADIUS);
+            ctx.stroke();
+
+            if (title) {
+                let fontSize = 20;
+                const minFontSize = 10;
+                const flags = 'bold';
+
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+
+                const centerX = MARGIN + containerWidth / 2;
+                const centerY = barY + BAR_HEIGHT / 2;
+                const maxTextWidth = containerWidth - 24;
+
+                while (fontSize > minFontSize) {
+                    ctx.font = flags + ' ' + fontSize + 'px Arial';
+                    const m = ctx.measureText(title);
+                    if (m.width <= maxTextWidth) break;
+                    fontSize -= 2;
+                }
+
+                ctx.font = flags + ' ' + fontSize + 'px Arial';
+
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.51)';
+                ctx.fillText(title, centerX + 2, centerY + 2, maxTextWidth);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(title, centerX, centerY, maxTextWidth);
+            }
+        }
+
+        function findSegmentAt(x, y) {
+            for (let i = 0; i < segmentRects.length; i++) {
+                const sr = segmentRects[i];
+                if (x >= sr.x && x <= sr.x + sr.w && y >= sr.y && y <= sr.y + sr.h) {
+                    return sr.idx;
+                }
+            }
+            return -1;
+        }
+
+        container.addEventListener('click', function(e) {
+            if (e.target.closest && e.target.closest('#selectionBar')) return;
+            const rect = container.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            const idx = findSegmentAt(x, y);
+            if (idx < 0 || !rawData || !rawData.segments) return;
+            const name = rawData.segments[idx].name;
+            if (selectedNames.has(name)) {
+                selectedNames.delete(name);
+            } else {
+                selectedNames.add(name);
+            }
+            updateSelectionBar();
+            render();
+            notifySelection();
+        });
+
+        container.addEventListener('mousemove', function(e) {
+            const rect = container.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            const newHover = findSegmentAt(x, y);
+            canvas.style.cursor = newHover >= 0 ? 'pointer' : 'default';
+
+            if (newHover !== hoveredIndex) {
+                hoveredIndex = newHover;
+                render();
+            }
+
+            if (hoveredIndex >= 0 && rawData && rawData.segments) {
+                const seg = rawData.segments[hoveredIndex];
+                const pct = (parseFloat(seg.value || 0) * 100).toFixed(1);
+                const color = seg.color || '#64748B';
+
+                ttName.innerHTML = '<span class="tooltip-color-dot" style="color:' + color + ';">&#9632;</span> ' + (seg.name || 'Item');
+                ttShare.innerHTML = 'Share: <b>' + pct + '%</b>';
+
+                if (seg.count !== undefined && seg.count !== null) {
+                    ttCount.innerHTML = 'Count: <b>' + seg.count + '</b>';
+                    ttCount.style.display = 'block';
+                } else {
+                    ttCount.style.display = 'none';
+                }
+
+                if (selectedNames.has(seg.name)) {
+                    ttState.textContent = 'Selected (click to deselect)';
+                    ttState.style.display = 'block';
+                } else {
+                    ttState.style.display = 'none';
+                }
+
+                tooltip.style.opacity = '1';
+
+                let left = e.clientX + 14;
+                let top = e.clientY + 14;
+                const ttRect = tooltip.getBoundingClientRect();
+                if (left + ttRect.width > window.innerWidth - 10) {
+                    left = e.clientX - ttRect.width - 14;
+                }
+                if (left < 10) left = 10;
+                if (top + ttRect.height > window.innerHeight - 10) {
+                    top = e.clientY - ttRect.height - 14;
+                }
+                if (top < 10) top = 10;
+                tooltip.style.left = left + 'px';
+                tooltip.style.top = top + 'px';
+            } else {
+                tooltip.style.opacity = '0';
+            }
+        });
+
+        container.addEventListener('mouseleave', function() {
+            hoveredIndex = -1;
+            canvas.style.cursor = 'default';
+            tooltip.style.opacity = '0';
+            render();
+        });
+
+        resize();
+    </script>
+</body>
+</html>

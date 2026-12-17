@@ -118,13 +118,15 @@ class LemmatizerLogic:
                 needs_db_lookup.append((i, original_text, url, row_dict))
 
         if needs_db_lookup:
-            urls_to_check = [item[2] for item in needs_db_lookup if item[2]]
-            db_cache_map = database.get_stanza_article_cache(urls_to_check, allow_fast=(lemmatize_mode == 0))
+            keys_to_check = [database.make_cache_key(item[2], item[1]) for item in needs_db_lookup]
+            valid_keys = [k for k in keys_to_check if k]
+            db_cache_map = database.get_stanza_article_cache(valid_keys, allow_fast=(lemmatize_mode == 0))
 
-            for i, original_text, url, row_dict in needs_db_lookup:
+            for idx_item, (i, original_text, url, row_dict) in enumerate(needs_db_lookup):
+                cache_key = keys_to_check[idx_item]
                 matched_db = False
-                if url and url in db_cache_map:
-                    is_valid_schema, parsed = parse_tagged_content(db_cache_map[url])
+                if cache_key and cache_key in db_cache_map:
+                    is_valid_schema, parsed = parse_tagged_content(db_cache_map[cache_key])
                     if is_valid_schema and len(parsed) > 0:
                         final_tokens = []
                         for tok in parsed:
@@ -140,7 +142,7 @@ class LemmatizerLogic:
                         matched_db = True
 
                 if not matched_db:
-                    uncached.append({"id": i, "text": original_text, "url": url, "row_dict": row_dict})
+                    uncached.append({"id": i, "text": original_text, "url": url, "cache_key": cache_key, "row_dict": row_dict})
 
         matched_articles = from_corpus_count + from_db_count
         self.logger(f"Article cache: matched {matched_articles} / {total} articles ({len(uncached)} uncached remaining).")
@@ -211,8 +213,9 @@ class LemmatizerLogic:
                         final_tokens.append({"t": target_word, "w": w, "l": l, "p": p, "n": "O"})
                     row_dict["tagged_content"] = json.dumps(final_tokens, ensure_ascii=False)
                     new_data_list[row_idx] = row_dict
-                    if url and do_lemma and do_pos and tags:
-                        db_records.append((json.dumps(tags, ensure_ascii=False), url))
+                    cache_key = item.get("cache_key")
+                    if cache_key and do_lemma and do_pos and tags:
+                        db_records.append((json.dumps(tags, ensure_ascii=False), cache_key))
 
                     while not log_queue.empty():
                         try:
@@ -389,6 +392,7 @@ class LemmatizerLogic:
 
             completed = 0
             db_records = []
+            uncached_keys = {item["id"]: item.get("cache_key") for item in uncached}
 
             with ThreadPoolExecutor(max_workers=num_threads) as executor:
                 futures = {
@@ -399,8 +403,9 @@ class LemmatizerLogic:
                     chunk_results = future.result()
                     for row_idx, row_dict, url, tags_json in chunk_results:
                         new_data_list[row_idx] = row_dict
-                        if url and tags_json:
-                            db_records.append((tags_json, url))
+                        ck = uncached_keys.get(row_idx)
+                        if ck and tags_json:
+                            db_records.append((tags_json, ck))
                         completed += 1
 
                     if progress_cb:

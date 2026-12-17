@@ -1225,7 +1225,7 @@ def run_dynamic_themes(
         )
 
         if not has_baseline or math.isnan(nov):
-            status = "ongoing"
+            status = "unverified"
         elif nov >= novelty_threshold:
             status = "emerging"
         elif detect_passed:
