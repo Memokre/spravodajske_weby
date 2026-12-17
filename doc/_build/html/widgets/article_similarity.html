@@ -64,7 +64,7 @@
             </div>
             <div class="signal-group">
                 <span class="signal-label">Outputs:</span>
-                <span class="signal-pill output" title="*(Default)* Articles belonging to the selected folder(s) or rows (defaults to all clustered articles when nothing is selected).">Selected Corpus</span> <span class="signal-pill output" title="One canonical (oldest) article per cluster plus all unclustered singletons, enriched with `Cluster_ID` and `Duplicate_Count`.">Deduplicated Corpus</span> <span class="signal-pill output" title="Summary table with one row per cluster (`Cluster_ID`, `Articles_Count`, `Max_Bit_Distance`, `Oldest_Date`, `Canonical_Source`, `Canonical_Title`, `Sources`).">Clusters Table</span>
+                <span class="signal-pill output" title="*(Default)* Articles belonging to the selected folder(s) or rows (defaults to all clustered articles when nothing is selected).">Selected Corpus</span> <span class="signal-pill output" title="One canonical (oldest) article per cluster plus all unclustered singletons, enriched with `Cluster_ID` and `Duplicate_Count`.">Deduplicated Corpus</span> <span class="signal-pill output" title="Summary table with one row per cluster (`Cluster_ID`, `Articles_Count`, `Max_Bit_Distance`, `Oldest_Date`, `Canonical_Source`, `Canonical_Title`, `Sources`).">Clusters Table</span> <span class="signal-pill output" title="Directed `RelationshipTable` (`Source → Target`, `Total_Weight`, `Avg_Lag_Minutes`, `Sample_Title`) connecting directly to **Relationship Visualizer**.">Syndication Graph</span>
             </div>
         </section>
 
@@ -77,11 +77,12 @@
 
         <article class="article-content">
             <h2>Description</h2>
-<p>The <strong>Article Similarity</strong> widget provides fast, CPU-only near-duplicate detection using <strong>128-bit SimHash</strong> with 13-band Locality-Sensitive Hashing (LSH) for <code>0–12</code> bit distance and exact Union-Find clustering up to <code>38</code> bits (<code>70.3%</code> match).</p>
+<p>The <strong>Article Similarity</strong> widget detects near-duplicate, partial-copy, and rewritten stories across three selectable methods (<strong>SimHash</strong>, <strong>Shingle Verified (Jaccard + Containment)</strong>, and <strong>TF-IDF Cosine</strong>) with <code>STRICT</code>, <code>BALANCED</code>, <code>LOOSE</code>, and <code>CUSTOM</code> presets.</p>
 <h3>Controls</h3>
 <ul>
-<li><strong>Compare Fields</strong>: Multi-select dropdown to choose any combination of text columns (e.g., <code>title</code> + <code>full_content</code>, <code>lemmatized</code>, etc.) to hash on the fly.</li>
-<li><strong>Max Bit Distance</strong>: Slider from <code>0</code> (<code>100%</code> match) to <code>38</code> (<code>70.3%</code> match).</li>
+<li><strong>Method &amp; Preset</strong>: Switch between <code>SimHash (Fast Copies)</code>, <code>Shingle Verified (Jaccard + Contain)</code> (5-gram Jaccard + asymmetric Containment), and <code>TF-IDF Cosine (Story Rewrites)</code>, or pick <code>STRICT</code> / <code>BALANCED</code> / <code>LOOSE</code> presets.</li>
+<li><strong>Compare Fields</strong>: Multi-select dropdown to choose any combination of text columns (e.g., <code>title</code> + <code>full_content</code>, <code>lemmatized</code>, etc.) to compare on the fly.</li>
+<li><strong>Method Thresholds</strong>: Adjust <code>Max Bit Distance</code> (<code>0–38</code>), <code>5-Gram Jaccard</code>, <code>Containment</code>, or <code>TF-IDF Cosine</code> depending on the active method.</li>
 <li><strong>Min articles in folder</strong>: Minimum cluster size required to appear in the folder view.</li>
 <li><strong>Lead words</strong>: Maximum number of words taken from the combined selected fields.</li>
 <li><strong>Cross-source duplicates only</strong>: Keeps only the oldest article per news source within each cluster.</li>

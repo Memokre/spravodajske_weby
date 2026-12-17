@@ -78,7 +78,6 @@ class DynamicThemesWorker(QThread):
         min_sources=2,
         min_term_df=2,
         detect_passed=True,
-        fade_days=5,
         ner_weight=0.35,
         half_life_days=3.0,
         partial_thresh=0.18,
@@ -113,7 +112,6 @@ class DynamicThemesWorker(QThread):
         self.min_sources = min_sources
         self.min_term_df = min_term_df
         self.detect_passed = detect_passed
-        self.fade_days = fade_days
         self.ner_weight = ner_weight
         self.half_life_days = half_life_days
         self.partial_thresh = partial_thresh
@@ -304,7 +302,6 @@ class DynamicThemesWorker(QThread):
                 half_life_days=self.half_life_days,
                 partial_thresh=self.partial_thresh,
                 detect_passed=self.detect_passed,
-                fade_days=self.fade_days,
                 baseline_dates=baseline_dates,
                 baseline_sources=baseline_sources,
                 baseline_indices=kept_indices,

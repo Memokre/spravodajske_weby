@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Topic Network (Force-Directed)</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #f8fafc;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+        
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+        }
+        canvas:active {
+            cursor: grabbing;
+        }
+
+        .tooltip {
+            position: absolute;
+            top: 0; left: 0;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(4px);
+            border: 1px solid #e2e8f0;
+            color: #1e293b;
+            padding: 16px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1);
+            opacity: 0;
+            z-index: 20;
+            min-width: 220px;
+            pointer-events: none;
+            transition: opacity 0.15s ease-out;
+        }
+
+        .tt-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .tt-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        }
+
+        .tt-name {
+            font-weight: 700;
+            font-size: 0.875rem;
+        }
+
+        .tt-stat-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.75rem;
+        }
+
+        .tt-stat-label { color: #64748b; }
+        .tt-stat-val { font-weight: 500; }
+
+        .tt-conn-header {
+            margin-top: 8px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .tt-connections {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin-top: 4px;
+        }
+
+        .tt-conn-row {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            font-size: 0.75rem;
+            gap: 8px;
+        }
+        
+        .tt-conn-left {
+            display: flex;
+            align-items: flex-start;
+            gap: 6px;
+            flex: 1;
+            min-width: 0;
+        }
+        
+        .tt-conn-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            margin-top: 4px;
+        }
+        
+        .tt-conn-name {
+            color: #475569;
+            white-space: normal;
+            word-break: break-word;
+            line-height: 1.3;
+        }
+        
+        .tt-conn-val { color: #94a3b8; }
+        .empty-conn { font-size: 0.75rem; color: #94a3b8; font-style: italic; }
+
+        .zoom-controls {
+            position: absolute;
+            bottom: 24px;
+            right: 24px;
+            display: flex;
+            flex-direction: column;
+            background: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            border: 1px solid #e2e8f0;
+            overflow: hidden;
+            z-index: 10;
+        }
+
+        .zoom-btn {
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: none;
+            border: none;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 18px;
+            color: #475569;
+            cursor: pointer;
+            transition: background 0.15s, color 0.15s;
+        }
+
+        .zoom-btn:last-child {
+            border-bottom: none;
+        }
+
+        .zoom-btn:hover {
+            background: #f8fafc;
+            color: #0f172a;
+        }
+
+        .zoom-btn:active {
+            background: #e2e8f0;
+        }
+    </style>
+</head>
+<body>
+    <div class="canvas-container" id="canvasContainer">
+        <canvas id="networkCanvas"></canvas>
+        
+        <!-- Zoom Controls -->
+        <div class="zoom-controls">
+            <button id="btnZoomIn" class="zoom-btn" title="Zoom In">＋</button>
+            <button id="btnZoomReset" class="zoom-btn" title="Reset Zoom" style="font-size: 14px;">↺</button>
+            <button id="btnZoomOut" class="zoom-btn" title="Zoom Out">－</button>
+        </div>
+
+        <div id="tooltip" class="tooltip">
+            <div class="tt-header">
+                <div id="tt-color" class="tt-color"></div>
+                <div id="tt-name" class="tt-name"></div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px;">
+                <div class="tt-stat-row">
+                    <span class="tt-stat-label">Total Mentions:</span>
+                    <span id="tt-mentions" class="tt-stat-val"></span>
+                </div>
+                <div class="tt-conn-header">Top Connections</div>
+                <div id="tt-connections" class="tt-connections"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('networkCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvasContainer');
+        const tooltip = document.getElementById('tooltip');
+        
+        // Injected data
+        const rawNodes = {{NODES_JSON}};
+        const rawLinks = {{LINKS_JSON}};
+        const totalArticles = {{TOTAL_ARTICLES}};
+
+        let nodes = [];
+        let links = [];
+        let simulation;
+        let selectedNode = null;
+        let hoveredNode = null;
+        
+        let currentMode = {{COOCC_MODE}};
+        let currentThreshold = {{CURRENT_THRESHOLD}};
+
+        let width, height, dpr;
+        let transform = d3.zoomIdentity;
+
+        function initSimulation() {
+            nodes = rawNodes.map(d => ({...d}));
+            
+            const filteredLinks = rawLinks.filter(l => {
+                if (currentMode === 0) {
+                    return (l.value / totalArticles * 100) >= currentThreshold;
+                } else {
+                    return l.value >= currentThreshold;
+                }
+            });
+            
+            links = filteredLinks.map(d => ({...d}));
+
+            const rect = container.getBoundingClientRect();
+            width = rect.width;
+            height = rect.height;
+
+            simulation = d3.forceSimulation(nodes)
+                .force("link", d3.forceLink(links).id(d => d.id).distance(250).strength(0.3))
+                .force("charge", d3.forceManyBody().strength(-3000))
+                .force("center", d3.forceCenter(width / 2, height / 2))
+                .force("x", d3.forceX(width / 2).strength(0.015))
+                .force("y", d3.forceY(height / 2).strength(0.015))
+                .force("collide", d3.forceCollide().radius(d => d.radius + 40).iterations(3))
+                .on("tick", () => {
+                    nodes.forEach(d => {
+                        const padding = d.radius + 15;
+                        d.x = Math.max(padding, Math.min(width - padding, d.x));
+                        d.y = Math.max(padding, Math.min(height - padding, d.y));
+                    });
+                    draw();
+                });
+                
+            setupCanvas();
+        }
+
+        function setupCanvas() {
+            const rect = container.getBoundingClientRect();
+            dpr = window.devicePixelRatio || 1;
+            
+            width = rect.width;
+            height = rect.height;
+            
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+            
+            if(simulation) {
+                simulation.force("center", d3.forceCenter(width / 2, height / 2));
+                simulation.alpha(1).restart();
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, width, height);
+            
+            ctx.save();
+            ctx.translate(transform.x, transform.y);
+            ctx.scale(transform.k, transform.k);
+            
+            const activeFocus = hoveredNode || selectedNode;
+            let connectedNodeIds = new Set();
+            let connectedLinks = new Set();
+            
+            if (activeFocus) {
+                connectedNodeIds.add(activeFocus.id);
+                links.forEach(l => {
+                    if (l.source.id === activeFocus.id || l.target.id === activeFocus.id) {
+                        connectedNodeIds.add(l.source.id);
+                        connectedNodeIds.add(l.target.id);
+                        connectedLinks.add(l);
+                    }
+                });
+            }
+
+            links.forEach(link => {
+                ctx.beginPath();
+                ctx.moveTo(link.source.x, link.source.y);
+                ctx.lineTo(link.target.x, link.target.y);
+                
+                const isHighlighted = activeFocus && connectedLinks.has(link);
+                const isDimmed = activeFocus && !connectedLinks.has(link);
+                
+                const thickness = Math.max(1, Math.min(8, link.value / 4));
+                ctx.lineWidth = thickness;
+                
+                if (isHighlighted) {
+                    ctx.strokeStyle = activeFocus.color;
+                    ctx.globalAlpha = 0.85;
+                } else if (isDimmed) {
+                    ctx.strokeStyle = '#e2e8f0';
+                    ctx.globalAlpha = 0.15;
+                } else {
+                    ctx.strokeStyle = '#cbd5e1';
+                    ctx.globalAlpha = 0.6;
+                }
+                
+                ctx.stroke();
+            });
+
+            nodes.forEach(node => {
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, node.radius, 0, 2 * Math.PI);
+                
+                const isFocused = activeFocus === node;
+                const isConnected = connectedNodeIds.has(node.id);
+                const isDimmed = activeFocus && !isConnected;
+
+                ctx.fillStyle = node.color;
+                ctx.globalAlpha = isDimmed ? 0.15 : 1.0;
+                ctx.fill();
+                
+                ctx.lineWidth = isFocused ? 4 : 2;
+                ctx.strokeStyle = isFocused ? '#ffffff' : '#f8fafc';
+                ctx.stroke();
+                
+                if (isFocused) {
+                    ctx.beginPath();
+                    ctx.arc(node.x, node.y, node.radius + 4, 0, 2 * Math.PI);
+                    ctx.lineWidth = 2.5;
+                    ctx.strokeStyle = node.color;
+                    ctx.stroke();
+                }
+            });
+            
+            ctx.restore();
+
+            nodes.forEach(node => {
+                const isFocused = activeFocus === node;
+                const isConnected = connectedNodeIds.has(node.id);
+                const isDimmed = activeFocus && !isConnected;
+
+                if (!isDimmed) {
+                    const screenX = node.x * transform.k + transform.x;
+                    const screenY = node.y * transform.k + transform.y + (node.radius * transform.k) + 16;
+                    
+                    ctx.fillStyle = '#1e293b';
+                    ctx.font = `600 ${isFocused ? 14 : 12}px sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    
+                    ctx.shadowColor = "white";
+                    ctx.shadowBlur = 6;
+                    ctx.shadowOffsetX = 0;
+                    ctx.shadowOffsetY = 0;
+                    
+                    ctx.fillText(node.name, screenX, screenY);
+                    
+                    ctx.shadowBlur = 0;
+                }
+            });
+        }
+
+        // --- Interaction Setup (Zoom & Drag) ---
+        
+        // Initial transform injected from Python
+        let initialK = {{ZOOM_K}};
+        let initialX = {{ZOOM_X}};
+        let initialY = {{ZOOM_Y}};
+        let initialTransform = d3.zoomIdentity.translate(initialX, initialY).scale(initialK);
+        
+        const zoom = d3.zoom()
+            .scaleExtent([0.1, 5])
+            .on("zoom", (e) => {
+                transform = e.transform;
+                draw();
+                // Persist zoom state back to Python via console hook
+                console.log(`ZOOM:${transform.k},${transform.x},${transform.y}`);
+            });
+
+        const drag = d3.drag()
+            .subject((event) => {
+                // Must invert the transform to find logical coordinates
+                const x = transform.invertX(event.x);
+                const y = transform.invertY(event.y);
+                return simulation.find(x, y, 40 / transform.k);
+            })
+            .on("start", (event) => {
+                if (!event.active) simulation.alphaTarget(0.3).restart();
+                event.subject.fx = event.subject.x;
+                event.subject.fy = event.subject.y;
+            })
+            .on("drag", (event) => {
+                event.subject.fx = transform.invertX(event.x);
+                event.subject.fy = transform.invertY(event.y);
+            })
+            .on("end", (event) => {
+                if (!event.active) simulation.alphaTarget(0);
+                // Intentionally keeping fx/fy so the node remains STICKY
+            });
+
+        d3.select(canvas)
+            .call(drag)
+            .call(zoom)
+            .on("dblclick.zoom", null); // Optional: disable dblclick to zoom
+            
+        // Apply initial saved zoom
+        d3.select(canvas).call(zoom.transform, initialTransform);
+
+        // Zoom button bindings
+        document.getElementById('btnZoomIn').addEventListener('click', () => {
+            d3.select(canvas).transition().duration(250).call(zoom.scaleBy, 1.4);
+        });
+        document.getElementById('btnZoomOut').addEventListener('click', () => {
+            d3.select(canvas).transition().duration(250).call(zoom.scaleBy, 1 / 1.4);
+        });
+        document.getElementById('btnZoomReset').addEventListener('click', () => {
+            d3.select(canvas).transition().duration(400).call(zoom.transform, d3.zoomIdentity);
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (!simulation) return;
+            const rect = canvas.getBoundingClientRect();
+            // Invert screen coordinates to logical graph coordinates
+            const mouseX = transform.invertX(e.clientX - rect.left);
+            const mouseY = transform.invertY(e.clientY - rect.top);
+            
+            const node = simulation.find(mouseX, mouseY, 30 / transform.k);
+            
+            if (node !== hoveredNode) {
+                hoveredNode = node;
+                
+                if (node) {
+                    canvas.style.cursor = 'pointer';
+                    showTooltip(node, e.clientX, e.clientY, rect);
+                } else {
+                    canvas.style.cursor = 'grab';
+                    hideTooltip();
+                }
+                draw();
+            } else if (node) {
+                updateTooltipPos(e.clientX, e.clientY, rect);
+            }
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            hoveredNode = null;
+            hideTooltip();
+            draw();
+        });
+
+        function showTooltip(node, clientX, clientY, canvasRect) {
+            document.getElementById('tt-color').style.backgroundColor = node.color;
+            document.getElementById('tt-name').textContent = node.name;
+            document.getElementById('tt-mentions').textContent = node.mentions.toLocaleString();
+            
+            const connections = links
+                .filter(l => l.source.id === node.id || l.target.id === node.id)
+                .map(l => {
+                    const targetNode = l.source.id === node.id ? l.target : l.source;
+                    return { name: targetNode.name, color: targetNode.color, value: l.value };
+                })
+                .sort((a, b) => b.value - a.value)
+                .slice(0, 5);
+                
+            const connContainer = document.getElementById('tt-connections');
+            connContainer.innerHTML = '';
+            
+            if (connections.length > 0) {
+                connections.forEach(c => {
+                    const pct = (c.value / totalArticles * 100).toFixed(1);
+                    connContainer.innerHTML += `
+                        <div class="tt-conn-row">
+                            <div class="tt-conn-left">
+                                <div class="tt-conn-dot" style="background-color: ${c.color}"></div>
+                                <span class="tt-conn-name">${c.name}</span>
+                            </div>
+                            <span class="tt-conn-val">${c.value} (${pct}%)</span>
+                        </div>
+                    `;
+                });
+            } else {
+                connContainer.innerHTML = `<div class="empty-conn">No strong connections</div>`;
+            }
+
+            tooltip.style.opacity = '1';
+            updateTooltipPos(clientX, clientY, canvasRect);
+        }
+
+        function updateTooltipPos(clientX, clientY, canvasRect) {
+            let left = clientX - canvasRect.left + 20;
+            let top = clientY - canvasRect.top + 20;
+            
+            if (left + tooltip.offsetWidth > canvasRect.width) {
+                left = clientX - canvasRect.left - tooltip.offsetWidth - 20;
+            }
+            if (top + tooltip.offsetHeight > canvasRect.height) {
+                top = clientY - canvasRect.top - tooltip.offsetHeight - 20;
+            }
+            
+            // Apply straight transform (ignoring D3 scale since it's HTML overlay)
+            tooltip.style.transform = `translate(${left}px, ${top}px)`;
+        }
+
+        function hideTooltip() {
+            tooltip.style.opacity = '0';
+        }
+
+        canvas.addEventListener('click', (e) => {
+            if (!simulation) return;
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = transform.invertX(e.clientX - rect.left);
+            const mouseY = transform.invertY(e.clientY - rect.top);
+            
+            const node = simulation.find(mouseX, mouseY, 30 / transform.k);
+            if (node) {
+                if (selectedNode === node) {
+                    selectedNode = null;
+                    console.log("SELECT:");
+                } else {
+                    selectedNode = node;
+                    console.log(`SELECT:${node.id}`);
+                }
+            } else {
+                selectedNode = null;
+                console.log("SELECT:");
+            }
+            draw();
+        });
+
+        window.selectTopicNode = function(topicId) {
+            if (!topicId) {
+                selectedNode = null;
+            } else {
+                selectedNode = nodes.find(n => n.id === topicId) || null;
+            }
+            draw();
+        };
+
+        window.updateFilter = function(mode, val) {
+            currentMode = mode;
+            currentThreshold = val;
+            
+            const filteredLinks = rawLinks.filter(l => {
+                if (currentMode === 0) {
+                    return (l.value / totalArticles * 100) >= currentThreshold;
+                } else {
+                    return l.value >= currentThreshold;
+                }
+            });
+            
+            links = filteredLinks.map(d => {
+                return {
+                    source: nodes.find(n => n.id === d.source) || d.source,
+                    target: nodes.find(n => n.id === d.target) || d.target,
+                    value: d.value
+                };
+            });
+            
+            simulation.force("link", d3.forceLink(links).id(d => d.id).distance(250).strength(0.3));
+            simulation.alpha(1).restart();
+        };
+
+        window.untangleNodes = function() {
+            nodes.forEach(n => {
+                n.fx = null;
+                n.fy = null;
+            });
+            simulation.alpha(1).restart();
+        };
+
+        window.addEventListener('resize', setupCanvas);
+
+        initSimulation();
+
+    </script>
+</body>
+</html>

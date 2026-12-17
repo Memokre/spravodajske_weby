@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Czech Lemmatizer</title>
+</head>
+<body>
+    <h1>Czech Lemmatizer</h1>
+    <p>A high-performance morphological analyzer and lemmatizer optimized for the Czech language.</p>
+    <h2>Features</h2>
+    <ul>
+        <li><strong>Stanza Integration:</strong> Uses state-of-the-art NLP models developed by Stanford University to accurately tag and lemmatize Czech text.</li>
+        <li><strong>Multithreading:</strong> Built-in parallel processing allows the widget to utilize multiple CPU cores concurrently for massive performance gains on large corpora.</li>
+        <li><strong>Persistent Database Cache:</strong> Analyzed texts (lemmas, part-of-speech tags) are securely cached in a SQLite database. Reprocessing previously seen articles is instantaneous.</li>
+        <li><strong>Smart Isolation:</strong> The heavy machine learning models run in isolated background processes, ensuring the Orange GUI never freezes during heavy workloads.</li>
+    </ul>
+    <h2>Usage</h2>
+    <p>Connect this widget to the output of the Czech News Scraper. Select your thread count, enable caching, and apply settings to instantly transform complex Czech words into their root forms for accurate downstream analytics.</p>
+</body>
+</html>

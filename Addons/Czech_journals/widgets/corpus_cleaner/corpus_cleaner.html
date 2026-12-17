@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Czech Corpus Cleaner</title>
+</head>
+<body>
+    <h1>Czech Corpus Cleaner</h1>
+    <p>A post-processing widget designed to filter, normalize, and finalize Czech textual data after it has been lemmatized.</p>
+    <h2>Features</h2>
+    <ul>
+        <li><strong>Part-of-Speech Filtering (POS):</strong> Quickly strip out punctuation, prepositions, or any other grammar classes. Only keep the linguistic elements you care about (e.g., Nouns, Verbs, Adjectives).</li>
+        <li><strong>Word Length Constraints:</strong> Exclude unusually small words (like "a", "k", "v") or extremely long nonsensical tokens using Min/Max length toggles.</li>
+        <li><strong>Case Normalization:</strong> Convert all extracted tokens into standard lowercase or uppercase representations to ensure consistent Bag-of-Words and Word Cloud generation.</li>
+    </ul>
+    <h2>Usage</h2>
+    <p>Place this widget directly after the Czech Lemmatizer. The Lemmatizer performs the heavy ML calculations and database caching, while the Corpus Cleaner acts as a lightweight filter to dynamically slice the text data according to your immediate visualization needs. You can re-run the Corpus Cleaner instantly without recalculating the NLP models!</p>
+</body>
+</html>

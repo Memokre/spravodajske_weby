@@ -97,7 +97,6 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
     min_sources = Setting(2, schema_only=True)
     min_term_df = Setting(2, schema_only=True)
     detect_passed = Setting(True, schema_only=True)
-    fade_days = Setting(5, schema_only=True)
     ner_weight = Setting(0.45, schema_only=True)
     baseline_match_similarity = Setting(0.30, schema_only=True)
     half_life_days = Setting(2, schema_only=True)
@@ -349,7 +348,6 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
             min_sources=self.min_sources,
             min_term_df=self.min_term_df,
             detect_passed=self.detect_passed,
-            fade_days=self.fade_days,
             ner_weight=self.ner_weight,
             half_life_days=float(self.half_life_days),
             partial_thresh=self.partial_thresh,

@@ -256,11 +256,6 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
                 pass
         new_corpus, map_table = res
         self.progressBarFinished()
-        pruned_cnt = sum(1 for e in (self.extracted_entities or []) if e.get("freq", 0) < self.min_freq)
-        if pruned_cnt > 0:
-            self.Warning.pruned_entities(f"{pruned_cnt} entities below min_freq ({self.min_freq}) were omitted.")
-        else:
-            self.Warning.pruned_entities.clear()
         self.Outputs.corpus.send(new_corpus)
         self.Outputs.mapping.send(map_table)
         self.mapping_editor.set_applied()

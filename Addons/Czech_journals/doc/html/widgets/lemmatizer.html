@@ -53,7 +53,7 @@
                 <div class="hero-header-row">
                     <h1 class="hero-title">Lemmatizer</h1>
                 </div>
-                <p class="hero-description">Runs Stanza NLP pipeline to extract lemmas and POS tags and caches them.</p>
+                <p class="hero-description">Runs Stanza NLP pipeline to extract form-level lemmas and POS tags (cached per surface form).</p>
             </div>
         </section>
 
@@ -64,7 +64,7 @@
             </div>
             <div class="signal-group">
                 <span class="signal-label">Outputs:</span>
-                <span class="signal-pill output" title="The enriched Corpus object containing extracted lemmas and morphological POS annotations.">Corpus</span>
+                <span class="signal-pill output" title="The enriched Corpus object containing extracted lemmas and morphological POS annotations in the `tagged_content` meta column.">Corpus</span>
             </div>
         </section>
 
@@ -80,12 +80,11 @@
 <p>The <strong>Lemmatizer</strong> widget runs morphological analysis using the Stanford Stanza Czech pipeline. It annotates each word with its dictionary base form (lemma) and universal Part-of-Speech tag.</p>
 <h3>Settings</h3>
 <ul>
+<li><strong>Processing Mode</strong>: Switch between <strong>Fast Mode (Word Cache)</strong> and <strong>Detailed Mode (Sentence Context)</strong> for full sentence-level Stanza analysis.</li>
 <li><strong>LEMMATIZATION</strong>: Enables or disables lemma extraction during processing.</li>
 <li><strong>POS TAGGING</strong>: Enables or disables Part-of-Speech tag output (required downstream by <strong>Corpus Cleaner</strong> for POS filtering).</li>
-<li><strong>Multithreading</strong>: Configures parallel processing across multiple CPU worker threads for high-throughput batch lemmatization.</li>
-<li><strong>Clear article cache</strong>: Clears cached processed articles to force complete re-evaluation.</li>
-<li><strong>Wipe word cache</strong>: Flushes the local word-level morphological dictionary cache.</li>
-<li><strong>Apply Changes</strong>: Initiates lemmatization across all input documents and emits the updated corpus.</li>
+<li><strong>Multiprocess</strong>: Configures parallel processing across multiple CPU worker threads for high-throughput batch lemmatization.</li>
+<li><strong>START PROCESSING</strong>: Initiates lemmatization across all input documents and emits the updated corpus.</li>
 </ul>
 
         </article>

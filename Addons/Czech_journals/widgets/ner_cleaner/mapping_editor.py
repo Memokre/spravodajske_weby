@@ -376,6 +376,20 @@ class MappingEditorWidget(QWidget):
             except Exception as e:
                 QMessageBox.critical(self, "Error", f"Could not load rules: {e}")
 
+    def save_rules_to_db(self):
+        if not self.mapping_rules:
+            QMessageBox.information(self, "Database Rules", "No mapping rules to save.")
+            return
+        selected = self._select_rules_dialog("Select Rules to Save to DB", "SAVE SELECTED", self.mapping_rules)
+        if not selected:
+            return
+        subset = {k: self.mapping_rules[k] for k in selected if k in self.mapping_rules}
+        try:
+            database.save_ner_cleaner_rules(subset, replace=False)
+            QMessageBox.information(self, "Success", f"Saved {len(subset)} rules to database.")
+        except Exception as e:
+            QMessageBox.critical(self, "Error", f"Failed to save rules to database: {e}")
+
     def load_rules_from_db(self):
         try:
             db_rules = database.get_ner_cleaner_rules()

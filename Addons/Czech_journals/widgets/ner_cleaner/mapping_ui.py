@@ -191,10 +191,12 @@ def build_mapping_editor_ui(editor):
     editor.btn_save.clicked.connect(editor.save_rules)
     editor.btn_load = QPushButton("Import Rules (JSON)")
     editor.btn_load.clicked.connect(editor.load_rules)
+    editor.btn_save_db = QPushButton("Save Rules (DB)")
+    editor.btn_save_db.clicked.connect(editor.save_rules_to_db)
     editor.btn_load_db = QPushButton("Load Rules (DB)")
     editor.btn_load_db.clicked.connect(editor.load_rules_from_db)
 
-    for b in [editor.btn_save, editor.btn_load, editor.btn_load_db]:
+    for b in [editor.btn_save, editor.btn_load, editor.btn_save_db, editor.btn_load_db]:
         style_button_secondary(b)
         actions_layout.addWidget(b)
 

@@ -1013,7 +1013,6 @@ def run_dynamic_themes(
     half_life_days=3.0,
     partial_thresh=0.18,
     detect_passed=True,
-    fade_days=5,
     baseline_dates=None,
     baseline_sources=None,
     baseline_indices=None,
