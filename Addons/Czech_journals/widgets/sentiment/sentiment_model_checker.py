@@ -14,7 +14,7 @@ MODEL_SPECS = {
     "robeczech": {
         "hf_repo": HF_OFFICIAL_REPO,
         "subfolder": "SENTIMENT/polarity_robeczech_int8",
-        "fallback_repo": "cardiffnlp/twitter-xlm-roberta-base-sentiment-multilingual"
+        "fallback_repo": ""
     },
     "xlmr_sentiment": {
         "hf_repo": "cardiffnlp/twitter-xlm-roberta-base-sentiment-multilingual",
@@ -119,6 +119,9 @@ def download_model(model_key):
                 raise
         elif not download_success and primary_error is not None:
             raise primary_error
+
+        if not is_sentiment_model_available(model_key):
+            raise RuntimeError(f"Downloaded files for '{model_key}' failed validation (incomplete or incompatible format).")
 
         print("PROGRESS:100", flush=True)
         print("SUCCESS")

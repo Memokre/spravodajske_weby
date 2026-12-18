@@ -351,6 +351,12 @@ class EntitySentimentWorker(QThread):
                     self.log_msg.emit("Inference stopped by user.")
                     return
 
+                if proc_returncode != 0:
+                    err_tail = "\n".join(list(stderr_tail)[-10:])
+                    detail = err_tail or f"Subprocess exited with code {proc_returncode}"
+                    self.error.emit(f"Entity sentiment worker failed (exit code {proc_returncode}): {detail}")
+                    return
+
                 self.progress.emit(92)
                 self.log_msg.emit(f"Caching {len(new_mentions)} new mention results...")
 

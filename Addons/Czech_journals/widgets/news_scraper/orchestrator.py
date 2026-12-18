@@ -485,9 +485,11 @@ async def _run_round_robin(
         emit(ScraperEvents.PROGRESS, 100.0)
         if total_items_to_process == 0:
             emit(ScraperEvents.LOG, "No scraping needed.")
+        return all_results, statuses
 
     except Exception as e:
         emit(ScraperEvents.LOG, f"Orchestrator Critical Error: {e}")
+        raise
     finally:
         pending = [t for t in active_tasks if not t.done()]
         for task in pending:
@@ -507,7 +509,6 @@ async def _run_round_robin(
             await manager.stop()
         except Exception:
             pass
-        return all_results, statuses
 
 def run_scraper(source_names, stop_check_callback, max_articles=10, only_new_articles=False, event_bus: EventBus = None, max_workers=4, limit_mode=1):
     return asyncio.run(_run_round_robin(

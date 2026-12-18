@@ -74,7 +74,7 @@ def process_words_batch(words):
     if not clean_words:
         return {}
     if nlp is None:
-        return {w: {"lemma": w, "pos": "X", "_fallback": True} for w in clean_words}
+        raise RuntimeError("Stanza pipeline is not initialized in worker.")
 
     try:
         doc = nlp([[w] for w in clean_words])
@@ -96,11 +96,8 @@ def process_article_text(item):
     if not text or not str(text).strip():
         return row_idx, []
     if nlp is None:
-        return row_idx, []
-    try:
-        doc = nlp(str(text))
-    except Exception:
-        return row_idx, []
+        raise RuntimeError("Stanza pipeline is not initialized in worker.")
+    doc = nlp(str(text))
     tokens = []
     for sentence in doc.sentences:
         for wd in sentence.words:
