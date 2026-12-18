@@ -1,11 +1,52 @@
+import json
+import os
 from collections import defaultdict
 import numpy as np
 
 LABEL_MAP = {0: "negative", 1: "neutral", 2: "positive"}
 
-def infer_sentiment_batch(clauses, session, tokenizer, max_len=256, batch_size=32):
+
+def resolve_polarity_label_map(model_dir=None, model_config=None):
+    raw_map = getattr(model_config, "id2label", None) if model_config is not None else None
+    if not raw_map and model_dir:
+        cfg_path = os.path.join(model_dir, "config.json")
+        if os.path.isfile(cfg_path):
+            try:
+                with open(cfg_path, "r", encoding="utf-8") as f:
+                    raw_map = json.load(f).get("id2label")
+            except Exception:
+                raw_map = None
+    if not raw_map or not isinstance(raw_map, dict):
+        return dict(LABEL_MAP)
+    first_val = str(next(iter(raw_map.values()))).lower()
+    if "label_" in first_val:
+        return dict(LABEL_MAP)
+    mapped = {}
+    for k, v in raw_map.items():
+        try:
+            idx = int(k)
+        except Exception:
+            continue
+        val_str = str(v).lower()
+        if "pos" in val_str:
+            mapped[idx] = "positive"
+        elif "neg" in val_str:
+            mapped[idx] = "negative"
+        elif "neu" in val_str:
+            mapped[idx] = "neutral"
+        else:
+            mapped[idx] = val_str
+    return mapped or dict(LABEL_MAP)
+
+
+def infer_sentiment_batch(clauses, session, tokenizer, max_len=256, batch_size=32, label_map=None):
     if not clauses:
         return []
+    active_map = label_map or LABEL_MAP
+    inv_map = {lbl: idx for idx, lbl in active_map.items()}
+    neg_idx = inv_map.get("negative", 0)
+    neu_idx = inv_map.get("neutral", 1)
+    pos_idx = inv_map.get("positive", 2)
     results = []
     total = len(clauses)
     for i in range(0, total, batch_size):
@@ -27,13 +68,16 @@ def infer_sentiment_batch(clauses, session, tokenizer, max_len=256, batch_size=3
 
         for p in probs:
             best_idx = int(np.argmax(p))
-            polarity_score = float(p[2] - p[0])
+            p_neg = float(p[neg_idx]) if neg_idx < len(p) else 0.0
+            p_neu = float(p[neu_idx]) if neu_idx < len(p) else 0.0
+            p_pos = float(p[pos_idx]) if pos_idx < len(p) else 0.0
+            polarity_score = p_pos - p_neg
             results.append({
-                "label": LABEL_MAP[best_idx],
+                "label": active_map.get(best_idx, f"class_{best_idx}"),
                 "polarity_score": round(polarity_score, 4),
-                "p_neg": round(float(p[0]), 4),
-                "p_neu": round(float(p[1]), 4),
-                "p_pos": round(float(p[2]), 4)
+                "p_neg": round(p_neg, 4),
+                "p_neu": round(p_neu, 4),
+                "p_pos": round(p_pos, 4)
             })
     return results
 

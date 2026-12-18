@@ -11,10 +11,11 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+from aggregation import resolve_polarity_label_map
+
 SENTENCE_SPLIT_REGEX = re.compile(
     r'(?<!Ing)(?<!Mgr)(?<!Bc)(?<!PhDr)(?<!MUDr)(?<!JUDr)(?<!prof)(?<!doc)(?<!např)(?<!tj)(?<!tzv)(?<!atd)(?<!apod)(?<!č)(?<!str)(?<!tis)(?<!mil)(?<!mld)(?<=[.!?])\s+(?=[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽÄĽĹÔŔ0-9"„])'
 )
-LABEL_MAP = {0: "negative", 1: "neutral", 2: "positive"}
 
 
 def _center_clause_around_entity(clause: str, entity: str, max_chars: int = 800) -> str:
@@ -50,10 +51,19 @@ def main():
     model_dir = sys.argv[1]
     num_threads = int(sys.argv[2])
 
-    from transformers import AutoTokenizer
+    from transformers import AutoTokenizer, AutoConfig
     import onnxruntime as ort
 
     tokenizer = AutoTokenizer.from_pretrained(model_dir)
+    try:
+        model_config = AutoConfig.from_pretrained(model_dir)
+    except Exception:
+        model_config = None
+    label_map = resolve_polarity_label_map(model_dir=model_dir, model_config=model_config)
+    inv_map = {lbl: idx for idx, lbl in label_map.items()}
+    neg_idx = inv_map.get("negative", 0)
+    neu_idx = inv_map.get("neutral", 1)
+    pos_idx = inv_map.get("positive", 2)
     onnx_path = os.path.join(model_dir, "model_quantized.onnx")
     if not os.path.isfile(onnx_path):
         onnx_path = os.path.join(model_dir, "model.onnx")
@@ -227,13 +237,16 @@ def main():
         for i, p in enumerate(probs):
             uid = b_start + i
             best_idx = int(np.argmax(p))
-            polarity_score = float(p[2] - p[0])
+            p_neg = float(p[neg_idx]) if neg_idx < len(p) else 0.0
+            p_neu = float(p[neu_idx]) if neu_idx < len(p) else 0.0
+            p_pos = float(p[pos_idx]) if pos_idx < len(p) else 0.0
+            polarity_score = p_pos - p_neg
             unique_results[uid] = {
                 "polarity_score": round(polarity_score, 4),
-                "polarity_label": LABEL_MAP[best_idx],
-                "p_neg": round(float(p[0]), 4),
-                "p_neu": round(float(p[1]), 4),
-                "p_pos": round(float(p[2]), 4),
+                "polarity_label": label_map.get(best_idx, f"class_{best_idx}"),
+                "p_neg": round(p_neg, 4),
+                "p_neu": round(p_neu, 4),
+                "p_pos": round(p_pos, 4),
             }
 
         done_pct = 65 + int(25.0 * b_end / total_clauses)

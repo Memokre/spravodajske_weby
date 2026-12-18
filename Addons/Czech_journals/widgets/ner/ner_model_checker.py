@@ -16,7 +16,6 @@ NAMETAG_DIR = os.path.dirname(NAMETAG_FILE)
 NAMETAG_URL = "https://lindat.mff.cuni.cz/repository/server/api/core/bitstreams/d5a9dec0-c1a4-4fe2-b8a3-2ff68622f19d/content"
 
 ROBECZECH_DIR = get_ner_model_path("robeczech")
-ROBECZECH_REPO = "Babelscape/wikineural-multilingual-ner"
 
 
 def check_nametag():
@@ -155,17 +154,9 @@ def download_robeczech():
             download_success = False
 
         if not download_success:
-            if primary_error is not None and _is_connection_error(primary_error):
+            if primary_error is not None:
                 raise primary_error
-            try:
-                snapshot_download(
-                    repo_id=ROBECZECH_REPO,
-                    local_dir=target_dir
-                )
-            except Exception as fb_err:
-                if primary_error is not None:
-                    raise RuntimeError(f"Primary download failed ({primary_error}); fallback failed ({fb_err})") from fb_err
-                raise
+            raise RuntimeError("Downloaded RobeCzech NER model failed validation (incomplete or incompatible format).")
         print("PROGRESS:100", flush=True)
         print("SUCCESS")
         return True
