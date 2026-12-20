@@ -101,15 +101,30 @@ def build_model_status_box(widget):
 
 
 def build_calibration_box(widget):
-    box_cal, layout_c = widget.add_sidebar_card(
-        "Calibration & News Adaptation",
+    widget.box_calibration, layout_c = widget.add_sidebar_card(
+        "Polarity Calibration",
         help_text=(
+            "Applies to the Polarity task only (not Emotions).\n"
+            "Preset: quick calibrated setups for Czech news.\n"
             "Temperature (T): >1 softens overconfident scores.\n"
-            "Neutral Prior Boost: shifts borderline news text toward neutral.\n"
-            "Uncertain Band (<): labels low-confidence items as uncertain.\n"
-            "Subjectivity pre-filter: marks objective statements neutral."
+            "Neutral Prior Boost: <1 surfaces sentiment in neutral-heavy news, >1 leans neutral.\n"
+            "Uncertain Band (<): labels low-confidence items as uncertain."
         ),
     )
+
+    row_preset = QHBoxLayout()
+    lbl_preset = QLabel("Preset:")
+    lbl_preset.setMinimumWidth(120)
+    row_preset.addWidget(lbl_preset)
+    widget.combo_preset = QComboBox()
+    widget.combo_preset.addItems(list(widget.CALIBRATION_PRESETS.keys()) + ["CUSTOM"])
+    style_combo(widget.combo_preset)
+    idx_p = widget.combo_preset.findText(widget.calibration_preset)
+    if idx_p >= 0:
+        widget.combo_preset.setCurrentIndex(idx_p)
+    widget.combo_preset.currentTextChanged.connect(widget.on_preset_changed)
+    row_preset.addWidget(widget.combo_preset, 1)
+    layout_c.addLayout(row_preset)
 
     widget.row_temperature_widget = QWidget()
     row_t = QHBoxLayout(widget.row_temperature_widget)
@@ -119,7 +134,7 @@ def build_calibration_box(widget):
     row_t.addWidget(lbl_t)
     widget.spin_temperature = QDoubleSpinBox()
     widget.spin_temperature.setRange(0.20, 5.00)
-    widget.spin_temperature.setSingleStep(0.10)
+    widget.spin_temperature.setSingleStep(0.05)
     widget.spin_temperature.setValue(float(widget.temperature))
     widget.spin_temperature.valueChanged.connect(widget.on_calibration_changed)
     row_t.addWidget(widget.spin_temperature, 1)
@@ -130,8 +145,8 @@ def build_calibration_box(widget):
     lbl_p.setMinimumWidth(120)
     row_p.addWidget(lbl_p)
     widget.spin_neutral_boost = QDoubleSpinBox()
-    widget.spin_neutral_boost.setRange(0.50, 3.00)
-    widget.spin_neutral_boost.setSingleStep(0.10)
+    widget.spin_neutral_boost.setRange(0.30, 3.00)
+    widget.spin_neutral_boost.setSingleStep(0.05)
     widget.spin_neutral_boost.setValue(float(widget.neutral_prior_boost))
     widget.spin_neutral_boost.valueChanged.connect(widget.on_calibration_changed)
     row_p.addWidget(widget.spin_neutral_boost, 1)
@@ -149,21 +164,22 @@ def build_calibration_box(widget):
     row_u.addWidget(widget.spin_uncertain, 1)
     layout_c.addLayout(row_u)
 
-    gui.checkBox(
-        box_cal,
+    widget.chk_subjectivity = gui.checkBox(
+        widget.box_calibration,
         widget,
         "use_subjectivity_filter",
         "Subjectivity pre-filter (objective -> neutral)",
         callback=widget.on_settings_changed,
     )
+    widget.chk_subjectivity.setVisible(bool(widget.include_sentence_evidence))
     gui.checkBox(
-        box_cal,
+        widget.box_calibration,
         widget,
         "include_sentence_evidence",
         "Sentence-level evidence (author vs. quoted)",
         callback=widget.on_settings_changed,
     )
-    return box_cal
+    return widget.box_calibration
 
 
 def build_performance_box(widget):

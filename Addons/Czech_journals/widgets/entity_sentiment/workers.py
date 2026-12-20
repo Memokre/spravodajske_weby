@@ -33,7 +33,7 @@ def _build_model_hash(
     if os.path.isfile(onnx_path):
         mtime = os.path.getmtime(onnx_path)
         base_key = f"{onnx_path}_{mtime}"
-    config_suffix = f"_r_{track_roles}_a_{track_anaphora}_t_{text_col}_s_{use_syntax}_w_{window_size}"
+    config_suffix = f"_r_{track_roles}_a_{track_anaphora}_t_{text_col}_s_{use_syntax}_w_{window_size}_v2_gate3"
     return hashlib.md5(f"{base_key}{config_suffix}".encode("utf-8")).hexdigest()
 
 

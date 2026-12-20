@@ -463,6 +463,7 @@ class CzechJournalsTwoColumnWidget(CzechJournalsWidgetBase, _ActivityLogMixin, o
 
     def add_sidebar_card(self, title: str = None, help_text: str = None):
         card, layout = build_card(title=title, parent=self.controls_panel, help_text=help_text)
+        self.controls_layout.setAlignment(Qt.AlignTop)
         self.controls_layout.addWidget(card)
         return card, layout
 

@@ -39,6 +39,14 @@ class OWCzechSentiment(CzechJournalsTwoColumnWidget):
     emotion_model_idx = Setting(0, schema_only=True)
     polarity_model_key = Setting("", schema_only=True)
     emotion_model_key = Setting("", schema_only=True)
+    CALIBRATION_PRESETS = {
+        "STANDARD": {"temperature": 1.00, "neutral_prior_boost": 1.00, "uncertain_threshold": 0.00},
+        "BALANCED NEWS": {"temperature": 1.00, "neutral_prior_boost": 0.70, "uncertain_threshold": 0.00},
+        "EXPRESSIVE": {"temperature": 0.90, "neutral_prior_boost": 0.55, "uncertain_threshold": 0.00},
+        "STRICT (Neutral-safe)": {"temperature": 1.20, "neutral_prior_boost": 1.25, "uncertain_threshold": 0.00},
+    }
+
+    calibration_preset = Setting("STANDARD", schema_only=True)
     temperature = Setting(1.0, schema_only=True)
     neutral_prior_boost = Setting(1.0, schema_only=True)
     uncertain_threshold = Setting(0.0, schema_only=True)
@@ -66,17 +74,9 @@ class OWCzechSentiment(CzechJournalsTwoColumnWidget):
 
         self.polarity_options = [
             "RobeCzech Sentiment (3-class)",
-            "XLM-R Multilingual Sentiment",
-            "SlovakBERT Sentiment",
-            "FERNET-C5 Base (Czech)",
-            "Czert-B Base (Czech)",
         ]
         self.polarity_keys = [
             "robeczech",
-            "xlmr_sentiment",
-            "slovakbert_sentiment",
-            "fernet_c5",
-            "czert_b",
         ]
 
         self.emotion_options = ["Emotion RoBERTa (6-class)"]
@@ -247,8 +247,14 @@ class OWCzechSentiment(CzechJournalsTwoColumnWidget):
             target_emo.setVisible(bool(self.analyze_emotion))
         if hasattr(self, "box_model_status"):
             self.box_model_status.setVisible(bool(needs_neural))
+        if hasattr(self, "box_calibration"):
+            self.box_calibration.setVisible(bool(self.analyze_polarity))
         if hasattr(self, "row_temperature_widget"):
             self.row_temperature_widget.setVisible(self.sentiment_method != "lexicon")
+        if hasattr(self, "chk_subjectivity"):
+            self.chk_subjectivity.setVisible(bool(self.include_sentence_evidence))
+            if not self.include_sentence_evidence and self.use_subjectivity_filter:
+                self.use_subjectivity_filter = False
         if hasattr(self, "box_perf"):
             self.box_perf.setVisible(bool(needs_neural or is_classic))
 
@@ -263,6 +269,26 @@ class OWCzechSentiment(CzechJournalsTwoColumnWidget):
             self.ml_classifier = self.combo_ml_classifier.currentData() or "logreg"
         self.on_settings_changed()
 
+    def on_preset_changed(self, text):
+        if text not in self.CALIBRATION_PRESETS:
+            self.calibration_preset = "CUSTOM"
+            return
+        self.calibration_preset = text
+        cfg = self.CALIBRATION_PRESETS[text]
+        self.temperature = float(cfg["temperature"])
+        self.neutral_prior_boost = float(cfg["neutral_prior_boost"])
+        self.uncertain_threshold = float(cfg["uncertain_threshold"])
+        for spin, val in (
+            (getattr(self, "spin_temperature", None), self.temperature),
+            (getattr(self, "spin_neutral_boost", None), self.neutral_prior_boost),
+            (getattr(self, "spin_uncertain", None), self.uncertain_threshold),
+        ):
+            if spin is not None:
+                spin.blockSignals(True)
+                spin.setValue(val)
+                spin.blockSignals(False)
+        self.on_settings_changed()
+
     def on_calibration_changed(self):
         if hasattr(self, "spin_temperature"):
             self.temperature = float(self.spin_temperature.value())
@@ -270,6 +296,11 @@ class OWCzechSentiment(CzechJournalsTwoColumnWidget):
             self.neutral_prior_boost = float(self.spin_neutral_boost.value())
         if hasattr(self, "spin_uncertain"):
             self.uncertain_threshold = float(self.spin_uncertain.value())
+        self.calibration_preset = "CUSTOM"
+        if hasattr(self, "combo_preset"):
+            self.combo_preset.blockSignals(True)
+            self.combo_preset.setCurrentText("CUSTOM")
+            self.combo_preset.blockSignals(False)
         self.on_settings_changed()
 
     def get_current_settings(self):
@@ -308,6 +339,10 @@ class OWCzechSentiment(CzechJournalsTwoColumnWidget):
                     self.apply_btn.setEnabled(False)
             else:
                 self.apply_btn.setEnabled(False)
+                if not tasks_selected:
+                    self.apply_btn.setText("SELECT AT LEAST ONE TASK")
+                else:
+                    self.apply_btn.setText("START SENTIMENT ANALYSIS")
 
         if hasattr(self, "settingsHandler") and self.settingsHandler:
             try:

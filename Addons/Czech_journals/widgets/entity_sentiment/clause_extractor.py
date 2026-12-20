@@ -2,6 +2,19 @@ import re
 
 SENTENCE_SPLIT_REGEX = re.compile(r'(?<=[.!?])\s+(?=[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ0-9])')
 
+
+def build_entity_gate_pattern(ename):
+    tokens = str(ename).split()
+    parts = []
+    for tok in tokens:
+        if len(tok) >= 4:
+            stem = tok[:max(3, len(tok) - 2)]
+            parts.append(rf'{re.escape(stem)}\w*')
+        else:
+            parts.append(re.escape(tok))
+    joined = r'\s+'.join(parts)
+    return re.compile(rf'(?<!\w){joined}(?!\w)', re.IGNORECASE)
+
 def split_into_sentences(text):
     if not text:
         return []
@@ -90,8 +103,7 @@ def extract_entity_mentions_from_article(doc_id, url, title, text, entity_dict, 
 
     entity_patterns = {}
     for ename in entity_dict.keys():
-        escaped = re.escape(ename)
-        entity_patterns[ename] = re.compile(rf'(?<!\w){escaped}(?!\w)', re.IGNORECASE)
+        entity_patterns[ename] = build_entity_gate_pattern(ename)
 
     sentence_mentions = []
     for s_idx, s_text in enumerate(sentences):

@@ -17,9 +17,26 @@ from Addons.Czech_journals.utils.corpus import (
 from Addons.Czech_journals.utils import database
 
 
+def _model_mtime_tag(model_key):
+    if not model_key:
+        return "none"
+    try:
+        from Addons.Czech_journals.utils.models import get_sentiment_model_path
+        mdir = get_sentiment_model_path(model_key)
+        for fname in ("model_quantized.onnx", "model.onnx", "pytorch_model.bin", "model.safetensors"):
+            fpath = os.path.join(mdir, fname)
+            if os.path.isfile(fpath):
+                return f"{int(os.path.getmtime(fpath))}"
+    except Exception:
+        pass
+    return "nomtime"
+
+
 def compute_task_hashes(polarity_model_key, emotion_model_key):
-    pol_hash = hashlib.md5(f"polarity_{polarity_model_key}".encode("utf-8")).hexdigest()
-    emo_hash = hashlib.md5(f"emotion_{emotion_model_key}".encode("utf-8")).hexdigest()
+    pol_m = _model_mtime_tag(polarity_model_key)
+    emo_m = _model_mtime_tag(emotion_model_key)
+    pol_hash = hashlib.md5(f"polarity_{polarity_model_key}_{pol_m}".encode("utf-8")).hexdigest()
+    emo_hash = hashlib.md5(f"emotion_{emotion_model_key}_{emo_m}".encode("utf-8")).hexdigest()
     return pol_hash, emo_hash
 
 

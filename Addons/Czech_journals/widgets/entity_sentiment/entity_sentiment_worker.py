@@ -12,6 +12,7 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 from aggregation import resolve_polarity_label_map
+from clause_extractor import build_entity_gate_pattern
 
 SENTENCE_SPLIT_REGEX = re.compile(
     r'(?<!Ing)(?<!Mgr)(?<!Bc)(?<!PhDr)(?<!MUDr)(?<!JUDr)(?<!prof)(?<!doc)(?<!např)(?<!tj)(?<!tzv)(?<!atd)(?<!apod)(?<!č)(?<!str)(?<!tis)(?<!mil)(?<!mld)(?<=[.!?])\s+(?=[A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽÄĽĹÔŔ0-9"„])'
@@ -103,8 +104,7 @@ def main():
 
     entity_patterns = {}
     for ename in entity_names:
-        escaped = re.escape(ename)
-        entity_patterns[ename] = re.compile(rf'(?<!\w){escaped}(?!\w)', re.IGNORECASE)
+        entity_patterns[ename] = build_entity_gate_pattern(ename)
 
     all_mentions = []
     total_articles = len(articles)

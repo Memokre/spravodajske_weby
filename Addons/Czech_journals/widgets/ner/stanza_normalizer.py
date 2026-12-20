@@ -33,20 +33,53 @@ def get_stanza_pipeline():
         kwargs["download_method"] = None
     return stanza.Pipeline('cs', **kwargs)
 
+def _get_feat(word, key):
+    feats = getattr(word, "feats", None) or ""
+    for part in feats.split("|"):
+        if part.startswith(f"{key}="):
+            return part.split("=", 1)[1]
+    return ""
+
+
+def _agree_adj_lemma(lem, noun_word):
+    if not lem or not lem.endswith("ý"):
+        return lem
+    gender = _get_feat(noun_word, "Gender")
+    number = _get_feat(noun_word, "Number")
+    if number == "Plur":
+        if gender == "Fem":
+            return lem[:-1] + "é"
+        if gender == "Neut":
+            return lem[:-1] + "á"
+        if gender == "Masc":
+            return lem[:-1] + "é"
+    if gender == "Fem":
+        return lem[:-1] + "á"
+    if gender == "Neut":
+        return lem[:-1] + "é"
+    return lem
+
+
 def lemmatize_single_phrase(mention, nlp):
     if not mention or not mention.strip():
         return {"lemma": mention, "pos": "X"}
     mention = mention.strip()
+    if len(mention) <= 3 or mention.isupper():
+        return {"lemma": mention, "pos": "X"}
     doc = nlp(mention)
+    words = [w for sent in doc.sentences for w in sent.words]
     lemmas = []
     pos_tags = []
-    for sent in doc.sentences:
-        for w in sent.words:
-            lem = w.lemma if w.lemma else w.text
-            if w.text and w.text[0].isupper() and lem:
-                lem = lem[0].upper() + lem[1:]
-            lemmas.append(lem)
-            pos_tags.append(w.upos if w.upos else "X")
+    for idx, w in enumerate(words):
+        lem = w.lemma if w.lemma else w.text
+        if w.text and (len(w.text) <= 2 or w.text.isupper() or len(lem) > len(w.text) + 2):
+            lem = w.text
+        elif w.upos == "ADJ" and idx + 1 < len(words) and words[idx + 1].upos in ("NOUN", "PROPN"):
+            lem = _agree_adj_lemma(lem, words[idx + 1])
+        if w.text and w.text[0].isupper() and lem:
+            lem = lem[0].upper() + lem[1:]
+        lemmas.append(lem)
+        pos_tags.append(w.upos if w.upos else "X")
 
     return {
         "lemma": " ".join(lemmas) if lemmas else mention,
@@ -77,7 +110,7 @@ def normalize_mentions_batch(unique_mentions, num_threads):
 
     total_unique = len(unique_mentions)
     print(f"LOG:Checking word cache for {total_unique} unique entities...", flush=True)
-    cached_lemmas = database.get_lemmas_batch(unique_mentions, namespace="ner_norm")
+    cached_lemmas = database.get_lemmas_batch(unique_mentions, namespace="ner_norm_v2")
 
     blank_spots = [m for m in unique_mentions if m not in cached_lemmas]
 
@@ -134,7 +167,7 @@ def normalize_mentions_batch(unique_mentions, num_threads):
                 last_log_time = curr_time
 
     print(f"LOG:Saving {len(new_results)} new entities to SQLite cache...", flush=True)
-    database.save_lemmas_batch(new_results, namespace="ner_norm")
+    database.save_lemmas_batch(new_results, namespace="ner_norm_v2")
     try:
         database.prune_lemmas_cache(headroom=0.1)
     except Exception:
