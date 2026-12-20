@@ -155,6 +155,5 @@ class MergedWorker(QThread):
         except Exception as e:
             self.sig_log.emit(f"<b><font color='red'>Scraper Worker Error: {e}</font></b>")
             self.sig_error.emit(str(e))
-            self.sig_finished.emit((all_results, all_statuses))
         finally:
             self._is_stopped = True

@@ -94,10 +94,13 @@ def process_article_text(item):
     global nlp
     row_idx, text = item
     if not text or not str(text).strip():
-        return row_idx, []
+        return row_idx, [], None
     if nlp is None:
         raise RuntimeError("Stanza pipeline is not initialized in worker.")
-    doc = nlp(str(text))
+    try:
+        doc = nlp(str(text))
+    except Exception as exc:
+        return row_idx, [], str(exc)
     tokens = []
     for sentence in doc.sentences:
         for wd in sentence.words:
@@ -107,7 +110,7 @@ def process_article_text(item):
             l = wd.lemma if wd.lemma else w
             p = wd.upos if wd.upos else "X"
             tokens.append({"w": w, "l": l, "p": p})
-    return row_idx, tokens
+    return row_idx, tokens, None
 
 
 def process_line(json_line):

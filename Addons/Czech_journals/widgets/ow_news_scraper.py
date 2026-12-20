@@ -280,6 +280,7 @@ class OWNewsScraper(CzechJournalsTabbedWidget):
             self._cleanup_thread()
         else:
             self._cleanup_thread(worker, thread)
+        self.scraper_tab.on_finished({})
         self.log_activity(f"SCRAPING ERROR: {err_msg}")
         if not getattr(self, "freeze_outputs", False):
             self._last_emitted_corpus = None

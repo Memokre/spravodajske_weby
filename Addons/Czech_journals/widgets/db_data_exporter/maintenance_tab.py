@@ -132,9 +132,18 @@ class MaintenanceTab(QWidget):
         self.setLayout(layout)
 
         box_size = gui.widgetBox(self, "Database Storage")
+        size_row = QHBoxLayout()
         self.lbl_file_size = QLabel("Current Database File Size: Calculating...")
         self.lbl_file_size.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {P.SLATE_800};")
-        box_size.layout().addWidget(self.lbl_file_size)
+        size_row.addWidget(self.lbl_file_size, 1)
+
+        self.btn_migrate_db = QPushButton("Migrate")
+        self.btn_migrate_db.setFixedHeight(28)
+        self.btn_migrate_db.setFixedWidth(90)
+        self.btn_migrate_db.setStyleSheet(f"background-color: {P.SLATE_100}; border: 1px solid {P.SLATE_300}; border-radius: 4px; font-weight: 500;")
+        self.btn_migrate_db.clicked.connect(self.prompt_migrate_old_db)
+        size_row.addWidget(self.btn_migrate_db)
+        box_size.layout().addLayout(size_row)
 
         self.lbl_cache_stats = QLabel("Stanza Word Cache: ... | Model Cache: ...")
         self.lbl_cache_stats.setStyleSheet(f"font-size: 12px; color: {P.SLATE_500};")
@@ -643,3 +652,135 @@ class MaintenanceTab(QWidget):
                 f"Pruned {deleted_stanza or 0} Stanza and {deleted_model or 0} Model cache entries."
             )
             self.refresh_all_async()
+
+    def prompt_migrate_old_db(self):
+        from AnyQt.QtWidgets import QFileDialog, QDialog, QDialogButtonBox, QProgressBar, QTextEdit
+        src_path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Select Old Czech Journals Database",
+            database.DB_DIR,
+            "SQLite Databases (*.sqlite *.db);;All Files (*)",
+        )
+        if not src_path:
+            return
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Migrate Database")
+        dlg.setMinimumWidth(400)
+        dlay = QVBoxLayout(dlg)
+        info_lbl = QLabel(
+            f"<b>Source:</b> {src_path}<br><b>Target:</b> {database.DB_PATH}<br><br>"
+            "Select which data to migrate (if migration fails, the source file is renamed with <code>_old</code>):"
+        )
+        info_lbl.setWordWrap(True)
+        dlay.addWidget(info_lbl)
+
+        chk_articles = QCheckBox("Articles")
+        chk_articles.setChecked(True)
+        chk_rules = QCheckBox("NER Cleaner Rules")
+        chk_rules.setChecked(True)
+        chk_stanza = QCheckBox("Stanza Word Cache")
+        chk_stanza.setChecked(False)
+        chk_model = QCheckBox("Model Cache")
+        chk_model.setChecked(False)
+        for chk in (chk_articles, chk_rules, chk_stanza, chk_model):
+            dlay.addWidget(chk)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dlg.accept)
+        buttons.rejected.connect(dlg.reject)
+        dlay.addWidget(buttons)
+
+        if dlg.exec() != QDialog.Accepted:
+            return
+        inc_art = chk_articles.isChecked()
+        inc_rules = chk_rules.isChecked()
+        inc_stanza = chk_stanza.isChecked()
+        inc_model = chk_model.isChecked()
+        if not any((inc_art, inc_rules, inc_stanza, inc_model)):
+            return
+
+        status_dlg = QDialog(self)
+        status_dlg.setWindowTitle("Database Migration Progress")
+        status_dlg.setMinimumSize(500, 320)
+        slay = QVBoxLayout(status_dlg)
+        status_lbl = QLabel("Starting migration...")
+        slay.addWidget(status_lbl)
+        pbar = QProgressBar()
+        pbar.setRange(0, 0)
+        slay.addWidget(pbar)
+        log_view = QTextEdit()
+        log_view.setReadOnly(True)
+        slay.addWidget(log_view, 1)
+        close_btn = QPushButton("Close")
+        close_btn.setEnabled(False)
+        close_btn.clicked.connect(status_dlg.accept)
+        slay.addWidget(close_btn)
+
+        class _MigrateWorker(QThread):
+            sig_log = pyqtSignal(str)
+            sig_done = pyqtSignal(bool, dict, str)
+
+            def run(self_w):
+                ok, info, err = database.migrate_db_selective(
+                    src_path,
+                    database.DB_PATH,
+                    include_articles=inc_art,
+                    include_ner_rules=inc_rules,
+                    include_stanza_cache=inc_stanza,
+                    include_model_cache=inc_model,
+                    progress_cb=self_w.sig_log.emit,
+                )
+                self_w.sig_done.emit(ok, info, err)
+
+        self._migrate_worker = _MigrateWorker()
+
+        def _on_log(msg):
+            status_lbl.setText(msg)
+            log_view.append(msg)
+            self.main.log_activity(msg)
+
+        def _on_done(ok, info, err):
+            pbar.setRange(0, 1)
+            pbar.setValue(1)
+            close_btn.setEnabled(True)
+            if ok:
+                parts = []
+                if inc_art:
+                    parts.append(f"{info.get('articles', 0)} article(s)")
+                if inc_rules:
+                    parts.append(f"{info.get('rules', 0)} NER rule(s)")
+                if inc_stanza:
+                    parts.append(f"{info.get('stanza_cache', 0)} Stanza cache row(s)")
+                if inc_model:
+                    parts.append(f"{info.get('model_cache', 0)} Model cache row(s)")
+                summary = "Done. Migrated " + ", ".join(parts) + "."
+                status_lbl.setText(summary)
+                log_view.append(summary)
+                self.main.log_activity(summary)
+                try:
+                    database.init_db()
+                except Exception:
+                    pass
+                self.refresh_all_async()
+                for tab_attr in ("export_tab", "article_maintenance_tab", "stats_tab"):
+                    tab = getattr(self.main, tab_attr, None)
+                    if tab is None:
+                        continue
+                    if hasattr(tab, "refresh_ui"):
+                        tab.refresh_ui()
+                    elif hasattr(tab, "refresh_all_async"):
+                        tab.refresh_all_async()
+                    elif hasattr(tab, "loaded"):
+                        tab.loaded = False
+            else:
+                renamed = info.get("renamed_to")
+                tail = f"\nRenamed old DB to: {renamed}" if renamed else ""
+                summary = f"Migration failed: {err}{tail}"
+                status_lbl.setText("Migration failed.")
+                log_view.append(summary)
+                self.main.log_activity(summary)
+
+        self._migrate_worker.sig_log.connect(_on_log)
+        self._migrate_worker.sig_done.connect(_on_done)
+        self._migrate_worker.start()
+        status_dlg.exec()

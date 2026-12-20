@@ -120,12 +120,26 @@ def infer_topic_distributions(model_info, data_items, threshold=0.001, level="su
         return results
 
     if mtype == "vector":
+        from collections import Counter
+        import math
+
         kv = model_info["model"]
         centroids = model_info["centroids"]
         centroids_norm = np.linalg.norm(centroids, axis=1, keepdims=True)
         centroids_norm[centroids_norm == 0] = 1e-10
         normed_centroids = centroids / centroids_norm
         results = [{"id": item["id"], "topics": []} for item in data_items]
+
+        n_docs = len(data_items)
+        idf = {}
+        if n_docs >= 2:
+            df = Counter()
+            for item in data_items:
+                toks = item.get("tokens", [])
+                if toks:
+                    df.update(set(w for w in toks if w in kv))
+            for w, cnt in df.items():
+                idf[w] = math.log((n_docs + 1.0) / (cnt + 1.0)) + 1.0
 
         valid_indices = []
         doc_vectors = []
@@ -134,13 +148,18 @@ def infer_topic_distributions(model_info, data_items, threshold=0.001, level="su
             tokens = item.get("tokens", [])
             if not tokens:
                 continue
-            vecs = [kv[w] for w in tokens if w in kv]
-            if not vecs:
+            in_kv = [w for w in tokens if w in kv]
+            if not in_kv:
                 continue
             min_needed = min(3, max(1, len(tokens)))
-            if len(vecs) < min_needed and (len(vecs) / len(tokens)) < 0.2:
+            if len(in_kv) < min_needed and (len(in_kv) / len(tokens)) < 0.2:
                 continue
-            doc_vec = np.mean(vecs, axis=0, dtype=np.float32)
+            vecs = np.array([kv[w] for w in in_kv], dtype=np.float32)
+            if idf:
+                weights = np.array([idf.get(w, 1.0) for w in in_kv], dtype=np.float32)
+                doc_vec = np.average(vecs, axis=0, weights=weights)
+            else:
+                doc_vec = np.mean(vecs, axis=0, dtype=np.float32)
             if mean_vec is not None:
                 doc_vec = doc_vec - mean_vec
             doc_norm = np.linalg.norm(doc_vec)

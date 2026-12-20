@@ -179,6 +179,7 @@ class LemmatizerLogic:
 
                 async_tasks = [pool.apply_async(process_article_text, ((item["id"], item["text"]),)) for item in uncached]
                 last_log_time = time.time()
+                failed_articles = 0
                 for idx, task in enumerate(async_tasks):
                     if self.should_stop_check():
                         self.logger("Process aborted. Saving progress...")
@@ -198,10 +199,13 @@ class LemmatizerLogic:
                         self.logger("Process aborted. Saving progress...")
                         break
 
-                    row_idx, raw_tok_list = res_item
+                    row_idx, raw_tok_list, art_err = res_item
                     item = uncached_by_id[row_idx]
                     row_dict = item["row_dict"]
                     url = item["url"]
+                    if art_err:
+                        failed_articles += 1
+                        self.logger(f"WARNING: Article #{row_idx + 1} failed Stanza lemmatization: {art_err}")
                     tags = []
                     final_tokens = []
                     for tok in raw_tok_list:
@@ -214,7 +218,7 @@ class LemmatizerLogic:
                     row_dict["tagged_content"] = json.dumps(final_tokens, ensure_ascii=False)
                     new_data_list[row_idx] = row_dict
                     cache_key = item.get("cache_key")
-                    if cache_key and do_lemma and do_pos and tags:
+                    if cache_key and do_lemma and do_pos and tags and not art_err:
                         db_records.append((json.dumps(tags, ensure_ascii=False), cache_key))
 
                     while not log_queue.empty():
@@ -233,6 +237,8 @@ class LemmatizerLogic:
                         self.logger(f"Processed {idx + 1} / {len(async_tasks)} articles ({pct}%)...")
                         last_log_time = curr_time
 
+                if failed_articles > 0:
+                    self.logger(f"WARNING: {failed_articles}/{len(async_tasks)} article(s) failed Stanza lemmatization and were not cached.")
                 if db_records:
                     self.logger(f"Writing {len(db_records)} article tags to DB...")
                     database.update_article_tags_batch(db_records, mode="detailed")
