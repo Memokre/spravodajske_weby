@@ -6,6 +6,11 @@ PROJECT_ROOT = os.path.abspath(os.path.join(CURRENT_DIR, "..", "..", ".."))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
+try:
+    import transformers
+except ImportError:
+    pass
+
 from Addons.Czech_journals.utils.models import get_sentiment_model_path, is_sentiment_model_available
 
 HF_OFFICIAL_REPO = "Memokre/spravodajske_weby"
@@ -63,7 +68,7 @@ def download_model(model_key):
                 sub = spec["subfolder"]
                 snapshot_download(
                     repo_id=spec["hf_repo"],
-                    allow_patterns=f"{sub}/*",
+                    allow_patterns=f"{sub}/**",
                     local_dir=os.path.dirname(target_dir)
                 )
                 source_sub = os.path.join(os.path.dirname(target_dir), sub)

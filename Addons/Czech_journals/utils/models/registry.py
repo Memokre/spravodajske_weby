@@ -20,7 +20,8 @@ def is_model_downloaded(model_name):
         mdir = os.path.dirname(model_file)
         centroids_path = os.path.join(mdir, "topic_centroids.npy")
         transformer_dir = os.path.join(mdir, "transformer")
-        if not os.path.exists(centroids_path) or not os.path.isdir(transformer_dir):
+        has_onnx = os.path.isfile(os.path.join(mdir, "model_quantized.onnx")) or os.path.isfile(os.path.join(mdir, "model.onnx"))
+        if not os.path.exists(centroids_path) or not (os.path.isdir(transformer_dir) or has_onnx):
             return False
     return True
 

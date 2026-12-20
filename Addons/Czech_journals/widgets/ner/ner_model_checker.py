@@ -8,6 +8,11 @@ PROJECT_ROOT = os.path.abspath(os.path.join(CURRENT_DIR, "..", "..", ".."))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
+try:
+    import transformers
+except ImportError:
+    pass
+
 from Addons.Czech_journals.utils.models import get_ner_models_dir, get_ner_model_path
 
 NER_MODELS_DIR = get_ner_models_dir()
@@ -134,7 +139,7 @@ def download_robeczech():
         try:
             snapshot_download(
                 repo_id="Memokre/spravodajske_weby",
-                allow_patterns="NER/robeczech_ner_int8/*",
+                allow_patterns="NER/robeczech_ner_int8/**",
                 local_dir=os.path.dirname(target_dir)
             )
             src_sub = os.path.join(os.path.dirname(target_dir), "NER", "robeczech_ner_int8")

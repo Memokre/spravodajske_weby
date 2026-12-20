@@ -153,16 +153,23 @@ def load_topic_model(model_file, model_type):
         centroids = np.load(centroids_path)
 
         local_transformer_dir = os.path.join(model_dir, "transformer")
-        if not os.path.isdir(local_transformer_dir):
+        onnx_model_path = os.path.join(model_dir, "model_quantized.onnx")
+        if not os.path.isfile(onnx_model_path):
+            onnx_model_path = os.path.join(model_dir, "model.onnx")
+        use_onnx = os.path.isfile(onnx_model_path)
+
+        from transformers import AutoTokenizer
+        if os.path.isdir(local_transformer_dir):
+            tokenizer = AutoTokenizer.from_pretrained(local_transformer_dir, local_files_only=True)
+        elif use_onnx and config.get("hf_name"):
+            tokenizer = AutoTokenizer.from_pretrained(config["hf_name"])
+            os.makedirs(local_transformer_dir, exist_ok=True)
+            tokenizer.save_pretrained(local_transformer_dir)
+        else:
             raise FileNotFoundError(
                 f"Local transformer directory missing for {model_type} at {local_transformer_dir}. Please download the model first."
             )
 
-        from transformers import AutoTokenizer
-        tokenizer = AutoTokenizer.from_pretrained(local_transformer_dir, local_files_only=True)
-
-        onnx_model_path = os.path.join(model_dir, "model_quantized.onnx")
-        use_onnx = os.path.isfile(onnx_model_path)
         ort_session = None
 
         if use_onnx:

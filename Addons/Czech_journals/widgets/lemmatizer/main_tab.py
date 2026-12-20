@@ -257,8 +257,8 @@ class LemmatizerLogic:
                     manager.shutdown()
                 except Exception:
                     pass
-                if self.should_stop_check():
-                    return None
+            if self.should_stop_check():
+                return None
             if progress_cb:
                 progress_cb(100.0)
         elif uncached:
@@ -384,8 +384,8 @@ class LemmatizerLogic:
                     except Exception:
                         pass
 
-                    if self.should_stop_check():
-                        return None
+                if self.should_stop_check():
+                    return None
                         
             else:
                 self.logger("All words found in cache! Skipping Stanza completely.")

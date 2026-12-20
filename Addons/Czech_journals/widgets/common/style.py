@@ -250,25 +250,60 @@ def style_list_widget_no_select(widget: QListWidget) -> None:
     """)
 
 
-def style_button_primary(btn: QPushButton, font_size: int = 14) -> None:
-    btn.setStyleSheet(f"""
+def _adjust_hex(hex_color: str, factor: float) -> str:
+    col = QColor(hex_color)
+    if not col.isValid():
+        return hex_color
+    if factor >= 1.0:
+        col = col.lighter(int(round(factor * 100)))
+    else:
+        col = col.darker(int(round((1.0 / max(0.05, factor)) * 100)))
+    return col.name()
+
+
+def _solid_button_qss(base_color: str, font_size: int = 13, pad_v: int = 6, pad_h: int = 16, radius: int = 4) -> str:
+    top = _adjust_hex(base_color, 1.08)
+    bot = _adjust_hex(base_color, 0.94)
+    h_top = _adjust_hex(hover_color(base_color), 1.06)
+    h_bot = _adjust_hex(hover_color(base_color), 0.95)
+    p_top = _adjust_hex(base_color, 0.86)
+    p_bot = _adjust_hex(base_color, 0.94)
+    pad_top_p = pad_v + 1
+    pad_bot_p = max(0, pad_v - 1)
+    return f"""
         QPushButton {{
-            background-color: {P.ACCENT};
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {top}, stop:1 {bot});
             color: white;
             font-weight: bold;
             font-size: {font_size}px;
-            padding: 8px 24px;
-            border-radius: 4px;
-            border: none;
+            padding: {pad_v}px {pad_h}px;
+            border-radius: {radius}px;
+            border-top: 1px solid rgba(255, 255, 255, 0.35);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.24);
+            border-left: 1px solid rgba(0, 0, 0, 0.08);
+            border-right: 1px solid rgba(0, 0, 0, 0.08);
         }}
         QPushButton:hover {{
-            background-color: {hover_color(P.ACCENT)};
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {h_top}, stop:1 {h_bot});
+        }}
+        QPushButton:pressed {{
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {p_top}, stop:1 {p_bot});
+            border-top: 1px solid rgba(0, 0, 0, 0.26);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+            padding-top: {pad_top_p}px;
+            padding-bottom: {pad_bot_p}px;
         }}
         QPushButton:disabled {{
-            background-color: {P.DISABLED_BG};
+            background: {P.DISABLED_BG};
             color: {P.DISABLED_FG};
+            border: 1px solid {P.BORDER};
         }}
-    """)
+    """
+
+
+def style_button_primary(btn: QPushButton, font_size: int = 14) -> None:
+    btn.setCursor(Qt.PointingHandCursor)
+    btn.setStyleSheet(_solid_button_qss(P.ACCENT, font_size=font_size, pad_v=8, pad_h=24, radius=4))
 
 
 def style_button_disabled(btn: QPushButton, font_size: int = 12) -> None:
@@ -286,17 +321,33 @@ def style_button_disabled(btn: QPushButton, font_size: int = 12) -> None:
 
 
 def style_button_secondary(btn: QPushButton) -> None:
+    btn.setCursor(Qt.PointingHandCursor)
     btn.setStyleSheet(f"""
         QPushButton {{
-            padding: 8px;
+            padding: 7px 12px;
             font-weight: bold;
-            background: {P.BG_MUTED};
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {P.WHITE}, stop:1 {P.BG_MUTED});
             border: 1px solid {P.BORDER};
+            border-top: 1px solid {P.WHITE};
+            border-bottom: 1px solid {P.SLATE_300};
             border-radius: 4px;
             color: {P.TEXT_MUTED};
         }}
         QPushButton:hover {{
-            background: {P.BORDER};
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {P.BG_MUTED}, stop:1 {P.BORDER});
+            color: {P.TEXT_BASE};
+        }}
+        QPushButton:pressed {{
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {P.BORDER}, stop:1 {P.BG_MUTED});
+            border-top: 1px solid {P.SLATE_300};
+            border-bottom: 1px solid {P.WHITE};
+            padding-top: 8px;
+            padding-bottom: 6px;
+        }}
+        QPushButton:disabled {{
+            background: {P.DISABLED_BG};
+            color: {P.DISABLED_FG};
+            border: 1px solid {P.BORDER};
         }}
     """)
 
@@ -379,32 +430,45 @@ def label_style_caption(lbl: QLabel) -> None:
 
 
 def style_button_info(btn: QPushButton, font_size: int = 13) -> None:
-    btn.setStyleSheet(
-        f"QPushButton {{ font-weight: bold; background-color: {P.INFO}; color: white; border-radius: 4px; font-size: {font_size}px; }} "
-        f"QPushButton:hover {{ background-color: {hover_color(P.INFO)}; }}"
-    )
+    btn.setCursor(Qt.PointingHandCursor)
+    btn.setStyleSheet(_solid_button_qss(P.INFO, font_size=font_size, pad_v=6, pad_h=14, radius=4))
 
 
 def style_button_danger(btn: QPushButton, font_size: int = 12) -> None:
-    btn.setStyleSheet(
-        f"QPushButton {{ font-weight: bold; background-color: {P.DANGER}; color: white; border-radius: 4px; font-size: {font_size}px; }} "
-        f"QPushButton:hover {{ background-color: {hover_color(P.DANGER)}; }}"
-    )
+    btn.setCursor(Qt.PointingHandCursor)
+    btn.setStyleSheet(_solid_button_qss(P.DANGER, font_size=font_size, pad_v=6, pad_h=14, radius=4))
 
 
 def style_button_outline_warning(btn: QPushButton) -> None:
-    btn.setStyleSheet(
-        f"QPushButton {{ background-color: {P.WARNING_BG}; border: 1px solid {P.ACCENT}; border-radius: 4px; "
-        f"font-weight: 500; color: {P.ACCENT}; padding: 0 10px; }} "
-        f"QPushButton:hover {{ background-color: {P.ACCENT_LIGHT_HOVER}; }}"
-    )
+    btn.setCursor(Qt.PointingHandCursor)
+    btn.setStyleSheet(f"""
+        QPushButton {{
+            background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {P.WHITE}, stop:1 {P.WARNING_BG});
+            border: 1px solid {P.ACCENT};
+            border-radius: 4px;
+            font-weight: 500;
+            color: {P.ACCENT};
+            padding: 4px 10px;
+        }}
+        QPushButton:hover {{
+            background: {P.ACCENT_LIGHT_HOVER};
+        }}
+        QPushButton:pressed {{
+            background: {P.ACCENT_LIGHT};
+            padding-top: 5px;
+            padding-bottom: 3px;
+        }}
+        QPushButton:disabled {{
+            background: {P.DISABLED_BG};
+            color: {P.DISABLED_FG};
+            border: 1px solid {P.BORDER};
+        }}
+    """)
 
 
 def style_button_utility(btn: QPushButton, font_size: int = 18) -> None:
-    btn.setStyleSheet(
-        f"QPushButton {{ background-color: {P.SLATE_500}; color: white; border-radius: 4px; font-size: {font_size}px; }} "
-        f"QPushButton:hover {{ background-color: {hover_color(P.SLATE_500)}; }}"
-    )
+    btn.setCursor(Qt.PointingHandCursor)
+    btn.setStyleSheet(_solid_button_qss(P.SLATE_500, font_size=font_size, pad_v=4, pad_h=10, radius=4))
 
 
 def build_card(title: str = None, parent=None, padding: int = 10, help_text: str = None):
