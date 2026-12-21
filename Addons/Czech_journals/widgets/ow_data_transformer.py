@@ -11,7 +11,7 @@ from AnyQt.QtWidgets import (
 from Orange.data import Table
 from Orange.widgets import gui
 from Orange.widgets.settings import Setting
-from Orange.widgets.widget import Input, Output
+from Orange.widgets.widget import Input, Msg, Output
 
 from Addons.Czech_journals.utils.signals import Corpus
 from Addons.Czech_journals.widgets.common.style import style_button_secondary, style_combo
@@ -26,6 +26,7 @@ from Addons.Czech_journals.widgets.data_transformer.converter import (
 
 class OWDataTransformer(CzechJournalsTwoColumnWidget):
     name = "Data Transformer"
+    help = "widgets/data_transformer"
     description = "Transform Table, Data, or Corpus into a clean Corpus and Table while preserving column names."
     icon = "icons/data_transformer.svg"
     priority = 12
@@ -46,6 +47,9 @@ class OWDataTransformer(CzechJournalsTwoColumnWidget):
     class Outputs:
         corpus = Output("Corpus", Corpus, default=True) if Corpus else None
         table = Output("Table", Table)
+
+    class Error(CzechJournalsTwoColumnWidget.Error):
+        processing_error = Msg("Transform failed: {}")
 
     def __init__(self):
         super().__init__()
@@ -287,15 +291,25 @@ class OWDataTransformer(CzechJournalsTwoColumnWidget):
             self._clear_outputs()
             return
 
+        self.Error.processing_error.clear()
         self.saved_schema = {k: dict(v) for k, v in self._schema.items()}
-        out_corpus, out_table, stats = transform_dataset(
-            self.data,
-            self._schema,
-            target_col=self.target_col,
-            normalize_placeholders=self.normalize_placeholders,
-            drop_empty_text=self.drop_empty_text,
-            dedup_col=self.dedup_col,
-        )
+        try:
+            out_corpus, out_table, stats = transform_dataset(
+                self.data,
+                self._schema,
+                target_col=self.target_col,
+                normalize_placeholders=self.normalize_placeholders,
+                drop_empty_text=self.drop_empty_text,
+                dedup_col=self.dedup_col,
+            )
+        except Exception as e:
+            self.Error.processing_error(str(e))
+            self.log_activity(f"ERROR: Transform failed: {e}")
+            self.preview_panel.clear(f"Transform failed: {e}")
+            self._clear_outputs()
+            self.apply_btn.setEnabled(True)
+            self.apply_btn.setText("APPLY TRANSFORM")
+            return
 
         for wmsg in stats.get("warnings", []):
             self.log_activity(f"NOTE: {wmsg}")

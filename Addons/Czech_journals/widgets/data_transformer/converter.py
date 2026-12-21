@@ -53,22 +53,49 @@ def _suggest_type_and_role(var, info, is_class_var=False, is_attr=False):
         role = "Target"
     elif dtype in ("Numeric", "Categorical", "Date/Time") and is_attr:
         role = "Feature"
-    elif dtype == "Numeric" and not is_class_var and is_attr:
-        role = "Feature"
     else:
         role = "Meta"
     return dtype, role
 
 
+def _iter_columns(data):
+    dom = data.domain
+    raw_items = (
+        [("attr", i, v) for i, v in enumerate(dom.attributes)]
+        + [("class", i, v) for i, v in enumerate(dom.class_vars)]
+        + [("meta", i, v) for i, v in enumerate(dom.metas)]
+    )
+    counts = {}
+    out = []
+    for slot, idx, var in raw_items:
+        base = var.name
+        seen = counts.get(base, 0) + 1
+        counts[base] = seen
+        key = base if seen == 1 else f"{base} ({seen})"
+        out.append((key, slot, idx, var))
+    return out
+
+
+def _read_slot_values(data, slot, idx, var):
+    if slot == "attr":
+        col = data.X[:, idx]
+    elif slot == "class":
+        col = data.Y if data.Y.ndim == 1 else data.Y[:, idx]
+    else:
+        col = data.metas[:, idx]
+    return [
+        var.repr_val(v) if isinstance(var, DiscreteVariable) and not _is_missing_scalar(v) else v
+        for v in col
+    ]
+
+
 def detect_column_defaults(data):
     if data is None:
         return [], {}
-    all_vars, stats = profile_corpus_vars(data)
-    class_names = {v.name for v in data.domain.class_vars}
-    attr_names = {v.name for v in data.domain.attributes}
+    _, stats = profile_corpus_vars(data)
     defaults = {}
     ordered_names = []
-    for var in all_vars:
+    for key, slot, _, var in _iter_columns(data):
         info = stats.get(var.name, {
             "is_time": False,
             "is_num": False,
@@ -80,33 +107,12 @@ def detect_column_defaults(data):
         dtype, role = _suggest_type_and_role(
             var,
             info,
-            is_class_var=var.name in class_names,
-            is_attr=var.name in attr_names,
+            is_class_var=slot == "class",
+            is_attr=slot == "attr",
         )
-        defaults[var.name] = {"type": dtype, "role": role}
-        ordered_names.append(var.name)
+        defaults[key] = {"type": dtype, "role": role}
+        ordered_names.append(key)
     return ordered_names, defaults
-
-
-def _read_column_values(data, col_name):
-    dom = data.domain
-    attr_names = [v.name for v in dom.attributes]
-    class_names = [v.name for v in dom.class_vars]
-    meta_names = [v.name for v in dom.metas]
-    if col_name in attr_names:
-        idx = attr_names.index(col_name)
-        var = dom.attributes[idx]
-        return var, [var.repr_val(v) if isinstance(var, DiscreteVariable) and not _is_missing_scalar(v) else v for v in data.X[:, idx]]
-    if col_name in class_names:
-        idx = class_names.index(col_name)
-        var = dom.class_vars[idx]
-        col = data.Y if data.Y.ndim == 1 else data.Y[:, idx]
-        return var, [var.repr_val(v) if isinstance(var, DiscreteVariable) and not _is_missing_scalar(v) else v for v in col]
-    if col_name in meta_names:
-        idx = meta_names.index(col_name)
-        var = dom.metas[idx]
-        return var, [var.repr_val(v) if isinstance(var, DiscreteVariable) and not _is_missing_scalar(v) else v for v in data.metas[:, idx]]
-    return None, []
 
 
 def transform_dataset(
@@ -122,11 +128,13 @@ def transform_dataset(
 
     n_rows = len(data)
     warnings = []
+    col_map = {key: (slot, idx, var) for key, slot, idx, var in _iter_columns(data)}
     raw_cols = {}
     for col_name in schema_config.keys():
-        var, vals = _read_column_values(data, col_name)
-        if var is not None:
-            raw_cols[col_name] = vals
+        entry = col_map.get(col_name)
+        if entry is not None:
+            slot, idx, var = entry
+            raw_cols[col_name] = _read_slot_values(data, slot, idx, var)
 
     keep_indices = list(range(n_rows))
 
@@ -186,6 +194,9 @@ def transform_dataset(
         if dtype in ("Text", "String") and role == "Feature":
             role = "Meta"
             warnings.append(f"Column '{col_name}' ({dtype}) placed in Meta (Orange features must be numeric/categorical/time).")
+        elif dtype in ("Text", "String") and role == "Target":
+            dtype = "Categorical"
+            warnings.append(f"Column '{col_name}' coerced to Categorical for Target (Orange targets must be numeric/categorical/time).")
 
         vals = [raw_cols[col_name][i] for i in keep_indices]
 
@@ -276,6 +287,9 @@ def transform_dataset(
     else:
         out_table = Table.from_numpy(out_domain, x_arr, y_arr, metas=m_arr)
         out_corpus = out_table
+
+    if not text_feature_vars:
+        warnings.append("No Text columns assigned: output Corpus has no text_features.")
 
     stats = {
         "rows_in": n_rows,
