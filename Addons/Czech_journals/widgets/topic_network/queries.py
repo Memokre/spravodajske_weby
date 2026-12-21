@@ -1,5 +1,4 @@
 from collections import deque, Counter, defaultdict
-import networkx as nx
 
 class QueryResults(list):
     def __init__(self, items, path_summaries=None, top_nodes=None):
@@ -117,6 +116,7 @@ def query_shortest_path(graph, node_catalog, start_node, finish_node,
                         unique_traversal_nodes=False):
     if not graph or start_node not in graph or finish_node not in graph:
         return QueryResults([])
+    import networkx as nx
 
     valid_nodes = []
     for n in graph.nodes():

@@ -1,7 +1,6 @@
 import re
 import json
 import math
-import pandas as pd
 import numpy as np
 from typing import Dict, Any, Optional, List
 
@@ -463,6 +462,7 @@ def parse_date_value(val):
         return None
     if hasattr(val, "is_special") and val.is_special():
         return None
+    import pandas as pd
     if hasattr(val, "value"):
         val = val.value
     if isinstance(val, (int, float, np.number)):

@@ -1,8 +1,10 @@
+from __future__ import annotations
 from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import OrderedUrlSet
 import asyncio
-from typing import Set, Dict, Any, Optional
+from typing import Set, Dict, Any, Optional, TYPE_CHECKING
 from datetime import datetime
-from playwright.async_api import Page
+if TYPE_CHECKING:
+    from playwright.async_api import Page
 from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import AbstractScraper
 
 # --- 1. CONFIGURATION ---

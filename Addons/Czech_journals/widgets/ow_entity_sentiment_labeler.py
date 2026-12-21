@@ -378,7 +378,7 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
             track_anaphora=self.track_anaphora,
             method=method
         )
-        self.worker.progress.connect(lambda v, g=gen: self.set_inference_progress(v) if g == self._run_gen else None)
+        self.worker.progress.connect(lambda v, g=gen: self.set_inference_progress(v) if not getattr(self, "_is_deleted", False) and g == self._run_gen else None)
         self.worker.log_msg.connect(self.log_activity)
         self.worker.finished.connect(lambda et, mt, ec, agg, mnts, g=gen: self.on_worker_finished(et, mt, ec, agg, mnts, g))
         self.worker.error.connect(lambda msg, g=gen: self.on_worker_error(msg, g))
@@ -443,7 +443,7 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
         self._update_method_visibility()
 
     def on_worker_finished(self, ent_table, ment_table, enriched_corpus, aggregated=None, mentions=None, gen=None):
-        if gen is not None and gen != self._run_gen:
+        if getattr(self, "_is_deleted", False) or (gen is not None and gen != self._run_gen):
             return
         self.progressBarFinished()
         self._set_applied()
@@ -464,7 +464,7 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
             self.Outputs.corpus.send(None)
 
     def on_worker_error(self, message, gen=None):
-        if gen is not None and gen != self._run_gen:
+        if getattr(self, "_is_deleted", False) or (gen is not None and gen != self._run_gen):
             return
         self.progressBarFinished()
         self._set_apply_pending()

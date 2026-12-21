@@ -1,6 +1,5 @@
 import json
 from collections import defaultdict
-import networkx as nx
 from AnyQt.QtCore import QThread, pyqtSignal
 
 from Addons.Czech_journals.utils.corpus import (
@@ -27,6 +26,7 @@ class RelationshipIndexWorker(QThread):
 
     def run(self):
         try:
+            import networkx as nx
             if self.corpus is None or len(self.corpus) == 0:
                 self.finished.emit(nx.Graph(), {}, self.corpus)
                 return

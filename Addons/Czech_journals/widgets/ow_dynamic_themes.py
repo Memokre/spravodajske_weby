@@ -12,8 +12,6 @@ from Addons.Czech_journals.widgets.common.download_worker import update_download
 from Addons.Czech_journals.widgets.common.style import P, make_dot_icon
 from Addons.Czech_journals.utils.corpus import detect_corpus_attributes
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
-from .dynamic_themes.engine import is_bertopic_model_available
-from .dynamic_themes.workers import BertModelDownloadWorker, DynamicThemesWorker
 from .dynamic_themes.ui_builder import build_dynamic_themes_ui
 from .dynamic_themes.controller import (
     handle_header_click,
@@ -307,10 +305,12 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         self.Warning.state_mismatch.clear()
         self.Warning.missing_bertopic_model.clear()
 
-        if self.theme_method == "bertopic" and not is_bertopic_model_available():
-            self._update_bertopic_model_status()
-            self.Warning.missing_bertopic_model()
-            return
+        if self.theme_method == "bertopic":
+            from .dynamic_themes.engine import is_bertopic_model_available
+            if not is_bertopic_model_available():
+                self._update_bertopic_model_status()
+                self.Warning.missing_bertopic_model()
+                return
 
         if self.baseline_corpus is None or len(self.baseline_corpus) == 0:
             self.Warning.no_baseline()
@@ -334,6 +334,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         self._baseline_cache_sig = sig
 
         self.progressBarInit()
+        from .dynamic_themes.workers import DynamicThemesWorker
         self.worker = DynamicThemesWorker(
             target_corpus=self.target_corpus,
             baseline_corpus=self.baseline_corpus,
@@ -443,6 +444,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
     def _update_bertopic_model_status(self):
         if not hasattr(self, "lbl_bertopic_model_status"):
             return
+        from .dynamic_themes.engine import is_bertopic_model_available
         ready = is_bertopic_model_available()
         if hasattr(self, "combo_method"):
             idx_bt = self.combo_method.findData("bertopic")
@@ -472,6 +474,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         self.lbl_bertopic_model_status.setText(
             f'<span style="color: {P.INFO}; font-size: 13px;">●</span> Downloading MiniLM-L12-v2 from Hugging Face...'
         )
+        from .dynamic_themes.workers import BertModelDownloadWorker
         self.download_worker = BertModelDownloadWorker()
         self.download_worker.progress.connect(
             lambda v, bar=self.bar_bertopic_download: update_download_progress(bar, v)

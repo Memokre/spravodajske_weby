@@ -97,10 +97,6 @@ class OWDbDataExporter(CzechJournalsTabbedWidget):
         self.ensure_log_tab()
         self.tabs_widget.currentChanged.connect(self.on_tab_changed)
 
-        try:
-            database.init_db()
-        except Exception as e:
-            self.log_activity(f"Database initialization warning: {e}")
         self._last_emitted_corpus = None
         funcs.style_freeze_button(
             self.export_tab.btn_freeze,

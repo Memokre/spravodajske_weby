@@ -1,11 +1,11 @@
 import math
-import networkx as nx
 
 
 def compute_positions(graph, width=1200, height=800):
     n_nodes = graph.number_of_nodes()
     if n_nodes == 0:
         return {}
+    import networkx as nx
 
     padding = 100
     usable_w = width - 2 * padding

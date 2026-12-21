@@ -1,15 +1,11 @@
+from __future__ import annotations
 import asyncio
 import re
-from typing import Optional, Dict, Set, Any, List
+from typing import Optional, Dict, Set, Any, List, TYPE_CHECKING
 from abc import ABC, abstractmethod
 from urllib.parse import urlparse
-from playwright.async_api import async_playwright, Playwright, Browser, BrowserContext, Page
-try:
-    from playwright_stealth import Stealth
-except ImportError as _stealth_err:
-    import warnings
-    warnings.warn(f"playwright_stealth unavailable ({_stealth_err}); stealth evasion disabled.")
-    Stealth = None
+if TYPE_CHECKING:
+    from playwright.async_api import Playwright, Browser, BrowserContext, Page
 
 # Resource types to block to save bandwidth
 BLOCKED_RESOURCE_TYPES = [
@@ -339,7 +335,7 @@ class BrowserManager:
         self.browser: Optional[Browser] = None
 
     async def start(self):
-        """Initializes the global browser instance."""
+        from playwright.async_api import async_playwright
         self.playwright = await async_playwright().start()
 
         launch_args = [
@@ -373,10 +369,17 @@ class BrowserManager:
             viewport={"width": 1920, "height": 1080}
         )
 
-        if config.get("use_stealth", True) and Stealth:
-            stealth = Stealth()
-            await stealth.apply_stealth_async(context)
-            await context.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
+        if config.get("use_stealth", True):
+            try:
+                from playwright_stealth import Stealth
+            except ImportError as _stealth_err:
+                import warnings
+                warnings.warn(f"playwright_stealth unavailable ({_stealth_err}); stealth evasion disabled.")
+                Stealth = None
+            if Stealth:
+                stealth = Stealth()
+                await stealth.apply_stealth_async(context)
+                await context.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
 
         if config.get("cookies"):
             await context.add_cookies(config["cookies"])

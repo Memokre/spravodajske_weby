@@ -166,6 +166,24 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
         worker = getattr(self, worker_attr, None)
         if worker is None:
             return
+        for sig_name in (
+            "progress",
+            "finished",
+            "error",
+            "log_msg",
+            "sig_progress",
+            "sig_status",
+            "sig_finished",
+            "sig_partial_data",
+            "sig_error",
+            "sig_log",
+        ):
+            sig = getattr(worker, sig_name, None)
+            if sig is not None and hasattr(sig, "disconnect"):
+                try:
+                    sig.disconnect()
+                except Exception:
+                    pass
         try:
             if hasattr(worker, "stop"):
                 worker.stop()
@@ -217,6 +235,10 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
             self.stop_worker(attr)
 
     def onDeleteWidget(self):
+        self._is_deleted = True
+        for gen_attr in ("_run_gen", "_scrape_gen", "_query_gen"):
+            if hasattr(self, gen_attr):
+                setattr(self, gen_attr, getattr(self, gen_attr, 0) + 1)
         for attr, val in list(self.__dict__.items()):
             if isinstance(val, QThread):
                 self.stop_worker(attr)

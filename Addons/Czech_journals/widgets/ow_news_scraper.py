@@ -102,16 +102,6 @@ class OWNewsScraper(CzechJournalsTabbedWidget):
         self.ensure_log_tab()
         self.tabs_widget.currentChanged.connect(self.on_tab_changed)
 
-        try:
-            from Addons.Czech_journals.utils import database
-            database.init_db()
-        except Exception as e:
-            self.scraper_tab.show_db_error()
-            if "SchemaMigrationError" in str(e.__class__) or "Failed to migrate" in str(e):
-                self.log_activity(f"CRITICAL DB ERROR: {e}")
-            else:
-                self.log_activity(f"DB INIT ERROR: {e}")
-        
         self._worker_thread = None
         self._worker = None
         self._last_emitted_corpus = None
@@ -264,16 +254,16 @@ class OWNewsScraper(CzechJournalsTabbedWidget):
         thread.started.connect(worker.run)
 
         worker.sig_log.connect(self.log_activity)
-        worker.sig_progress.connect(lambda p, g=gen: self.progressBarSet(p) if g == self._scrape_gen else None)
-        worker.sig_status.connect(lambda s, c, g=gen: self.on_status_updated(s, c) if g == self._scrape_gen else None)
+        worker.sig_progress.connect(lambda p, g=gen: self.progressBarSet(p) if not getattr(self, "_is_deleted", False) and g == self._scrape_gen else None)
+        worker.sig_status.connect(lambda s, c, g=gen: self.on_status_updated(s, c) if not getattr(self, "_is_deleted", False) and g == self._scrape_gen else None)
         worker.sig_finished.connect(lambda res, g=gen, w=worker, t=thread: self.on_scraping_finished(res, g, w, t))
-        worker.sig_partial_data.connect(lambda d, g=gen: self.process_output(d) if g == self._scrape_gen else None)
+        worker.sig_partial_data.connect(lambda d, g=gen: self.process_output(d) if not getattr(self, "_is_deleted", False) and g == self._scrape_gen else None)
         worker.sig_error.connect(lambda e, g=gen, w=worker, t=thread: self.on_scraping_error(e, g, w, t))
 
         thread.start()
 
     def on_scraping_error(self, err_msg, gen=None, worker=None, thread=None):
-        if gen is not None and gen != getattr(self, "_scrape_gen", gen):
+        if getattr(self, "_is_deleted", False) or (gen is not None and gen != getattr(self, "_scrape_gen", gen)):
             return
         self.progressBarFinished()
         if worker is self._worker:
@@ -288,7 +278,7 @@ class OWNewsScraper(CzechJournalsTabbedWidget):
         self.Error.worker_failed(f"Scraping failed: {err_msg}")
 
     def on_scraping_finished(self, finished_payload, gen=None, worker=None, thread=None):
-        if gen is not None and gen != getattr(self, "_scrape_gen", gen):
+        if getattr(self, "_is_deleted", False) or (gen is not None and gen != getattr(self, "_scrape_gen", gen)):
             return
         if isinstance(finished_payload, tuple) and len(finished_payload) == 2:
             all_results, statuses = finished_payload
@@ -358,6 +348,8 @@ class OWNewsScraper(CzechJournalsTabbedWidget):
             traceback.print_exc()
 
     def onDeleteWidget(self):
+        self._is_deleted = True
+        self._scrape_gen = getattr(self, "_scrape_gen", 0) + 1
         self._cleanup_thread()
         self.stop_worker("_startup_worker")
         for tab_attr in ("db_tab", "stats_tab"):

@@ -204,16 +204,30 @@ class OWCzechLemmatizer(CzechJournalsTwoColumnWidget):
 
     corpus_requirements = {"text": "required"}
 
-    def _stop_running_worker(self):
+    def _stop_running_worker(self, update_ui=True):
         self._run_gen = getattr(self, "_run_gen", 0) + 1
-        if self.worker and self.worker.isRunning():
-            self.log_activity("Aborting previous process...")
-            self.worker.stop()
-            if not self.worker.wait(500):
-                self.worker.terminate()
-                self.worker.wait(500)
-            self.progressBarFinished()
+        worker = self.worker
         self.worker = None
+        if worker:
+            for sig in (worker.progress, worker.finished, worker.error):
+                try:
+                    sig.disconnect()
+                except Exception:
+                    pass
+            if worker.isRunning():
+                if update_ui and not getattr(self, "_is_deleted", False):
+                    self.log_activity("Aborting previous process...")
+                worker.stop()
+                if not worker.wait(500):
+                    worker.terminate()
+                    worker.wait(500)
+                if update_ui and not getattr(self, "_is_deleted", False):
+                    self.progressBarFinished()
+
+    def onDeleteWidget(self):
+        self._is_deleted = True
+        self._stop_running_worker(update_ui=False)
+        super().onDeleteWidget()
 
     @Inputs.corpus
     def set_corpus(self, corpus):
@@ -260,13 +274,13 @@ class OWCzechLemmatizer(CzechJournalsTwoColumnWidget):
         }
         
         self.worker = LemmatizerWorker(self.logic, self.corpus, settings)
-        self.worker.progress.connect(lambda v, g=gen: self.progressBarSet(v) if g == self._run_gen else None)
+        self.worker.progress.connect(lambda v, g=gen: self.progressBarSet(v) if not getattr(self, "_is_deleted", False) and g == self._run_gen else None)
         self.worker.finished.connect(lambda rc, g=gen: self.on_finished(rc, g))
         self.worker.error.connect(lambda err, g=gen: self.on_error(err, g))
         self.worker.start()
 
     def on_finished(self, result_corpus, gen=None):
-        if gen is not None and gen != self._run_gen:
+        if getattr(self, "_is_deleted", False) or (gen is not None and gen != self._run_gen):
             return
         self.Error.processing_error.clear()
         self.progressBarFinished()
@@ -283,7 +297,7 @@ class OWCzechLemmatizer(CzechJournalsTwoColumnWidget):
             self.Outputs.corpus.send(None)
 
     def on_error(self, err_msg, gen=None):
-        if gen is not None and gen != self._run_gen:
+        if getattr(self, "_is_deleted", False) or (gen is not None and gen != self._run_gen):
             return
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)

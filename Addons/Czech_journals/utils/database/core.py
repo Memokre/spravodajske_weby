@@ -65,25 +65,27 @@ def get_root_domain(url: str) -> str:
     except:
         return "unknown"
 
-def get_connection(path=DB_PATH):
-    conn = sqlite3.connect(path, timeout=30.0)
+SCHEMA_VERSION = 1
+
+def get_connection(path=DB_PATH, timeout=5.0):
+    conn = sqlite3.connect(path, timeout=timeout)
     conn.execute("PRAGMA synchronous = NORMAL")
     conn.row_factory = sqlite3.Row
     return conn
 
 def fix_unknown_entries():
-    """One-time fix to re-parse domain/source from URL for all entries."""
     print("Running database cleanup: Fixing unknown domains/sources...")
     conn = get_connection()
     c = conn.cursor()
     try:
-        c.execute("SELECT id, url FROM articles")
+        c.execute("SELECT id, url FROM articles WHERE domain IS NULL OR TRIM(domain) = '' OR domain = 'unknown'")
         rows = c.fetchall()
+        if not rows:
+            return
         updates = []
         for r in rows:
             root = get_root_domain(r['url'])
             updates.append((root, root, r['id']))
-        
         c.executemany("UPDATE articles SET domain = ?, source = ? WHERE id = ?", updates)
         conn.commit()
         print(f"Cleanup complete. Updated {len(updates)} entries.")
@@ -96,8 +98,10 @@ class SchemaMigrationError(Exception):
     pass
 
 def ensure_schema(conn):
-    """Ensures the articles table exists and has all required columns dynamically."""
     c = conn.cursor()
+    cur_ver = c.execute("PRAGMA user_version").fetchone()[0]
+    if cur_ver >= SCHEMA_VERSION:
+        return
     c.execute('''
         CREATE TABLE IF NOT EXISTS articles (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -198,6 +202,7 @@ def ensure_schema(conn):
           AND (scraped_at IS NULL OR TRIM(scraped_at) = '')
         """
     )
+    c.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     conn.commit()
 
 _DB_INITIALIZED = False
@@ -407,18 +412,15 @@ def init_db():
         try:
             conn.execute("PRAGMA journal_mode = WAL")
             ensure_schema(conn)
+            check = conn.execute("SELECT 1 FROM articles WHERE domain IS NULL OR TRIM(domain) = '' OR domain = 'unknown' LIMIT 1").fetchone()
         finally:
             conn.close()
 
-        conn = get_connection()
-        try:
-            check = conn.execute("SELECT 1 FROM articles WHERE domain IS NULL OR domain = 'unknown' LIMIT 1").fetchone()
-            if check:
+        if check:
+            try:
                 fix_unknown_entries()
-        except Exception as e:
-            print(f"DB startup unknown-domain cleanup warning: {e}")
-        finally:
-            conn.close()
+            except Exception as e:
+                print(f"DB startup unknown-domain cleanup warning: {e}")
         _DB_INITIALIZED = True
 
 def get_database_file_size(path=DB_PATH):

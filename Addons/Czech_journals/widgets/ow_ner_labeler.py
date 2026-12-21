@@ -313,14 +313,14 @@ class OWCzechNER(CzechJournalsTwoColumnWidget):
             self.lemmatize_entities,
             threads
         )
-        self.worker.progress.connect(lambda v, g=gen: self.progressBarSet(v) if g == self._run_gen else None)
+        self.worker.progress.connect(lambda v, g=gen: self.progressBarSet(v) if not getattr(self, "_is_deleted", False) and g == self._run_gen else None)
         self.worker.log_msg.connect(self.log_activity)
         self.worker.finished.connect(lambda nc, g=gen: self.on_worker_finished(nc, g))
         self.worker.error.connect(lambda msg, g=gen: self.on_worker_error(msg, g))
         self.worker.start()
 
     def on_worker_finished(self, new_corpus, gen=None):
-        if gen is not None and gen != self._run_gen:
+        if getattr(self, "_is_deleted", False) or (gen is not None and gen != self._run_gen):
             return
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
@@ -381,7 +381,7 @@ class OWCzechNER(CzechJournalsTwoColumnWidget):
             self.Outputs.named_entities_data.send(None)
 
     def on_worker_error(self, message, gen=None):
-        if gen is not None and gen != self._run_gen:
+        if getattr(self, "_is_deleted", False) or (gen is not None and gen != self._run_gen):
             return
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)

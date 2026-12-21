@@ -1,6 +1,4 @@
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import linear_kernel
 
 TITLES = {
     "prezident", "prezidenta", "prezidentem", "prezidentovi",
@@ -24,6 +22,7 @@ def _fold_diacritics(text: str) -> str:
 
 class EntitySuggester:
     def __init__(self, entities_data):
+        from sklearn.feature_extraction.text import TfidfVectorizer
         self.entities_data = entities_data or []
         self.vocabulary = [e["name"] for e in self.entities_data]
         self.vectorizer = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 4))
@@ -35,6 +34,7 @@ class EntitySuggester:
     def compute_alignment_confidence(self, query_parts, cand_parts, main_type):
         if not query_parts or not cand_parts:
             return 0.0
+        from sklearn.metrics.pairwise import linear_kernel
         n = len(query_parts)
         m = len(cand_parts)
 
@@ -77,6 +77,7 @@ class EntitySuggester:
         unique_tokens = list(dict.fromkeys(query_tokens))
         if not unique_tokens:
             return []
+        from sklearn.metrics.pairwise import linear_kernel
         query_matrix = self.vectorizer.transform(unique_tokens)
         cosine_similarities = linear_kernel(query_matrix, self.vocab_matrix)
         matched_indices = set()

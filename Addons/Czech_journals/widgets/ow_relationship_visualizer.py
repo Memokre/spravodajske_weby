@@ -1,6 +1,5 @@
 import os
 import numpy as np
-import networkx as nx
 from AnyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QSpinBox, QSlider, QCheckBox, QFileDialog, QFrame, QDialog, QScrollArea
@@ -69,8 +68,8 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
         super().__init__()
         self.rel_table = None
 
-        self.full_graph = nx.DiGraph()
-        self.active_graph = nx.DiGraph()
+        self.full_graph = None
+        self.active_graph = None
         self.positions = {}
         self.node_meta = {}
         self._is_dirty = False

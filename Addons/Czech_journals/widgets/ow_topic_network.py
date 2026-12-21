@@ -336,7 +336,7 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
         self.query_worker.start()
 
     def _handle_query_finished(self, r, rt, sc, rft, gen):
-        if gen != getattr(self, "_query_gen", gen):
+        if getattr(self, "_is_deleted", False) or gen != getattr(self, "_query_gen", gen):
             return
         self._on_query_finished(r, rt, sc, rft)
         if getattr(self, "_pending_query", False):
@@ -344,7 +344,7 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
             self.execute_query()
 
     def _handle_query_error(self, err_msg, gen):
-        if gen != getattr(self, "_query_gen", gen):
+        if getattr(self, "_is_deleted", False) or gen != getattr(self, "_query_gen", gen):
             return
         self._on_query_error(err_msg)
         if getattr(self, "_pending_query", False):

@@ -1,7 +1,6 @@
 import math
 import html
 import re
-import networkx as nx
 from .layout import compute_positions
 from Addons.Czech_journals.utils.corpus import NER_PALETTE
 from Addons.Czech_journals.widgets.common.style import P, GROUP_COLORS
@@ -18,6 +17,7 @@ NODE_COLORS = {
 }
 
 def parse_relationships_table(rel_table, nodes_table=None):
+    import networkx as nx
     if rel_table is None or len(rel_table) == 0:
         return nx.DiGraph(), {}
 
@@ -137,6 +137,7 @@ def parse_relationships_table(rel_table, nodes_table=None):
     return graph, node_meta
 
 def filter_subgraph(graph, max_nodes=60, min_weight=1.0, density_pct=50, display_all_nodes=False):
+    import networkx as nx
     if not graph or graph.number_of_nodes() == 0:
         return nx.DiGraph()
 

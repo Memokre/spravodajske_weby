@@ -399,7 +399,7 @@ class OWCzechSentiment(CzechJournalsTwoColumnWidget):
             include_sentence_evidence=self.include_sentence_evidence,
         )
 
-        self.worker.progress.connect(lambda v, g=gen: self.set_inference_progress(v) if g == self._run_gen else None)
+        self.worker.progress.connect(lambda v, g=gen: self.set_inference_progress(v) if not getattr(self, "_is_deleted", False) and g == self._run_gen else None)
         self.worker.log_msg.connect(self.log_activity)
         self.worker.finished.connect(lambda rc, dt, g=gen: self.on_inference_finished(rc, dt, g))
         self.worker.error.connect(lambda err, g=gen: self.on_inference_error(err, g))
@@ -409,7 +409,7 @@ class OWCzechSentiment(CzechJournalsTwoColumnWidget):
         self.progressBarSet(val)
 
     def on_inference_finished(self, result_corpus, details_table, gen=None):
-        if gen is not None and gen != self._run_gen:
+        if getattr(self, "_is_deleted", False) or (gen is not None and gen != self._run_gen):
             return
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
@@ -428,7 +428,7 @@ class OWCzechSentiment(CzechJournalsTwoColumnWidget):
             self.log_activity("Inference finished with empty output.")
 
     def on_inference_error(self, err_msg, gen=None):
-        if gen is not None and gen != self._run_gen:
+        if getattr(self, "_is_deleted", False) or (gen is not None and gen != self._run_gen):
             return
         self.progressBarFinished()
         self.apply_btn.setEnabled(True)
