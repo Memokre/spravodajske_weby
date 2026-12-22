@@ -31,7 +31,7 @@ class NERSelectorWidget(QWidget):
 
         self._debounce_timer = QTimer(self)
         self._debounce_timer.setSingleShot(True)
-        self._debounce_timer.setInterval(450)
+        self._debounce_timer.setInterval(180)
         self._debounce_timer.timeout.connect(self.rebuild_list)
 
         main_layout = QVBoxLayout(self)
@@ -112,6 +112,7 @@ class NERSelectorWidget(QWidget):
 
         self.lbl_stats = QLabel("0 entities")
         self.lbl_stats.setStyleSheet(f"font-size: 10px; color: {P.SLATE_500};")
+        self.lbl_stats.setVisible(self.mode == "multi_checkbox")
         main_layout.addWidget(self.lbl_stats)
 
         self.list_widget = QListWidget()
@@ -152,9 +153,13 @@ class NERSelectorWidget(QWidget):
     def get_active_types(self):
         return list(self.active_types)
 
-    def set_excluded_lookup(self, lookup):
-        self.excluded_lookup = set(lookup or [])
-        self.rebuild_list()
+    def set_excluded_lookup(self, lookup, rebuild=True):
+        new_set = set(lookup or [])
+        if new_set == self.excluded_lookup:
+            return
+        self.excluded_lookup = new_set
+        if rebuild:
+            self.rebuild_list()
 
     def set_item_decorator(self, decorator_func):
         self.item_decorator = decorator_func
@@ -166,7 +171,8 @@ class NERSelectorWidget(QWidget):
         else:
             self.active_types.discard(cat)
         self.type_filters_changed.emit(list(self.active_types))
-        self._debounce_timer.start()
+        self._debounce_timer.stop()
+        self.rebuild_list()
 
     def _on_search_text_changed(self, text):
         self.search_query = text
@@ -182,6 +188,8 @@ class NERSelectorWidget(QWidget):
 
     def rebuild_list(self):
         self._syncing = True
+        self.list_widget.setUpdatesEnabled(False)
+        self.list_widget.blockSignals(True)
         try:
             self.list_widget.clear()
             if not self.entities_data:
@@ -244,6 +252,8 @@ class NERSelectorWidget(QWidget):
 
             self._update_stats_label()
         finally:
+            self.list_widget.blockSignals(False)
+            self.list_widget.setUpdatesEnabled(True)
             self._syncing = False
 
     def _update_stats_label(self):

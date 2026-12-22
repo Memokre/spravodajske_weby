@@ -6,7 +6,7 @@ import hashlib
 import numpy as np
 
 from AnyQt.QtCore import Qt
-from AnyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QProgressBar
+from AnyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QProgressBar, QComboBox
 
 from Orange.widgets import gui
 from Orange.widgets.widget import Input, Output, Msg
@@ -34,6 +34,25 @@ DATA_MAPS_DIR = get_topic_maps_dir()
 
 
 
+MODEL_TYPES = ("Statistical", "Vector", "Transformer")
+MODEL_ORDER = {
+    "lda": 0,
+    "ctm": 1,
+    "pam": 2,
+    "word2vec": 0,
+    "glove": 1,
+}
+
+
+def _classify_model_type(model_name):
+    low = (model_name or "").lower()
+    if any(k in low for k in ("lda", "ctm", "pam")):
+        return "Statistical"
+    if any(k in low for k in ("word2vec", "glove", "fasttext")):
+        return "Vector"
+    return "Transformer"
+
+
 class OWTopicmLabeler(CzechJournalsTwoColumnWidget):
     name = "Topic Map Labeler"
     help = "widgets/topicm_labeler"
@@ -48,6 +67,7 @@ class OWTopicmLabeler(CzechJournalsTwoColumnWidget):
 
     model_idx = Setting(0, schema_only=True)
     model_key = Setting("", schema_only=True)
+    model_type = Setting("", schema_only=True)
     threshold = Setting(15, schema_only=True)
     include_sidetopics = Setting(True, schema_only=True)
     is_multi = Setting(True, schema_only=True)
@@ -92,14 +112,25 @@ class OWTopicmLabeler(CzechJournalsTwoColumnWidget):
                 self.model_key = self.available_models[self.model_idx]
 
         _, model_layout = self.add_sidebar_card("Topic Model")
-        model_display_names = [m["model_name"].replace("_", " ") if isinstance(m, dict) else m.replace("_", " ") for m in self.discovered_models] if self.discovered_models else self.available_models
 
-        self.combo_model = gui.comboBox(
-            None, self, "model_idx", items=model_display_names,
-            sendSelectedValue=False, callback=self.on_model_changed
-        )
+        self.combo_model_type = QComboBox()
+        self.combo_model_type.addItems([
+            t for t in MODEL_TYPES
+            if any(_classify_model_type(m) == t for m in self.available_models)
+        ] or list(MODEL_TYPES))
+        style_combo(self.combo_model_type)
+        current_type = _classify_model_type(self.model_key) if self.model_key else (self.model_type or "Statistical")
+        idx_type = self.combo_model_type.findText(current_type)
+        self.combo_model_type.setCurrentIndex(idx_type if idx_type >= 0 else 0)
+        self.model_type = self.combo_model_type.currentText()
+        self.combo_model_type.currentTextChanged.connect(self.on_model_type_changed)
+        model_layout.addWidget(self.combo_model_type)
+
+        self.combo_model = QComboBox()
         style_combo(self.combo_model)
+        self.combo_model.currentIndexChanged.connect(self.on_model_changed)
         model_layout.addWidget(self.combo_model)
+        self._populate_model_combo(preferred_key=self.model_key)
 
         self.download_btn = QPushButton("Download Model")
         self.download_btn.setFixedHeight(30)
@@ -179,8 +210,31 @@ class OWTopicmLabeler(CzechJournalsTwoColumnWidget):
             return self.discovered_models[0]
         return None
 
+    def _populate_model_combo(self, preferred_key=""):
+        selected_type = self.combo_model_type.currentText()
+        filtered = [m for m in self.available_models if _classify_model_type(m) == selected_type]
+        filtered.sort(key=lambda m: (MODEL_ORDER.get(m.lower(), 99), m.lower()))
+        self.combo_model.blockSignals(True)
+        self.combo_model.clear()
+        for m_name in filtered:
+            self.combo_model.addItem(m_name.replace("_", " "), m_name)
+        idx = self.combo_model.findData(preferred_key) if preferred_key else -1
+        self.combo_model.setCurrentIndex(idx if idx >= 0 else (0 if filtered else -1))
+        self.combo_model.blockSignals(False)
+
+        chosen = self.combo_model.currentData()
+        if chosen and chosen in self.available_models:
+            self.model_key = chosen
+            self.model_idx = self.available_models.index(chosen)
+
+    def on_model_type_changed(self, type_name):
+        self.model_type = type_name
+        self._populate_model_combo(preferred_key=self.model_key)
+        self.on_model_changed()
+
     def update_model_status_ui(self):
-        for idx, m_name in enumerate(self.available_models):
+        for idx in range(self.combo_model.count()):
+            m_name = self.combo_model.itemData(idx)
             ready = is_model_downloaded(m_name)
             self.combo_model.setItemIcon(idx, make_dot_icon(P.EMERALD_500 if ready else P.ACCENT))
 
@@ -207,9 +261,12 @@ class OWTopicmLabeler(CzechJournalsTwoColumnWidget):
             return {"text": "required", "text_state": "raw"}
         return self.corpus_requirements
 
-    def on_model_changed(self):
-        if self.available_models and 0 <= self.model_idx < len(self.available_models):
-            self.model_key = self.available_models[self.model_idx]
+    def on_model_changed(self, *_args):
+        chosen = self.combo_model.currentData()
+        if chosen and chosen in self.available_models:
+            self.model_key = chosen
+            self.model_idx = self.available_models.index(chosen)
+            self.model_type = _classify_model_type(chosen)
         self.update_model_status_ui()
         self.on_setting_changed()
         if self.corpus is not None:

@@ -80,6 +80,8 @@ class OWCorpusAttributeExtractor(CzechJournalsWidgetBase):
 
     def _render_target_list(self):
         self._syncing_targets = True
+        self.target_list_widget.setUpdatesEnabled(False)
+        self.target_list_widget.blockSignals(True)
         try:
             self.target_list_widget.clear()
             self._target_widgets.clear()
@@ -97,6 +99,8 @@ class OWCorpusAttributeExtractor(CzechJournalsWidgetBase):
                 self.target_list_widget.setItemWidget(item, widget)
                 self._target_widgets[code] = widget
         finally:
+            self.target_list_widget.blockSignals(False)
+            self.target_list_widget.setUpdatesEnabled(True)
             self._syncing_targets = False
 
     def _on_target_item_clicked(self, item):
@@ -172,6 +176,8 @@ class OWCorpusAttributeExtractor(CzechJournalsWidgetBase):
 
     def _render_column_list(self):
         self._syncing_cols = True
+        self.col_list_widget.setUpdatesEnabled(False)
+        self.col_list_widget.blockSignals(True)
         try:
             self.col_list_widget.clear()
             self._col_widgets.clear()
@@ -193,6 +199,8 @@ class OWCorpusAttributeExtractor(CzechJournalsWidgetBase):
                 self.col_list_widget.setItemWidget(item, widget)
                 self._col_widgets[col_name] = widget
         finally:
+            self.col_list_widget.blockSignals(False)
+            self.col_list_widget.setUpdatesEnabled(True)
             self._syncing_cols = False
 
     def _on_checkbox_toggled(self, col_name, is_checked):

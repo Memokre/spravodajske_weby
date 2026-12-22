@@ -200,27 +200,33 @@ class OWDataTransformer(CzechJournalsTwoColumnWidget):
 
     def _populate_schema_table(self):
         self._row_combos.clear()
-        self.schema_table.setRowCount(len(self._col_order))
-        for r_idx, col in enumerate(self._col_order):
-            name_item = QTableWidgetItem(col)
-            name_item.setFlags(Qt.ItemIsEnabled)
-            self.schema_table.setItem(r_idx, 0, name_item)
+        self.schema_table.setUpdatesEnabled(False)
+        self.schema_table.blockSignals(True)
+        try:
+            self.schema_table.setRowCount(len(self._col_order))
+            for r_idx, col in enumerate(self._col_order):
+                name_item = QTableWidgetItem(col)
+                name_item.setFlags(Qt.ItemIsEnabled)
+                self.schema_table.setItem(r_idx, 0, name_item)
 
-            cb_type = QComboBox()
-            cb_type.addItems(list(TYPE_OPTIONS))
-            style_combo(cb_type)
-            cb_type.setCurrentText(self._schema[col]["type"])
-            cb_type.currentTextChanged.connect(lambda val, c=col: self._on_row_type_changed(c, val))
-            self.schema_table.setCellWidget(r_idx, 1, cb_type)
+                cb_type = QComboBox()
+                cb_type.addItems(list(TYPE_OPTIONS))
+                style_combo(cb_type)
+                cb_type.setCurrentText(self._schema[col]["type"])
+                cb_type.currentTextChanged.connect(lambda val, c=col: self._on_row_type_changed(c, val))
+                self.schema_table.setCellWidget(r_idx, 1, cb_type)
 
-            cb_role = QComboBox()
-            cb_role.addItems(list(ROLE_OPTIONS))
-            style_combo(cb_role)
-            cb_role.setCurrentText(self._schema[col]["role"])
-            cb_role.currentTextChanged.connect(lambda val, c=col: self._on_row_role_changed(c, val))
-            self.schema_table.setCellWidget(r_idx, 2, cb_role)
+                cb_role = QComboBox()
+                cb_role.addItems(list(ROLE_OPTIONS))
+                style_combo(cb_role)
+                cb_role.setCurrentText(self._schema[col]["role"])
+                cb_role.currentTextChanged.connect(lambda val, c=col: self._on_row_role_changed(c, val))
+                self.schema_table.setCellWidget(r_idx, 2, cb_role)
 
-            self._row_combos[col] = (cb_type, cb_role)
+                self._row_combos[col] = (cb_type, cb_role)
+        finally:
+            self.schema_table.blockSignals(False)
+            self.schema_table.setUpdatesEnabled(True)
 
     def _on_target_combo_changed(self):
         self.target_col = self.combo_target.currentData() or ""

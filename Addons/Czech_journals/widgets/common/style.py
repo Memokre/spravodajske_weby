@@ -320,12 +320,18 @@ def style_button_disabled(btn: QPushButton, font_size: int = 12) -> None:
     """)
 
 
-def style_button_secondary(btn: QPushButton) -> None:
+def style_button_secondary(btn: QPushButton, font_size: int | None = None) -> None:
     btn.setCursor(Qt.PointingHandCursor)
+    font_rule = f"font-size: {int(font_size)}px;" if font_size is not None else ""
+    compact = font_size is not None and font_size <= 11
+    pad = "2px 10px" if compact else "7px 12px"
+    pad_pressed_top = "3px" if compact else "8px"
+    pad_pressed_bottom = "1px" if compact else "6px"
     btn.setStyleSheet(f"""
         QPushButton {{
-            padding: 7px 12px;
+            padding: {pad};
             font-weight: bold;
+            {font_rule}
             background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {P.WHITE}, stop:1 {P.BG_MUTED});
             border: 1px solid {P.BORDER};
             border-top: 1px solid {P.WHITE};
@@ -341,8 +347,8 @@ def style_button_secondary(btn: QPushButton) -> None:
             background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {P.BORDER}, stop:1 {P.BG_MUTED});
             border-top: 1px solid {P.SLATE_300};
             border-bottom: 1px solid {P.WHITE};
-            padding-top: 8px;
-            padding-bottom: 6px;
+            padding-top: {pad_pressed_top};
+            padding-bottom: {pad_pressed_bottom};
         }}
         QPushButton:disabled {{
             background: {P.DISABLED_BG};

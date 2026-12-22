@@ -41,12 +41,13 @@ class EntityListItemWidget(QWidget):
 
 
 class RemovableItemWidget(QWidget):
-    def __init__(self, text, delete_cb, ignore_cb=None, is_ignored=False, auto_cb=None, show_auto=False, parent=None):
+    def __init__(self, text, delete_cb, ignore_cb=None, is_ignored=False, auto_cb=None, show_auto=False, promote_cb=None, parent=None):
         super().__init__(parent)
         self._text = text
         self._ignore_cb = ignore_cb
         self._is_ignored = is_ignored
         self._auto_cb = auto_cb
+        self._promote_cb = promote_cb
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(6, 4, 6, 4)
@@ -55,6 +56,30 @@ class RemovableItemWidget(QWidget):
         self.lbl = QLabel()
         self.lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.lbl, 1, Qt.AlignVCenter)
+
+        if promote_cb is not None:
+            self.btn_promote = QPushButton("↑")
+            self.btn_promote.setFixedSize(20, 20)
+            self.btn_promote.setToolTip(f"Promote {text} to base of rule")
+            self.btn_promote.setAccessibleName(f"Promote {text}")
+            self.btn_promote.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: transparent;
+                    color: {P.SLATE_500};
+                    border: none;
+                    border-radius: 3px;
+                    font-size: 13px;
+                    font-weight: bold;
+                }}
+                QPushButton:hover {{
+                    background-color: {P.SLATE_200};
+                    color: {P.ACCENT};
+                }}
+            """)
+            self.btn_promote.clicked.connect(promote_cb)
+            layout.addWidget(self.btn_promote, 0, Qt.AlignVCenter)
+        else:
+            self.btn_promote = None
 
         if show_auto and auto_cb is not None:
             self.btn_auto = QPushButton("AUTO")

@@ -1,6 +1,7 @@
 from AnyQt.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QListWidget,
-    QPushButton, QLabel, QComboBox, QDoubleSpinBox
+    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QListWidget,
+    QPushButton, QLabel, QComboBox, QDoubleSpinBox,
+    QCheckBox, QProgressBar
 )
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.common.style import (
@@ -90,7 +91,8 @@ def build_mapping_editor_ui(editor):
     layout = QVBoxLayout(editor)
     layout.setContentsMargins(0, 0, 0, 0)
 
-    box_editor = gui.widgetBox(editor, "Mapping Editor")
+    box_editor = gui.widgetBox(editor, False)
+    box_editor.layout().setContentsMargins(0, 0, 0, 0)
 
     editor_h_layout = QHBoxLayout()
     editor_h_layout.setSpacing(8)
@@ -105,6 +107,13 @@ def build_mapping_editor_ui(editor):
     label_style_section(lbl_main)
     header_main.addWidget(lbl_main, 1)
 
+    editor.combo_main_sort = QComboBox()
+    editor.combo_main_sort.addItems(["Most ↓", "A-Z", "Z-A"])
+    editor.combo_main_sort.setFixedWidth(68)
+    editor.combo_main_sort.setToolTip("Sort Main Entities")
+    editor.combo_main_sort.currentIndexChanged.connect(lambda _idx: editor.refresh_main_list())
+    header_main.addWidget(editor.combo_main_sort)
+
     lbl_thresh = QLabel("Thresh:")
     label_style_caption(lbl_thresh)
     header_main.addWidget(lbl_thresh)
@@ -117,13 +126,88 @@ def build_mapping_editor_ui(editor):
     editor.spin_thresh.setToolTip("AUTO Suggestion similarity threshold")
     header_main.addWidget(editor.spin_thresh)
 
-    editor.btn_add_main = QPushButton("+")
-    editor.btn_add_main.setFixedSize(24, 24)
-    editor.btn_add_main.setToolTip("Add new main entity")
-    editor.btn_add_main.setAccessibleName("Add new main entity")
-    style_button_icon_add(editor.btn_add_main)
-    header_main.addWidget(editor.btn_add_main)
+    editor.btn_auto_rules = QPushButton("Auto Rules")
+    editor.btn_auto_rules.setCheckable(True)
+    editor.btn_auto_rules.setFixedHeight(24)
+    editor.btn_auto_rules.setToolTip("Show/hide inline batch Auto Rules panel")
+    editor.btn_auto_rules.setStyleSheet(MANUAL_OFF_QSS)
+    editor.btn_auto_rules.toggled.connect(editor._on_auto_rules_toggled)
+    header_main.addWidget(editor.btn_auto_rules)
     panel_main_layout.addLayout(header_main)
+
+    editor.auto_rules_panel = QWidget()
+    editor.auto_rules_panel.setVisible(False)
+    ar_lay = QVBoxLayout(editor.auto_rules_panel)
+    ar_lay.setContentsMargins(6, 4, 6, 4)
+    ar_lay.setSpacing(4)
+    editor.auto_rules_panel.setStyleSheet(f"QWidget {{ background-color: {P.SLATE_100}; border-radius: 4px; }}")
+
+    ar_row1 = QHBoxLayout()
+    ar_row1.setSpacing(4)
+    lbl_scope = QLabel("Scope:")
+    label_style_caption(lbl_scope)
+    ar_row1.addWidget(lbl_scope)
+
+    editor.combo_auto_scope = QComboBox()
+    editor.combo_auto_scope.addItem("Top 100 / cat", 100)
+    editor.combo_auto_scope.addItem("Top 50 / cat", 50)
+    editor.combo_auto_scope.addItem("Top 25 / cat", 25)
+    editor.combo_auto_scope.addItem("All entities", 0)
+    ar_row1.addWidget(editor.combo_auto_scope, 1)
+
+    editor.auto_cat_checks = {}
+    for cat in ("PER", "ORG", "LOC", "MISC"):
+        chk = QCheckBox(cat)
+        chk.setChecked(True)
+        chk.setStyleSheet("font-size: 10px;")
+        ar_row1.addWidget(chk)
+        editor.auto_cat_checks[cat] = chk
+    ar_lay.addLayout(ar_row1)
+
+    ar_row2 = QHBoxLayout()
+    ar_row2.setSpacing(6)
+    lbl_existing = QLabel("Existing:")
+    label_style_caption(lbl_existing)
+    ar_row2.addWidget(lbl_existing)
+    editor.combo_auto_existing = QComboBox()
+    editor.combo_auto_existing.addItem("Merge (add new)", "merge")
+    editor.combo_auto_existing.addItem("Skip existing", "skip")
+    editor.combo_auto_existing.addItem("Replace existing", "replace")
+    editor.combo_auto_existing.setMinimumHeight(24)
+    editor.combo_auto_existing.setStyleSheet("font-size: 10px; padding: 1px 4px;")
+    ar_row2.addWidget(editor.combo_auto_existing, 1)
+
+    editor.chk_auto_on_input = QCheckBox("")
+    editor.chk_auto_on_input.setChecked(False)
+    editor.chk_auto_on_input.setToolTip("Automatically run Auto Rules and apply when corpus loads")
+    ar_row2.addWidget(editor.chk_auto_on_input)
+
+    editor.btn_auto_stop = QPushButton("Stop")
+    editor.btn_auto_stop.setFixedHeight(24)
+    style_button_secondary(editor.btn_auto_stop, font_size=10)
+    editor.btn_auto_stop.setVisible(False)
+    editor.btn_auto_stop.clicked.connect(editor._stop_batch_auto_rules)
+    ar_row2.addWidget(editor.btn_auto_stop)
+
+    editor.btn_auto_run = QPushButton("Run")
+    editor.btn_auto_run.setFixedHeight(24)
+    style_button_secondary(editor.btn_auto_run, font_size=10)
+    editor.btn_auto_run.clicked.connect(editor.run_batch_auto_rules)
+    ar_row2.addWidget(editor.btn_auto_run)
+    ar_lay.addLayout(ar_row2)
+
+    editor.bar_auto_progress = QProgressBar()
+    editor.bar_auto_progress.setFixedHeight(10)
+    editor.bar_auto_progress.setTextVisible(False)
+    editor.bar_auto_progress.setVisible(False)
+    ar_lay.addWidget(editor.bar_auto_progress)
+
+    editor.lbl_auto_status = QLabel("")
+    editor.lbl_auto_status.setStyleSheet(f"color: {P.SLATE_500}; font-size: 10px;")
+    editor.lbl_auto_status.setVisible(False)
+    ar_lay.addWidget(editor.lbl_auto_status)
+
+    panel_main_layout.addWidget(editor.auto_rules_panel)
 
     editor.main_list = QListWidget()
     editor.main_list.setSpacing(2)
@@ -142,10 +226,10 @@ def build_mapping_editor_ui(editor):
     label_style_section(lbl_variants)
     header_sub.addWidget(lbl_variants, 1)
 
-    editor.btn_manual = QPushButton("+ MANUAL")
+    editor.btn_manual = QPushButton("Pick from list")
     editor.btn_manual.setCheckable(True)
     editor.btn_manual.setFixedHeight(24)
-    editor.btn_manual.setToolTip("Toggle on to add clicked sidebar entities as subentities")
+    editor.btn_manual.setToolTip("When ON, clicking an entity in the left list adds it as a subentity of the selected Main Entity")
     editor.btn_manual.setStyleSheet(MANUAL_OFF_QSS)
     editor.btn_manual.toggled.connect(editor._on_manual_toggled)
     header_sub.addWidget(editor.btn_manual)
@@ -180,27 +264,32 @@ def build_mapping_editor_ui(editor):
     editor.variant_list.setSpacing(2)
     style_list_widget_no_select(editor.variant_list)
     panel_sub_layout.addWidget(editor.variant_list, 1)
+
+    rules_grid = QGridLayout()
+    rules_grid.setContentsMargins(0, 4, 0, 0)
+    rules_grid.setSpacing(4)
+
+    editor.btn_save = QPushButton("Export JSON")
+    editor.btn_save.clicked.connect(editor.save_rules)
+    editor.btn_load = QPushButton("Import JSON")
+    editor.btn_load.clicked.connect(editor.load_rules)
+    editor.btn_save_db = QPushButton("Save DB")
+    editor.btn_save_db.clicked.connect(editor.save_rules_to_db)
+    editor.btn_load_db = QPushButton("Load DB")
+    editor.btn_load_db.clicked.connect(editor.load_rules_from_db)
+
+    for b in (editor.btn_save, editor.btn_load, editor.btn_save_db, editor.btn_load_db):
+        style_button_secondary(b, font_size=11)
+
+    rules_grid.addWidget(editor.btn_save, 0, 0)
+    rules_grid.addWidget(editor.btn_load, 0, 1)
+    rules_grid.addWidget(editor.btn_save_db, 1, 0)
+    rules_grid.addWidget(editor.btn_load_db, 1, 1)
+    panel_sub_layout.addLayout(rules_grid)
+
     editor_h_layout.addWidget(panel_sub, 1)
 
     box_editor.layout().addLayout(editor_h_layout)
 
-    box_actions = gui.widgetBox(editor, "Actions")
-    actions_layout = QHBoxLayout()
-
-    editor.btn_save = QPushButton("Export Rules (JSON)")
-    editor.btn_save.clicked.connect(editor.save_rules)
-    editor.btn_load = QPushButton("Import Rules (JSON)")
-    editor.btn_load.clicked.connect(editor.load_rules)
-    editor.btn_save_db = QPushButton("Save Rules (DB)")
-    editor.btn_save_db.clicked.connect(editor.save_rules_to_db)
-    editor.btn_load_db = QPushButton("Load Rules (DB)")
-    editor.btn_load_db.clicked.connect(editor.load_rules_from_db)
-
-    for b in [editor.btn_save, editor.btn_load, editor.btn_save_db, editor.btn_load_db]:
-        style_button_secondary(b)
-        actions_layout.addWidget(b)
-
     editor.btn_apply = QPushButton("APPLY")
     editor.btn_apply.clicked.connect(editor.apply_requested.emit)
-    actions_layout.addWidget(editor.btn_apply)
-    box_actions.layout().addLayout(actions_layout)

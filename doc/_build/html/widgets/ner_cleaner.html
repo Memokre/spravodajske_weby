@@ -81,9 +81,19 @@
 <p>The <strong>NER Cleaner</strong> provides a workflow for resolving named entity ambiguities, typos, abbreviations, and name variants (e.g., &quot;Andrej Babiš&quot;, &quot;Babiš&quot;, &quot;A. Babiš&quot; -&gt; &quot;Andrej Babiš&quot;).</p>
 <h3>Features</h3>
 <ul>
-<li><strong>Entity Discovery Browser</strong>: Search and inspect entities by frequency, class, and occurrence counts.</li>
-<li><strong>Merge &amp; Aliasing</strong>: Assign multiple surface forms to a single canonical target entity.</li>
-<li><strong>Rule Persistence</strong>: Automatically saves mapping rules to disk for reuse across workflows.</li>
+<li><strong>Entity Discovery Browser</strong>: Filter entities by category (<code>PER</code>, <code>ORG</code>, <code>LOC</code>, <code>MISC</code>), search text, and minimum frequency. Click any entity to add it as a <strong>Main Entity</strong> (or as a subentity when <strong>Pick from list</strong> is toggled ON).</li>
+<li><strong>Main Entities &amp; Sorting</strong>: Sort rules by <strong>Most ↓</strong> (variant count, default), <strong>A-Z</strong>, or <strong>Z-A</strong>. Large rule sets (&gt;250 rules) render lazily for smooth scrolling.</li>
+<li><strong>Included Subentities</strong>: Manage variants for the selected rule, override its target category, type custom subentities, remove variants (<code>×</code>), or click <strong><code>↑</code></strong> next to a subentity to promote it to become the canonical base of the rule.</li>
+<li><strong>Batch Auto Rules</strong>: Toggle <strong>Auto Rules</strong> in the header to open the inline batch cleanup panel (no popup dialog):
+<ul>
+<li>Uses the <strong>Thresh</strong> similarity threshold.</li>
+<li><strong>Scope</strong>: <code>Top 100 / cat</code>, <code>Top 50 / cat</code>, <code>Top 25 / cat</code>, or <code>All entities</code>, filtered by selected categories (<code>PER</code>, <code>ORG</code>, <code>LOC</code>, <code>MISC</code>).</li>
+<li><strong>Existing</strong>: <code>Merge (add new)</code> (default — processes saved/existing rules first, keeps all existing variants intact, and appends newly matched unclaimed variants), <code>Skip existing</code>, or <code>Replace existing</code>.</li>
+<li>Runs in a single background thread with progress and <strong>Stop</strong>. Existing rules are processed first, followed by multi-word entities before single-word entities (and single-word <code>PER</code> names never auto-absorb multi-word <code>PER</code> names).</li>
+<li><strong>Auto-run checkbox</strong> (next to <strong>Run</strong>): when checked, saved workflows automatically run <strong>Auto Rules</strong> and apply them whenever the input corpus finishes extracting. Pressing <strong>Run</strong> enables it automatically.</li>
+</ul>
+</li>
+<li><strong>Rule Persistence</strong>: <strong>Export JSON</strong>, <strong>Import JSON</strong>, <strong>Save DB</strong>, and <strong>Load DB</strong> controls sit at the bottom of the right column. <strong>APPLY</strong> sits at the bottom of the left column.</li>
 <li><strong>Table Export</strong>: Outputs the full mapping dictionary as a tabular dataset.</li>
 </ul>
 

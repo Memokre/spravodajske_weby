@@ -44,6 +44,11 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
     active_type_filters = settings.Setting(["PER", "ORG", "LOC", "MISC"], schema_only=True)
     min_freq = settings.Setting(2, schema_only=True)
     display_limit = settings.Setting(500, schema_only=True)
+    auto_rules_enabled = settings.Setting(False, schema_only=True)
+    auto_rules_scope = settings.Setting(100, schema_only=True)
+    auto_rules_existing = settings.Setting("merge", schema_only=True)
+    auto_rules_cats = settings.Setting(["PER", "ORG", "LOC", "MISC"], schema_only=True)
+    auto_rules_thresh = settings.Setting(0.45, schema_only=True)
 
     class Inputs:
         data = Input("Corpus", Corpus)
@@ -64,7 +69,7 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
 
         self._migrate_rules()
 
-        self.resize(1240, 760)
+        self.resize(1280, 860)
         self.controlArea.layout().setContentsMargins(6, 6, 6, 6)
 
         self.main_h_layout = QHBoxLayout()
@@ -95,12 +100,47 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
 
         self.mapping_editor = MappingEditorWidget(self)
         self.mapping_editor.set_mapping_rules(self.mapping_rules)
+        self._restore_auto_rules_settings()
         self.mapping_editor.rules_changed.connect(self._on_rules_changed)
         self.mapping_editor.apply_requested.connect(self.apply_rules)
-        self.mapping_editor.btn_add_main.clicked.connect(self._on_add_main_clicked)
+        self.mapping_editor.batch_auto_finished.connect(self._on_batch_auto_finished)
+        self._apply_after_batch = False
+        self.sidebar_layout.addWidget(self.mapping_editor.btn_apply)
         self.main_h_layout.addWidget(self.mapping_editor, 1)
 
         self.ner_selector.set_excluded_lookup(self.mapping_editor.get_assigned_lookup())
+
+    def _restore_auto_rules_settings(self):
+        ed = self.mapping_editor
+        ed.chk_auto_on_input.setChecked(bool(self.auto_rules_enabled))
+        ed.spin_thresh.setValue(float(self.auto_rules_thresh))
+        idx_scope = ed.combo_auto_scope.findData(int(self.auto_rules_scope))
+        if idx_scope >= 0:
+            ed.combo_auto_scope.setCurrentIndex(idx_scope)
+        idx_ex = ed.combo_auto_existing.findData(self.auto_rules_existing)
+        if idx_ex >= 0:
+            ed.combo_auto_existing.setCurrentIndex(idx_ex)
+        cats_set = set(self.auto_rules_cats or ["PER", "ORG", "LOC", "MISC"])
+        for cat, chk in ed.auto_cat_checks.items():
+            chk.setChecked(cat in cats_set)
+            chk.toggled.connect(self._sync_auto_rules_settings)
+        ed.chk_auto_on_input.toggled.connect(self._sync_auto_rules_settings)
+        ed.spin_thresh.valueChanged.connect(self._sync_auto_rules_settings)
+        ed.combo_auto_scope.currentIndexChanged.connect(self._sync_auto_rules_settings)
+        ed.combo_auto_existing.currentIndexChanged.connect(self._sync_auto_rules_settings)
+
+    def _sync_auto_rules_settings(self, *_args):
+        ed = self.mapping_editor
+        self.auto_rules_enabled = bool(ed.chk_auto_on_input.isChecked())
+        self.auto_rules_thresh = float(ed.spin_thresh.value())
+        self.auto_rules_scope = int(ed.combo_auto_scope.currentData() or 0)
+        self.auto_rules_existing = ed.combo_auto_existing.currentData() or "merge"
+        self.auto_rules_cats = [c for c, chk in ed.auto_cat_checks.items() if chk.isChecked()]
+
+    def _on_batch_auto_finished(self):
+        if self._apply_after_batch:
+            self._apply_after_batch = False
+            self.apply_rules()
 
     def _migrate_rules(self):
         if not isinstance(self.mapping_rules, dict):
@@ -208,10 +248,13 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
             return
         self.suggester = EntitySuggester(self.extracted_entities)
         self.mapping_editor.set_suggester(self.suggester)
-        self.ner_selector.set_excluded_lookup(self.mapping_editor.get_assigned_lookup())
+        self.ner_selector.set_excluded_lookup(self.mapping_editor.get_assigned_lookup(), rebuild=False)
         self.ner_selector.set_entities(self.extracted_entities)
         self.Outputs.mapping.send(None)
-        if self.mapping_rules:
+        if self.auto_rules_enabled:
+            self._apply_after_batch = True
+            self.mapping_editor.run_batch_auto_rules()
+        elif self.mapping_rules:
             self.apply_rules()
         else:
             self.Outputs.corpus.send(self.corpus)
@@ -230,6 +273,7 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
             self.stop_worker("_apply_worker")
 
         import copy
+        self.mapping_editor._apply_state = None
         self.mapping_editor.btn_apply.setEnabled(False)
         self.mapping_editor.btn_apply.setText("Applying...")
         self.progressBarInit()

@@ -45,19 +45,25 @@ class SelectedEntitiesPanel(QFrame):
         layout.addWidget(self.lbl_sel_count)
 
     def update_selected(self, selected_names, entity_type_map):
-        self.selected_list.clear()
         selected_set = set(selected_names or [])
         sorted_names = sorted(selected_set, key=lambda n: entity_type_map.get(n, "MISC"))
-        for name in sorted_names:
-            ent_type = entity_type_map.get(name, "MISC")
-            item = QListWidgetItem()
-            item.setSizeHint(QSize(200, 34))
-            row_widget = SelectedEntityRowWidget(
-                name, ent_type,
-                on_remove=lambda checked=False, n=name: self.entity_removed.emit(n)
-            )
-            self.selected_list.addItem(item)
-            self.selected_list.setItemWidget(item, row_widget)
+        self.selected_list.setUpdatesEnabled(False)
+        self.selected_list.blockSignals(True)
+        try:
+            self.selected_list.clear()
+            for name in sorted_names:
+                ent_type = entity_type_map.get(name, "MISC")
+                item = QListWidgetItem()
+                item.setSizeHint(QSize(200, 34))
+                row_widget = SelectedEntityRowWidget(
+                    name, ent_type,
+                    on_remove=lambda checked=False, n=name: self.entity_removed.emit(n)
+                )
+                self.selected_list.addItem(item)
+                self.selected_list.setItemWidget(item, row_widget)
+        finally:
+            self.selected_list.blockSignals(False)
+            self.selected_list.setUpdatesEnabled(True)
 
         count = len(selected_set)
         self.lbl_sel_count.setText(f"{count} {'entity' if count == 1 else 'entities'} selected")

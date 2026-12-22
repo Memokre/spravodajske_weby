@@ -41,6 +41,9 @@ class EntitySuggester:
         token_matrix = self.vectorizer.transform(query_parts + cand_parts)
         sim_matrix = linear_kernel(token_matrix[:n], token_matrix[n:])
 
+        if main_type == "PER" and n == 1 and m >= 2:
+            return 0.0
+
         if main_type == "PER" and n >= 2 and m >= 2:
             surname_sim = sim_matrix[n - 1, m - 1]
             if surname_sim < 0.45:
@@ -58,6 +61,14 @@ class EntitySuggester:
 
         if m == 1:
             best_query_idx = int(np.argmax(sim_matrix[:, 0]))
+            if main_type == "PER":
+                if best_query_idx == n - 1 and n > 1:
+                    return float(cand_best[0])
+                return 0.0
+            if n >= 2 and any(
+                p.isdigit() for i, p in enumerate(query_parts) if i != best_query_idx
+            ):
+                return 0.0
             if best_query_idx == n - 1 and n > 1:
                 return float(cand_best[0])
             return float(cand_best[0] * 0.70)

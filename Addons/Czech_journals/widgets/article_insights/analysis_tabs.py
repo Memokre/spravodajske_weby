@@ -187,20 +187,26 @@ class TopicsTab(BaseInspectorTab):
         self.prim_progress.setValue(prim_pct)
 
         topics = article_data.get("topics", [])
-        self.topic_table.setRowCount(len(topics))
-        for r_idx, t_item in enumerate(topics):
-            t_name = t_item.get("name", "")
-            t_score = t_item.get("score", 0.0)
-            t_pct = int(t_score * 100)
+        self.topic_table.setUpdatesEnabled(False)
+        self.topic_table.blockSignals(True)
+        try:
+            self.topic_table.setRowCount(len(topics))
+            for r_idx, t_item in enumerate(topics):
+                t_name = t_item.get("name", "")
+                t_score = t_item.get("score", 0.0)
+                t_pct = int(t_score * 100)
 
-            it_name = QTableWidgetItem(t_name)
-            it_score = QTableWidgetItem(f"{t_score:.3f}" if t_score > 0 else "-")
-            it_score.setTextAlignment(Qt.AlignCenter)
+                it_name = QTableWidgetItem(t_name)
+                it_score = QTableWidgetItem(f"{t_score:.3f}" if t_score > 0 else "-")
+                it_score.setTextAlignment(Qt.AlignCenter)
 
-            pbar = QProgressBar()
-            pbar.setRange(0, 100)
-            pbar.setValue(t_pct)
+                pbar = QProgressBar()
+                pbar.setRange(0, 100)
+                pbar.setValue(t_pct)
 
-            self.topic_table.setItem(r_idx, 0, it_name)
-            self.topic_table.setItem(r_idx, 1, it_score)
-            self.topic_table.setCellWidget(r_idx, 2, pbar)
+                self.topic_table.setItem(r_idx, 0, it_name)
+                self.topic_table.setItem(r_idx, 1, it_score)
+                self.topic_table.setCellWidget(r_idx, 2, pbar)
+        finally:
+            self.topic_table.blockSignals(False)
+            self.topic_table.setUpdatesEnabled(True)
