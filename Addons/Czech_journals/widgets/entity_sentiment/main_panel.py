@@ -56,14 +56,10 @@ def build_entity_source_box(widget):
 
 def build_analysis_options_box(widget):
     widget.box_syntax_options, layout = widget.add_sidebar_card(
-        "Syntactic ABSA & Discourse",
-        help_text=(
-            "Source vs. Target roles: separates who expresses sentiment from who receives it.\n"
-            "Track discourse anaphora: resolves pronouns and implicit subjects across sentences to the active entity."
-        ),
+        "Syntactic ABSA",
+        help_text="Source vs. Target roles: uses Stanza dependencies to separate who expresses sentiment from who receives it.",
     )
     layout.addWidget(gui.checkBox(None, widget, "track_roles", "Distinguish Source vs. Target roles", callback=widget.on_settings_changed))
-    layout.addWidget(gui.checkBox(None, widget, "track_anaphora", "Track discourse anaphora", callback=widget.on_settings_changed))
 
 
 def build_model_status_box(widget):

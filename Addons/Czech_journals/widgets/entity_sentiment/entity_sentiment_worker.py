@@ -82,7 +82,7 @@ def main():
     entity_names = payload.get("entity_names", [])
     articles = payload.get("articles", [])
     track_roles = bool(payload.get("track_roles", True))
-    track_anaphora = bool(payload.get("track_anaphora", True))
+    track_anaphora = False
 
     if not entity_names or not articles:
         print(json.dumps({"type": "done", "mentions": []}), flush=True)

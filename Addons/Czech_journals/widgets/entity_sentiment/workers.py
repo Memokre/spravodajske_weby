@@ -19,7 +19,6 @@ from .data_processor import (
 def _build_model_hash(
     model_dir,
     track_roles=True,
-    track_anaphora=True,
     text_col="Auto-detect",
     use_syntax=True,
     window_size=0,
@@ -31,7 +30,7 @@ def _build_model_hash(
     if os.path.isfile(onnx_path):
         mtime = os.path.getmtime(onnx_path)
         base_key = f"{onnx_path}_{mtime}"
-    config_suffix = f"_r_{track_roles}_a_{track_anaphora}_t_{text_col}_s_{use_syntax}_w_{window_size}_v2_gate3"
+    config_suffix = f"_r_{track_roles}_a_False_t_{text_col}_s_{use_syntax}_w_{window_size}_v2_gate3"
     return hashlib.md5(f"{base_key}{config_suffix}".encode("utf-8")).hexdigest()
 
 
@@ -45,7 +44,7 @@ class EntitySentimentWorker(QThread):
                  min_freq=1, use_syntax=True, window_size=0, macro_average=True,
                  num_threads=2, target_col=None, text_col="Auto-detect",
                  mentions_format="per_sentence",
-                 track_roles=True, track_anaphora=True,
+                 track_roles=True,
                  prior_m=5.0):
         super().__init__()
         self.corpus = corpus
@@ -60,7 +59,6 @@ class EntitySentimentWorker(QThread):
         self.text_col = text_col
         self.mentions_format = mentions_format
         self.track_roles = track_roles
-        self.track_anaphora = track_anaphora
         self.prior_m = prior_m
         self.is_stopped = False
         self.process = None
@@ -105,7 +103,6 @@ class EntitySentimentWorker(QThread):
             model_hash = _build_model_hash(
                 model_dir,
                 self.track_roles,
-                self.track_anaphora,
                 self.text_col,
                 self.use_syntax,
                 self.window_size,
@@ -218,7 +215,7 @@ class EntitySentimentWorker(QThread):
                     "entity_names": unique_missing_entities,
                     "articles": payload_articles,
                     "track_roles": self.track_roles,
-                    "track_anaphora": self.track_anaphora
+                    "track_anaphora": False
                 }
 
                 worker_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "entity_sentiment_worker.py")

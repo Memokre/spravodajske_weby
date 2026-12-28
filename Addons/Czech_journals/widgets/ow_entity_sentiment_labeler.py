@@ -38,7 +38,6 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
     target_col_name = Setting("Auto-detect", schema_only=True)
     text_col_name = Setting("Auto-detect", schema_only=True)
     track_roles = Setting(True, schema_only=True)
-    track_anaphora = Setting(True, schema_only=True)
     selected_entity_names = Setting([], schema_only=True)
 
     class Warning(CzechJournalsTwoColumnWidget.Warning):
@@ -168,7 +167,6 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
             "target_col": self.target_col_name,
             "mentions_format_idx": self.mentions_format_idx,
             "track_roles": self.track_roles,
-            "track_anaphora": self.track_anaphora,
             "min_freq": int(self.min_freq),
             "window_radius": int(self.window_radius),
         }
@@ -337,7 +335,6 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
             text_col=self.text_col_name,
             mentions_format=mentions_fmt,
             track_roles=self.track_roles,
-            track_anaphora=self.track_anaphora,
         )
         self.worker.progress.connect(lambda v, g=gen: self.set_inference_progress(v) if not getattr(self, "_is_deleted", False) and g == self._run_gen else None)
         self.worker.log_msg.connect(self.log_activity)
