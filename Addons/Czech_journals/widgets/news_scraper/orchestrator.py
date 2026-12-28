@@ -1,7 +1,39 @@
 import asyncio
+import json
+import os
 import random
 from typing import Callable, List, Dict, Any, Optional
 import time
+
+MAX_URL_RETRIES = 3
+
+
+def _failed_counts_path() -> str:
+    return os.path.join(os.path.dirname(database.DB_PATH), "failed_url_counts.json")
+
+
+def _load_failed_counts() -> Dict[str, int]:
+    path = _failed_counts_path()
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return {str(k): int(v) for k, v in data.items()}
+    except Exception:
+        pass
+    return {}
+
+
+def _save_failed_counts(counts: Dict[str, int]) -> None:
+    try:
+        path = _failed_counts_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(counts, f, ensure_ascii=False)
+    except Exception:
+        pass
 
 from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import AbstractScraper, BrowserManager
 from Addons.Czech_journals.utils import database
@@ -188,6 +220,8 @@ async def _run_round_robin(
     try:
         queues = {}
         total_items_to_process = 0
+        failed_counts = _load_failed_counts()
+        failed_counts_dirty = False
 
         emit(ScraperEvents.LOG, "=== PHASE 1: INITIALIZE BROWSER, HARVEST & FILTER ===")
         await manager.start()
@@ -265,6 +299,18 @@ async def _run_round_robin(
                             emit(ScraperEvents.LOG, f"[{name}] Found {len(found_data)} in DB, {len(missing_urls)} to scrape. Queued {len(final_queue)} items.")
 
                     if final_queue:
+                        kept = []
+                        skipped_retries = 0
+                        for item in final_queue:
+                            item_url = item.get("url", "") if isinstance(item, dict) else item
+                            if isinstance(item, str) and failed_counts.get(item_url, 0) >= MAX_URL_RETRIES:
+                                skipped_retries += 1
+                                continue
+                            kept.append(item)
+                        if skipped_retries:
+                            emit(ScraperEvents.LOG, f"[{name}] Skipped {skipped_retries} URLs after {MAX_URL_RETRIES} prior failures.")
+                        final_queue = kept
+                    if final_queue:
                         queues[name] = final_queue
                         total_items_to_process += len(final_queue)
                     else:
@@ -327,7 +373,9 @@ async def _run_round_robin(
                         base_dom = SOURCE_BASE_DOMAINS.get(name)
                         if page.url and page.url != "about:blank" and not AbstractScraper.is_allowed_url(page.url, base_domain=base_dom):
                             emit(ScraperEvents.LOG, f"[{name}] Dropped (Redirected outside allowed domain): {page.url[:60]}")
-                            emit(ScraperEvents.ARTICLE_FAILED, name, url)
+                            emit(ScraperEvents.ARTICLE_FAILED, name, url, f"redirect_outside:{page.url[:60]}")
+                            failed_counts[url] = failed_counts.get(url, 0) + 1
+                            failed_counts_dirty = True
                             failed_this = True
                             return
                         data = clean_article_boilerplate(data, scraper_module=module)
@@ -341,6 +389,9 @@ async def _run_round_robin(
                             saved = await asyncio.to_thread(database.save_article, data)
                             if saved:
                                 consec_failures[name] = 0
+                                if url in failed_counts:
+                                    failed_counts.pop(url, None)
+                                    failed_counts_dirty = True
                                 results_by_source[name].append(data)
                                 all_results.append(data)
                                 emit(ScraperEvents.PROGRESS, min(100.0, (len(all_results) / total_progress_target) * 100))
@@ -348,19 +399,27 @@ async def _run_round_robin(
                                 emit_data_throttled()
                             else:
                                 emit(ScraperEvents.LOG, f"[{name}] Skipped (Not saved to DB): {url[:40]}...")
-                                emit(ScraperEvents.ARTICLE_FAILED, name, url)
+                                emit(ScraperEvents.ARTICLE_FAILED, name, url, "db_save_failed")
+                                failed_counts[url] = failed_counts.get(url, 0) + 1
+                                failed_counts_dirty = True
                                 failed_this = True
                         else:
                             emit(ScraperEvents.LOG, f"[{name}] Dropped (Invalid: {reason}): {url[:40]}...")
-                            emit(ScraperEvents.ARTICLE_FAILED, name, url)
+                            emit(ScraperEvents.ARTICLE_FAILED, name, url, f"invalid:{reason}")
+                            failed_counts[url] = failed_counts.get(url, 0) + 1
+                            failed_counts_dirty = True
                             failed_this = True
                     except asyncio.TimeoutError:
                         emit(ScraperEvents.LOG, f"[{name}] Scrape Timeout (25s): {url[:40]}...")
-                        emit(ScraperEvents.ARTICLE_FAILED, name, url)
+                        emit(ScraperEvents.ARTICLE_FAILED, name, url, "timeout_25s")
+                        failed_counts[url] = failed_counts.get(url, 0) + 1
+                        failed_counts_dirty = True
                         failed_this = True
                     except Exception as e:
                         emit(ScraperEvents.LOG, f"[{name}] Scrape Error: {e}")
-                        emit(ScraperEvents.ARTICLE_FAILED, name, url)
+                        emit(ScraperEvents.ARTICLE_FAILED, name, url, f"error:{str(e)[:120]}")
+                        failed_counts[url] = failed_counts.get(url, 0) + 1
+                        failed_counts_dirty = True
                         failed_this = True
                         if "closed" in str(e).lower():
                             await reset_context(name)
@@ -505,6 +564,8 @@ async def _run_round_robin(
             except Exception:
                 pass
         contexts.clear()
+        if failed_counts_dirty:
+            _save_failed_counts(failed_counts)
         try:
             await manager.stop()
         except Exception:

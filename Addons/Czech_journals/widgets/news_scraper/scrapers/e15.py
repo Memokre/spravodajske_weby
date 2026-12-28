@@ -43,7 +43,17 @@ async def get_front_page_links(page) -> Set[str]:
         except: pass
 
         links = await page.eval_on_selector_all("a", "els => els.map(e => e.href)")
-        article_links = [l for l in links if "e15.cz" in l and "-" in l and any(char.isdigit() for char in l)]
+        import re as _re
+        article_links = []
+        for l in links:
+            clean = l.split("?")[0].split("#")[0].rstrip("/")
+            if "e15.cz/" not in clean:
+                continue
+            path = clean.split("e15.cz/", 1)[1]
+            if not path or path.startswith(("e15-premium", "danove-priznani", "valka-na-ukrajine")):
+                continue
+            if _re.search(r"-\d{5,}$", path):
+                article_links.append(clean)
         from .base_scraper import AbstractScraper
         unique_urls.update([l for l in article_links if AbstractScraper.is_valid_article_url(l, base_domain="e15.cz")])
     except Exception as e:

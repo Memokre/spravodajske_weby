@@ -32,11 +32,12 @@ def _model_mtime_tag(model_key):
     return "nomtime"
 
 
-def compute_task_hashes(polarity_model_key, emotion_model_key):
+def compute_task_hashes(polarity_model_key, emotion_model_key, granularity="article"):
     pol_m = _model_mtime_tag(polarity_model_key)
     emo_m = _model_mtime_tag(emotion_model_key)
-    pol_hash = hashlib.md5(f"polarity_{polarity_model_key}_{pol_m}".encode("utf-8")).hexdigest()
-    emo_hash = hashlib.md5(f"emotion_{emotion_model_key}_{emo_m}".encode("utf-8")).hexdigest()
+    g_suffix = "_sent" if granularity == "sentence" else ""
+    pol_hash = hashlib.md5(f"polarity_{polarity_model_key}_{pol_m}{g_suffix}".encode("utf-8")).hexdigest()
+    emo_hash = hashlib.md5(f"emotion_{emotion_model_key}_{emo_m}{g_suffix}".encode("utf-8")).hexdigest()
     return pol_hash, emo_hash
 
 
@@ -137,7 +138,6 @@ def build_sentiment_meta_variables(
     analyze_polarity,
     analyze_emotion,
     include_sentence_evidence=False,
-    include_coverage=False,
 ):
     vars_dict = {
         "polarity": {},
@@ -165,8 +165,6 @@ def build_sentiment_meta_variables(
         }
         vars_dict["corpus_vars"].extend([var_pol, var_pol_score])
         vars_dict["detail_vars"].extend([var_pol, var_pol_score, var_p_pos, var_p_neu, var_p_neg])
-        if include_coverage:
-            vars_dict["detail_vars"].append(ContinuousVariable("Lexicon_Coverage"))
 
     if analyze_emotion:
         var_emo = DiscreteVariable("Emotion", values=["joy", "sadness", "anger", "fear", "disgust", "neutral"])
@@ -221,7 +219,6 @@ def build_output_tables(
     use_subjectivity_filter=False,
     subjectivity_threshold=0.15,
     include_sentence_evidence=False,
-    include_coverage=False,
     evidence_map=None,
     subjectivity_map=None,
 ):
@@ -232,7 +229,6 @@ def build_output_tables(
         analyze_polarity,
         analyze_emotion,
         include_sentence_evidence=include_sentence_evidence,
-        include_coverage=include_coverage,
     )
     new_meta_vars = vars_dict["corpus_vars"]
     new_meta_names = [v.name for v in new_meta_vars]
@@ -321,8 +317,6 @@ def build_output_tables(
             row_detail["P_positive"] = pol_probs.get("positive", 0.0)
             row_detail["P_neutral"] = pol_probs.get("neutral", 0.0)
             row_detail["P_negative"] = pol_probs.get("negative", 0.0)
-            if include_coverage:
-                row_detail["Lexicon_Coverage"] = float(pol_data.get("coverage", 0.0) or 0.0)
 
         if analyze_emotion and emo_vars:
             var_emo = emo_vars["var_emo"]
@@ -357,16 +351,18 @@ def build_output_tables(
             row_detail["P_disgust"] = emo_probs.get("disgust", 0.0)
             row_detail["P_neutral_emotion"] = emo_probs.get("neutral", 0.0)
 
-        if include_sentence_evidence and evidence_map and i in evidence_map:
-            ev = evidence_map[i]
-            json_record["evidence"] = ev
-            row_detail["Sentence_Mean"] = ev.get("mean", 0.0)
-            row_detail["Sentence_Trimmed_Mean"] = ev.get("trimmed_mean", 0.0)
-            row_detail["Sentence_Max_Abs"] = ev.get("max_abs", 0.0)
-            row_detail["Sentence_Dispersion"] = ev.get("std", 0.0)
-            row_detail["Author_Score"] = ev.get("author_mean", 0.0)
-            row_detail["Quoted_Score"] = ev.get("quoted_mean", 0.0)
-            row_detail["Quoted_Ratio"] = ev.get("quoted_ratio", 0.0)
+        if include_sentence_evidence:
+            pol_data_ev = res.get("polarity", {}).get("evidence") if isinstance(res.get("polarity"), dict) else None
+            ev = pol_data_ev or (evidence_map.get(i) if evidence_map else None)
+            if ev:
+                json_record["evidence"] = ev
+                row_detail["Sentence_Mean"] = ev.get("mean", 0.0)
+                row_detail["Sentence_Trimmed_Mean"] = ev.get("trimmed_mean", 0.0)
+                row_detail["Sentence_Max_Abs"] = ev.get("max_abs", 0.0)
+                row_detail["Sentence_Dispersion"] = ev.get("std", 0.0)
+                row_detail["Author_Score"] = ev.get("author_mean", 0.0)
+                row_detail["Quoted_Score"] = ev.get("quoted_mean", 0.0)
+                row_detail["Quoted_Ratio"] = ev.get("quoted_ratio", 0.0)
 
         old_cd = corpus.metas[i, old_cd_idx] if old_cd_idx >= 0 else None
         new_meta_matrix[i, idx_configdata] = merge_configdata(old_cd, step="sentiment", sentiment=json_record)
@@ -403,4 +399,52 @@ def build_output_tables(
                 detail_matrix[i, 2 + v_idx] = float(val) if val is not None else 0.0
 
     details_table = Table.from_numpy(detail_domain, np.empty((total, 0)), metas=detail_matrix)
-    return result_corpus, details_table
+
+    sentence_table = None
+    if include_sentence_evidence:
+        sent_rows = []
+        for i in range(total):
+            res = cached_results[i] if i in cached_results else results_map.get(str(i), results_map.get(i, {}))
+            pol_rec = res.get("polarity", {}) if isinstance(res.get("polarity"), dict) else {}
+            s_recs = pol_rec.get("sentences") or []
+            art_title = details_rows[i]["title"]
+            art_url = details_rows[i]["url"]
+            for sr in s_recs:
+                sent_rows.append((art_url, art_title, sr))
+
+        var_s_order = ContinuousVariable("sentence_order")
+        var_s_quoted = DiscreteVariable("is_quoted", values=["author", "quoted"])
+        var_s_pol = DiscreteVariable("Polarity", values=["positive", "neutral", "negative"])
+        var_s_score = ContinuousVariable("Polarity_Score")
+        var_s_ppos = ContinuousVariable("P_positive")
+        var_s_pneu = ContinuousVariable("P_neutral")
+        var_s_pneg = ContinuousVariable("P_negative")
+        var_s_url = StringVariable("url")
+        var_s_title = StringVariable("title")
+        var_s_text = StringVariable("sentence")
+        sent_attrs = [var_s_order, var_s_quoted, var_s_pol, var_s_score, var_s_ppos, var_s_pneu, var_s_pneg]
+        sent_metas = [var_s_url, var_s_title, var_s_text]
+        sent_domain = Domain(sent_attrs, metas=sent_metas)
+        n_s = len(sent_rows)
+        if n_s == 0:
+            sentence_table = Table.from_numpy(
+                sent_domain, np.empty((0, len(sent_attrs))), metas=np.empty((0, len(sent_metas)), dtype=object)
+            )
+        else:
+            sx = np.zeros((n_s, len(sent_attrs)), dtype=float)
+            sm = np.empty((n_s, len(sent_metas)), dtype=object)
+            pol_map = {"positive": 0, "neutral": 1, "negative": 2}
+            for r_idx, (art_url, art_title, sr) in enumerate(sent_rows):
+                sx[r_idx, 0] = float(sr.get("order", r_idx))
+                sx[r_idx, 1] = 1.0 if sr.get("quoted") else 0.0
+                sx[r_idx, 2] = float(pol_map.get(sr.get("label", "neutral"), 1))
+                sx[r_idx, 3] = float(sr.get("score", 0.0))
+                sx[r_idx, 4] = float(sr.get("p_pos", 0.0))
+                sx[r_idx, 5] = float(sr.get("p_neu", 0.0))
+                sx[r_idx, 6] = float(sr.get("p_neg", 0.0))
+                sm[r_idx, 0] = art_url
+                sm[r_idx, 1] = art_title
+                sm[r_idx, 2] = str(sr.get("sentence", ""))
+            sentence_table = Table.from_numpy(sent_domain, sx, metas=sm)
+
+    return result_corpus, details_table, sentence_table

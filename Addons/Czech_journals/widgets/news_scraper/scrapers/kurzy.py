@@ -121,12 +121,20 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         author = author_el.get_text(strip=True) if author_el else "Kurzy"
 
         # CONTENT
-        from .base_scraper import AbstractScraper
-        full_content = AbstractScraper.extract_clean_soup_body(
-            soup,
-            ["div.news-text", "div#zprava", "div.zprava", "div.article-body", "article", "main"],
-            min_len=21,
-        )
+        full_content = ""
+        zpr_el = soup.select_one("#zprtext")
+        if zpr_el:
+            for junk in zpr_el.select("script, style, aside, .reklama, [class*='ad']"):
+                junk.decompose()
+            full_content = zpr_el.get_text(separator=" ", strip=True)
+            full_content = re.sub(r"[ \t]{2,}", " ", full_content).strip()
+        if len(full_content) < 21:
+            from .base_scraper import AbstractScraper
+            full_content = AbstractScraper.extract_clean_soup_body(
+                soup,
+                ["#zprtext", "div.news-text", "div#zprava", "div.zprava", "div.article-body", "article", "main"],
+                min_len=21,
+            )
         if not full_content: return None
 
 

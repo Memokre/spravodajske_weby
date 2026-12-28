@@ -20,7 +20,8 @@ ARTICLE_PREFIX = "/clanek/"
 _INVALID_SEZNAM_SEGMENTS = [
     "/audio", "/podcast", "/video", "/magazin/",
     "/galerie", "/tema/", "/tag/", "/autor/",
-    "/audio-podcast/", "/clanek/audio/", "/clanek/podcast/"
+    "/audio-podcast/", "/clanek/audio/", "/clanek/podcast/",
+    "/clanek/tmbk-",
 ]
 
 _ARTICLE_ID_RE = re.compile(r"-\d{4,}$")
@@ -159,6 +160,8 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         if len(full_content) < 200:
             await page.goto(url, wait_until="domcontentloaded", timeout=30000)
             await _handle_consent(page)
+            if "cmp.seznam.cz" in (page.url or ""):
+                return None
             soup = BeautifulSoup(await page.content(), "html.parser")
             container = soup.find("article") or soup.find("main")
             if container:

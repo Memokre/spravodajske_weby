@@ -11,11 +11,9 @@ from Addons.Czech_journals.utils.models import get_sentiment_model_path, is_sent
 from Addons.Czech_journals.utils import database
 from .data_processor import (
     extract_entity_list,
-    extract_entity_mentions_from_article,
     aggregate_entity_sentiment,
     build_output_tables
 )
-from .lexicon_scorer import score_mention_lexicon
 
 
 def _build_model_hash(
@@ -48,7 +46,7 @@ class EntitySentimentWorker(QThread):
                  num_threads=2, target_col=None, text_col="Auto-detect",
                  mentions_format="per_sentence",
                  track_roles=True, track_anaphora=True,
-                 method="robeczech", prior_m=5.0):
+                 prior_m=5.0):
         super().__init__()
         self.corpus = corpus
         self.entities_table = entities_table
@@ -63,7 +61,6 @@ class EntitySentimentWorker(QThread):
         self.mentions_format = mentions_format
         self.track_roles = track_roles
         self.track_anaphora = track_anaphora
-        self.method = method
         self.prior_m = prior_m
         self.is_stopped = False
         self.process = None
@@ -101,10 +98,9 @@ class EntitySentimentWorker(QThread):
             self.log_msg.emit(f"Tracking {len(entity_names)} unique target entities.")
 
             model_dir = get_sentiment_model_path("robeczech")
-            if self.method in ("robeczech", "hybrid"):
-                if not is_sentiment_model_available("robeczech"):
-                    self.error.emit("RobeCzech sentiment model is missing. Please download it via Sentiment Labeler widget.")
-                    return
+            if not is_sentiment_model_available("robeczech"):
+                self.error.emit("RobeCzech sentiment model is missing. Please download it via Sentiment Labeler widget.")
+                return
 
             model_hash = _build_model_hash(
                 model_dir,
@@ -175,70 +171,39 @@ class EntitySentimentWorker(QThread):
 
             cached_pairs = {}
             articles_needing_inference = []
-            if self.method != "lexicon":
-                all_cache_keys = [a["cache_key"] for a in articles if a["cache_key"]]
-                self.log_msg.emit(f"Checking entity sentiment cache for {len(articles)} articles × {len(entity_names)} entities...")
-                if all_cache_keys:
-                    try:
-                        cached_pairs = database.get_entity_sentiment_cache(all_cache_keys, entity_names, model_hash)
-                    except Exception:
-                        pass
+            all_cache_keys = [a["cache_key"] for a in articles if a["cache_key"]]
+            self.log_msg.emit(f"Checking entity sentiment cache for {len(articles)} articles × {len(entity_names)} entities...")
+            if all_cache_keys:
+                try:
+                    cached_pairs = database.get_entity_sentiment_cache(all_cache_keys, entity_names, model_hash)
+                except Exception:
+                    pass
 
-                total_pairs = len(articles) * len(entity_names)
-                cache_hits = len(cached_pairs)
-                self.log_msg.emit(f"Cache: {cache_hits}/{total_pairs} (url × entity) pairs already computed.")
+            total_pairs = len(articles) * len(entity_names)
+            cache_hits = len(cached_pairs)
+            self.log_msg.emit(f"Cache: {cache_hits}/{total_pairs} (url × entity) pairs already computed.")
 
-                for art in articles:
-                    ck = art["cache_key"]
-                    if ck:
-                        missing_entities = [e for e in entity_names if (ck, e) not in cached_pairs]
-                    else:
-                        missing_entities = list(entity_names)
-                    if missing_entities:
-                        articles_needing_inference.append({
-                            "id": art["id"],
-                            "url": art["url"],
-                            "cache_key": ck,
-                            "title": art["title"],
-                            "text": art["text"],
-                            "_entities": missing_entities
-                        })
+            for art in articles:
+                ck = art["cache_key"]
+                if ck:
+                    missing_entities = [e for e in entity_names if (ck, e) not in cached_pairs]
+                else:
+                    missing_entities = list(entity_names)
+                if missing_entities:
+                    articles_needing_inference.append({
+                        "id": art["id"],
+                        "url": art["url"],
+                        "cache_key": ck,
+                        "title": art["title"],
+                        "text": art["text"],
+                        "_entities": missing_entities
+                    })
 
             self.progress.emit(15)
 
             new_mentions = []
 
-            if self.method == "lexicon":
-                all_mentions = []
-                total_arts = len(articles)
-                for idx_a, art in enumerate(articles):
-                    if self.is_stopped:
-                        return
-                    recs = extract_entity_mentions_from_article(
-                        doc_id=art["id"],
-                        url=art["url"],
-                        title=art["title"],
-                        text=art["text"],
-                        entity_dict=entity_dict,
-                        nlp=None,
-                        use_syntax=False,
-                        window_size=self.window_size,
-                    )
-                    for m in recs:
-                        lex_score, lex_label, evidence = score_mention_lexicon(m["clause"], m["entity"])
-                        m["polarity_score"] = lex_score
-                        m["polarity_label"] = lex_label
-                        m["p_pos"] = round(max(0.0, lex_score), 4)
-                        m["p_neg"] = round(max(0.0, -lex_score), 4)
-                        m["p_neu"] = round(max(0.0, 1.0 - abs(lex_score)), 4)
-                        m["lex_score"] = lex_score
-                        m["lex_label"] = lex_label
-                        m["lex_evidence"] = ", ".join(evidence)
-                        m["disagreement"] = False
-                        all_mentions.append(m)
-                    if idx_a % 25 == 0 or idx_a == total_arts - 1:
-                        self.progress.emit(20 + int(70.0 * (idx_a + 1) / max(total_arts, 1)))
-            elif articles_needing_inference:
+            if articles_needing_inference:
                 unique_missing_entities = list({e for a in articles_needing_inference for e in a["_entities"]})
                 self.log_msg.emit(
                     f"Running inference on {len(articles_needing_inference)} articles "
@@ -387,16 +352,15 @@ class EntitySentimentWorker(QThread):
                 self.log_msg.emit("All article × entity pairs served from cache.")
                 self.progress.emit(92)
 
-            if self.method != "lexicon":
-                all_mentions = list(new_mentions)
-                ck_to_art = {a["cache_key"]: a for a in articles if a.get("cache_key")}
-                for (ck, entity_name), cached_mention_list in cached_pairs.items():
-                    art = ck_to_art.get(ck)
-                    for m in cached_mention_list:
-                        m_copy = dict(m)
-                        if art is not None:
-                            m_copy["doc_id"] = art["id"]
-                        all_mentions.append(m_copy)
+            all_mentions = list(new_mentions)
+            ck_to_art = {a["cache_key"]: a for a in articles if a.get("cache_key")}
+            for (ck, entity_name), cached_mention_list in cached_pairs.items():
+                art = ck_to_art.get(ck)
+                for m in cached_mention_list:
+                    m_copy = dict(m)
+                    if art is not None:
+                        m_copy["doc_id"] = art["id"]
+                    all_mentions.append(m_copy)
 
             if not all_mentions:
                 self.log_msg.emit("No mentions found for the selected entities in this corpus.")
@@ -412,18 +376,6 @@ class EntitySentimentWorker(QThread):
                     m["mention_type"] = "NAME"
                 if "gov_lemma" not in m:
                     m["gov_lemma"] = ""
-                if self.method == "hybrid":
-                    lex_score, lex_label, evidence = score_mention_lexicon(m.get("clause", ""), m.get("entity", ""))
-                    m["lex_score"] = lex_score
-                    m["lex_label"] = lex_label
-                    m["lex_evidence"] = ", ".join(evidence)
-                    rob_lbl = m.get("polarity_label", "neutral")
-                    m["disagreement"] = (rob_lbl != lex_label and (rob_lbl != "neutral" or lex_label != "neutral"))
-                elif self.method == "robeczech":
-                    m["lex_score"] = 0.0
-                    m["lex_label"] = ""
-                    m["lex_evidence"] = ""
-                    m["disagreement"] = False
 
             self.progress.emit(95)
             self.log_msg.emit(f"Aggregating metrics for {len(all_mentions)} classified mentions...")

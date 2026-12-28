@@ -16,21 +16,6 @@ from AnyQt.QtWidgets import (
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.common.style import P, style_combo, style_button_info
 
-def build_method_box(widget):
-    _, layout = widget.add_sidebar_card("Analysis Method")
-    widget.cb_method = gui.comboBox(
-        None, widget, "analysis_mode_idx",
-        items=[
-            "BERT (RobeCzech)",
-            "Lexicon",
-            "Hybrid (Both)",
-        ],
-        callback=widget.on_method_changed
-    )
-    style_combo(widget.cb_method)
-    layout.addWidget(widget.cb_method)
-
-
 def build_entity_source_box(widget):
     _, layout = widget.add_sidebar_card("Data Sources & Format")
 
@@ -147,15 +132,11 @@ def build_evidence_tabs(widget):
     widget.txt_mention_filter.setPlaceholderText("Filter by entity or text...")
     widget.txt_mention_filter.textChanged.connect(widget.refresh_evidence_tables)
     filter_row.addWidget(widget.txt_mention_filter, 1)
-
-    widget.chk_disagree_only = QCheckBox("Disagreements only")
-    widget.chk_disagree_only.toggled.connect(widget.refresh_evidence_tables)
-    filter_row.addWidget(widget.chk_disagree_only)
     ment_layout.addLayout(filter_row)
 
-    widget.tbl_mention_evidence = QTableWidget(0, 7)
+    widget.tbl_mention_evidence = QTableWidget(0, 4)
     widget.tbl_mention_evidence.setHorizontalHeaderLabels([
-        "Entity", "Role", "Transformer", "Lexicon", "Disagree", "Evidence", "Clause"
+        "Entity", "Role", "Transformer", "Clause"
     ])
     widget.tbl_mention_evidence.setEditTriggers(QAbstractItemView.NoEditTriggers)
     widget.tbl_mention_evidence.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -169,7 +150,6 @@ def build_evidence_tabs(widget):
 
 
 def setup_entity_sentiment_ui(widget):
-    build_method_box(widget)
     build_entity_source_box(widget)
     build_analysis_options_box(widget)
     build_model_status_box(widget)

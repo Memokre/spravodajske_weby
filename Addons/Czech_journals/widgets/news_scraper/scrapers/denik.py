@@ -75,6 +75,7 @@ async def get_front_page_links(page) -> Set[str]:
                     } catch(e) { return a.href; }
                 })
                 .filter(u => u.startsWith('https://www.denik.cz/'))
+                .filter(u => !u.includes('/volebni-specialy/') && !u.includes('/specialy/'))
                 .filter(u => {
                     try {
                         let path = new URL(u).pathname;

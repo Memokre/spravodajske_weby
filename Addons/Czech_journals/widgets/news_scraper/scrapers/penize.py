@@ -31,9 +31,12 @@ async def get_front_page_links(page) -> Set[str]:
                 if not href.startswith("http"):
                     href = "https://www.penize.cz" + href if href.startswith("/") else "https://www.penize.cz/" + href
                 
-                if "/kalkulacky/" not in href and "/rubrika/" not in href and "/tag/" not in href:
+                href = href.split("?")[0].split("#")[0].rstrip("/")
+                blocked = ("/kalkulacky/", "/rubrika/", "/tag/", "/tema/", "/burza-cennych-papiru-praha/", "/kryptomeny/", "/kurzy-men/")
+                if not any(b in href for b in blocked):
                     slug = href.rstrip("/").split("/")[-1]
-                    if "-" in slug and any(char.isdigit() for char in slug):
+                    import re as _re
+                    if _re.match(r"^\d{5,}-", slug):
                         from .base_scraper import AbstractScraper
                         if AbstractScraper.is_valid_article_url(href, base_domain="penize.cz"):
                             unique_urls.add(href)
@@ -47,6 +50,6 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         page,
         url,
         SCRAPER_CONFIG["name"],
-        [".article-body", ".article-content", ".post-content", ".content", ".article", "article"],
+        ["#article_content", ".article-detail__content", ".detailtext", ".article-detail", ".article-body", ".article-content", ".post-content", ".content", ".article", "article"],
         author_selector="a[href*='/autor/'], .article__author, .author-name, .author, .author-link",
     )

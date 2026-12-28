@@ -29,16 +29,15 @@ class SentimentDownloadWorker(SubprocessDownloadWorker):
 class SentimentInferenceWorker(QThread):
     progress = pyqtSignal(int)
     log_msg = pyqtSignal(str)
-    finished = pyqtSignal(object, object)
+    finished = pyqtSignal(object, object, object)
     error = pyqtSignal(str)
 
     def __init__(self, corpus, analyze_polarity=True, polarity_model_key="robeczech",
                  analyze_emotion=True, emotion_model_key="emotion_roberta",
                  is_multi=False, num_threads=2, clear_article_cache=False, widgets_dir=None,
-                 sentiment_method="transformer", ml_classifier="logreg",
                  temperature=1.0, neutral_prior_boost=1.0, uncertain_threshold=0.0,
                  use_subjectivity_filter=False, subjectivity_threshold=0.15,
-                 include_sentence_evidence=False):
+                 include_sentence_evidence=False, granularity="article"):
         super().__init__()
         self.corpus = corpus
         self.analyze_polarity = analyze_polarity
@@ -49,14 +48,13 @@ class SentimentInferenceWorker(QThread):
         self.num_threads = num_threads if is_multi else 1
         self.clear_article_cache = clear_article_cache
         self.widgets_dir = widgets_dir or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        self.sentiment_method = sentiment_method
-        self.ml_classifier = ml_classifier
         self.temperature = temperature
         self.neutral_prior_boost = neutral_prior_boost
         self.uncertain_threshold = uncertain_threshold
         self.use_subjectivity_filter = use_subjectivity_filter
         self.subjectivity_threshold = subjectivity_threshold
-        self.include_sentence_evidence = include_sentence_evidence
+        self.granularity = granularity if granularity in ("article", "sentence") else "article"
+        self.include_sentence_evidence = bool(include_sentence_evidence or self.granularity == "sentence")
         self.is_stopped = False
 
     def stop(self):
@@ -65,7 +63,7 @@ class SentimentInferenceWorker(QThread):
     def run(self):
         try:
             if not self.corpus:
-                self.finished.emit(None, None)
+                self.finished.emit(None, None, None)
                 return
 
             self.progress.emit(5)
@@ -77,8 +75,10 @@ class SentimentInferenceWorker(QThread):
                 except Exception as e:
                     self.log_msg.emit(f"Failed to clear cache: {e}")
 
-            run_transformer_pol = self.analyze_polarity and self.sentiment_method == "transformer"
-            pol_hash, emo_hash = compute_task_hashes(self.polarity_model_key, self.emotion_model_key)
+            run_transformer_pol = self.analyze_polarity
+            pol_hash, emo_hash = compute_task_hashes(
+                self.polarity_model_key, self.emotion_model_key, granularity=self.granularity
+            )
 
             extracted = extract_texts_to_infer(
                 self.corpus,
@@ -117,7 +117,8 @@ class SentimentInferenceWorker(QThread):
                     pol_model_path,
                     str(self.analyze_emotion),
                     emo_model_path,
-                    str(self.num_threads)
+                    str(self.num_threads),
+                    self.granularity
                 ]
 
                 self.process = subprocess.Popen(
@@ -273,22 +274,11 @@ class SentimentInferenceWorker(QThread):
             elif run_transformer_pol or self.analyze_emotion:
                 self.log_msg.emit(f"All {total} transformer articles loaded from cache.")
 
-            from Addons.Czech_journals.utils.corpus import extract_row_text, find_corpus_variable, resolve_text_variable
-            from Addons.Czech_journals.widgets.sentiment.methods import (
-                score_lexicon_text,
-                lexicon_score_to_record,
-                compute_sentence_evidence,
-                run_classical_ml_polarity,
-            )
-            from Addons.Czech_journals.widgets.sentiment.calibration import compute_subjectivity_score
-
-            needs_texts = (
-                (self.analyze_polarity and self.sentiment_method in ("lexicon", "classical_ml"))
-                or self.include_sentence_evidence
-                or self.use_subjectivity_filter
-            )
-            all_texts = []
-            if needs_texts:
+            evidence_map = {}
+            subjectivity_map = {}
+            if self.use_subjectivity_filter:
+                from Addons.Czech_journals.utils.corpus import extract_row_text, resolve_text_variable
+                from Addons.Czech_journals.widgets.sentiment.calibration import compute_subjectivity_score
                 text_var = resolve_text_variable(self.corpus, prefer_raw=True)
                 for i in range(total):
                     if self.is_stopped:
@@ -298,51 +288,13 @@ class SentimentInferenceWorker(QThread):
                         t_title = str(self.corpus.metas[i, title_idx] or "").strip()
                         if t_title and t_title not in t_val:
                             t_val = f"{t_title}. {t_val}".strip()
-                    all_texts.append(t_val)
-
-            if self.analyze_polarity and self.sentiment_method == "lexicon":
-                self.log_msg.emit(f"Running Czech Lexicon (SubLex-style) polarity scoring on {total} articles...")
-                for i in range(total):
-                    if self.is_stopped:
-                        return
-                    sc, cov, hits = score_lexicon_text(all_texts[i])
-                    if i not in results_map:
-                        results_map[i] = {}
-                    results_map[i]["polarity"] = lexicon_score_to_record(sc, cov, hits)
-            elif self.analyze_polarity and self.sentiment_method == "classical_ml":
-                self.log_msg.emit(f"Running Classical ML (TF-IDF + {self.ml_classifier.upper()}) on {total} articles...")
-                gold_var = find_corpus_variable(
-                    list(self.corpus.domain.variables) + list(self.corpus.domain.metas),
-                    ["gold_polarity", "true_polarity", "Polarity", "sentiment", "label"],
-                )
-                gold_vals = None
-                if gold_var is not None:
-                    gold_vals = [self.corpus[i, gold_var].value if hasattr(self.corpus[i, gold_var], "value") else self.corpus[i, gold_var] for i in range(total)]
-                ml_records, ml_info = run_classical_ml_polarity(all_texts, classifier_type=self.ml_classifier, gold_labels=gold_vals)
-                if ml_info.get("used_silver"):
-                    self.log_msg.emit("Classical ML fitted with lexicon silver labels (no gold polarity column detected).")
-                else:
-                    self.log_msg.emit("Classical ML fitted on corpus polarity labels.")
-                for i, rec in enumerate(ml_records):
-                    if i not in results_map:
-                        results_map[i] = {}
-                    results_map[i]["polarity"] = rec
-
-            evidence_map = {}
-            subjectivity_map = {}
-            if self.include_sentence_evidence or self.use_subjectivity_filter:
-                for i in range(total):
-                    if self.is_stopped:
-                        return
-                    ev = compute_sentence_evidence(all_texts[i])
-                    if self.include_sentence_evidence:
-                        evidence_map[i] = ev
-                    if self.use_subjectivity_filter:
-                        subjectivity_map[i] = compute_subjectivity_score(all_texts[i], ev)
+                    res = cached_results[i] if i in cached_results else results_map.get(str(i), results_map.get(i, {}))
+                    ev = res.get("polarity", {}).get("evidence", {}) if isinstance(res.get("polarity"), dict) else {}
+                    subjectivity_map[i] = compute_subjectivity_score(t_val, ev)
 
             self.progress.emit(92)
 
-            result_corpus, details_table = build_output_tables(
+            result_corpus, details_table, sentence_table = build_output_tables(
                 self.corpus,
                 urls,
                 title_idx,
@@ -356,13 +308,12 @@ class SentimentInferenceWorker(QThread):
                 use_subjectivity_filter=self.use_subjectivity_filter,
                 subjectivity_threshold=self.subjectivity_threshold,
                 include_sentence_evidence=self.include_sentence_evidence,
-                include_coverage=(self.sentiment_method == "lexicon"),
                 evidence_map=evidence_map,
                 subjectivity_map=subjectivity_map,
             )
 
             self.progress.emit(100)
-            self.finished.emit(result_corpus, details_table)
+            self.finished.emit(result_corpus, details_table, sentence_table)
 
         except Exception as e:
             self.error.emit(f"{e}\n{traceback.format_exc()}")

@@ -31,7 +31,6 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
     default_height = 640
 
     min_freq = Setting(1, schema_only=True)
-    analysis_mode_idx = Setting(0, schema_only=True)
     mentions_format_idx = Setting(0, schema_only=True)
     window_radius = Setting(0, schema_only=True)
     is_multi = Setting(True, schema_only=True)
@@ -155,41 +154,19 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
         self.update_entity_source_ui()
         self.on_settings_changed()
 
-    def _get_selected_method(self):
-        if self.analysis_mode_idx == 1:
-            return "lexicon"
-        if self.analysis_mode_idx == 2:
-            return "hybrid"
-        return "robeczech"
-
     def _update_method_visibility(self):
-        method = self._get_selected_method()
-        is_lex = method == "lexicon"
         if hasattr(self, "box_syntax_options"):
-            self.box_syntax_options.setVisible(not is_lex)
+            self.box_syntax_options.setVisible(True)
         if hasattr(self, "box_performance"):
-            self.box_performance.setVisible(not is_lex)
-        if hasattr(self, "chk_disagree_only"):
-            self.chk_disagree_only.setVisible(method == "hybrid")
+            self.box_performance.setVisible(True)
         if hasattr(self, "box_model_status"):
-            self.box_model_status.setVisible((not is_lex) and (not is_sentiment_model_available("robeczech")))
-        if hasattr(self, "tbl_mention_evidence"):
-            self.tbl_mention_evidence.setColumnHidden(2, method == "lexicon")
-            self.tbl_mention_evidence.setColumnHidden(3, method == "robeczech")
-            self.tbl_mention_evidence.setColumnHidden(4, method != "hybrid")
-            self.tbl_mention_evidence.setColumnHidden(5, method == "robeczech")
-
-    def on_method_changed(self):
-        self._update_method_visibility()
-        self.check_models_status()
-        self.on_settings_changed()
+            self.box_model_status.setVisible(not is_sentiment_model_available("robeczech"))
 
     def get_current_settings(self):
         return {
             "text_col": self.text_col_name,
             "target_col": self.target_col_name,
             "mentions_format_idx": self.mentions_format_idx,
-            "analysis_mode_idx": self.analysis_mode_idx,
             "track_roles": self.track_roles,
             "track_anaphora": self.track_anaphora,
             "min_freq": int(self.min_freq),
@@ -280,20 +257,6 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
 
     def check_models_status(self):
         is_ready = is_sentiment_model_available("robeczech")
-        if hasattr(self, "cb_method"):
-            dot_bert = make_dot_icon(P.EMERALD_500 if is_ready else P.ACCENT)
-            self.cb_method.setItemIcon(0, dot_bert)
-            self.cb_method.setItemIcon(1, make_dot_icon(P.EMERALD_500))
-            self.cb_method.setItemIcon(2, dot_bert)
-
-        method = self._get_selected_method()
-        if method == "lexicon":
-            if hasattr(self, "box_model_status"):
-                self.box_model_status.setVisible(False)
-            if hasattr(self, "apply_btn") and self.corpus is not None:
-                self.apply_btn.setEnabled(True)
-            return True
-
         if not is_ready:
             if hasattr(self, "box_model_status"):
                 self.box_model_status.setVisible(True)
@@ -360,7 +323,6 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
 
         threads_count = self.num_threads if self.is_multi else 1
         mentions_fmt = "per_article" if self.mentions_format_idx == 1 else "per_sentence"
-        method = self._get_selected_method()
 
         self.worker = EntitySentimentWorker(
             corpus=self.corpus,
@@ -376,7 +338,6 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
             mentions_format=mentions_fmt,
             track_roles=self.track_roles,
             track_anaphora=self.track_anaphora,
-            method=method
         )
         self.worker.progress.connect(lambda v, g=gen: self.set_inference_progress(v) if not getattr(self, "_is_deleted", False) and g == self._run_gen else None)
         self.worker.log_msg.connect(self.log_activity)
@@ -413,13 +374,10 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
 
         if hasattr(self, "tbl_mention_evidence"):
             q = self.txt_mention_filter.text().strip().lower() if hasattr(self, "txt_mention_filter") else ""
-            dis_only = bool(self.chk_disagree_only.isChecked()) if hasattr(self, "chk_disagree_only") else False
             filtered = []
             for m in self._mention_rows:
-                if dis_only and not m.get("disagreement"):
-                    continue
                 if q:
-                    hay = f"{m.get('entity', '')} {m.get('clause', '')} {m.get('lex_evidence', '')}".lower()
+                    hay = f"{m.get('entity', '')} {m.get('clause', '')}".lower()
                     if q not in hay:
                         continue
                 filtered.append(m)
@@ -427,15 +385,10 @@ class OWEntitySentimentLabeler(CzechJournalsTwoColumnWidget):
             mtbl.setRowCount(min(len(filtered), 500))
             for r_idx, m in enumerate(filtered[:500]):
                 rob_txt = f"{m.get('polarity_label', '')} ({m.get('polarity_score', 0.0):+.2f})"
-                lex_lbl = m.get("lex_label", "")
-                lex_txt = f"{lex_lbl} ({m.get('lex_score', 0.0):+.2f})" if lex_lbl else "-"
                 vals = [
                     str(m.get("entity", "")),
                     str(m.get("role", "MENTION")),
                     rob_txt,
-                    lex_txt,
-                    "YES" if m.get("disagreement") else "",
-                    str(m.get("lex_evidence", "")),
                     str(m.get("clause", ""))[:220],
                 ]
                 for c_idx, txt in enumerate(vals):

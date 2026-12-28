@@ -26,9 +26,18 @@ async def get_front_page_links(page) -> Set[str]:
                 if not href.startswith("http"):
                     href = "https://www.forum24.cz" + href if href.startswith("/") else "https://www.forum24.cz/" + href
                 
+                href = href.split("?")[0].split("#")[0].rstrip("/")
                 parsed_path = href.replace("https://www.forum24.cz", "")
                 if parsed_path.startswith("/") and len(parsed_path) > 10:
-                    if not parsed_path.startswith("/rubrika/") and not parsed_path.startswith("/plus/") and not parsed_path.startswith("/autor/"):
+                    blocked_prefixes = (
+                        "/rubrika/",
+                        "/plus/",
+                        "/autor/",
+                        "/podcast-forum",
+                        "/ochrana-soukromi",
+                        "/o-nas",
+                    )
+                    if not parsed_path.startswith(blocked_prefixes):
                         unique_urls.add(href)
     except Exception as e:
         print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")

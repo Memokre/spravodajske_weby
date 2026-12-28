@@ -188,7 +188,80 @@ def split_text_into_chunks(text, tokenizer=None, max_tokens=240, max_chars=900):
         chunks.append((ctext, max(1, len(ctext))))
     return chunks
 
-def run_batched_inference(items, engine_dict, label_map, stage_prefix, batch_size=16, max_len=256):
+_QUOTE_VERBS = {
+    "řekl", "řekla", "uvedl", "uvedla", "prohlásil", "prohlásila",
+    "tvrdí", "dodal", "dodala", "sdělil", "sdělila", "poznamenal", "poznamenala",
+}
+
+
+def _split_sentences_list(text):
+    import re
+    if text is None:
+        return []
+    s = str(text).strip()
+    if not s:
+        return []
+    parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", s) if len(p.strip()) >= 15]
+    if not parts:
+        return [s]
+    return parts
+
+
+def _is_quoted_sentence(sentence):
+    import re
+    if "„" in sentence or "“" in sentence or '"' in sentence:
+        return True
+    words = set(re.findall(r"[a-záčďéěíňóřšťúůýž]+", sentence.lower()))
+    return bool(words.intersection(_QUOTE_VERBS))
+
+
+def _build_bert_sentence_evidence(sent_texts, sent_probs, label_map):
+    inv = {v: k for k, v in label_map.items()}
+    pos_idx = inv.get("positive", 2)
+    neg_idx = inv.get("negative", 0)
+    neu_idx = inv.get("neutral", 1)
+    scores = []
+    author_scores = []
+    quoted_scores = []
+    sentence_records = []
+    for order_idx, (s_txt, prob) in enumerate(zip(sent_texts, sent_probs)):
+        p_pos = float(prob[pos_idx])
+        p_neu = float(prob[neu_idx])
+        p_neg = float(prob[neg_idx])
+        sc = p_pos - p_neg
+        lbl = max((("positive", p_pos), ("neutral", p_neu), ("negative", p_neg)), key=lambda kv: kv[1])[0]
+        quoted = _is_quoted_sentence(s_txt)
+        scores.append(sc)
+        if quoted:
+            quoted_scores.append(sc)
+        else:
+            author_scores.append(sc)
+        sentence_records.append({
+            "order": order_idx,
+            "sentence": s_txt,
+            "quoted": bool(quoted),
+            "label": lbl,
+            "score": round(sc, 4),
+            "p_pos": round(p_pos, 4),
+            "p_neu": round(p_neu, 4),
+            "p_neg": round(p_neg, 4),
+        })
+    arr = np.asarray(scores, dtype=float)
+    trimmed = np.sort(arr)[1:-1] if len(arr) >= 5 else arr
+    evidence = {
+        "n_sents": int(len(scores)),
+        "mean": round(float(np.mean(arr)), 4),
+        "trimmed_mean": round(float(np.mean(trimmed)), 4),
+        "max_abs": round(float(arr[np.argmax(np.abs(arr))]), 4),
+        "std": round(float(np.std(arr)), 4),
+        "author_mean": round(float(np.mean(author_scores)) if author_scores else 0.0, 4),
+        "quoted_mean": round(float(np.mean(quoted_scores)) if quoted_scores else 0.0, 4),
+        "quoted_ratio": round(float(len(quoted_scores) / len(scores)), 4),
+    }
+    return evidence, sentence_records
+
+
+def run_batched_inference(items, engine_dict, label_map, stage_prefix, batch_size=16, max_len=256, granularity="article"):
     total_items = len(items)
     tokenizer = engine_dict["tokenizer"]
     engine_type = engine_dict["type"]
@@ -202,7 +275,11 @@ def run_batched_inference(items, engine_dict, label_map, stage_prefix, batch_siz
     for item in items:
         iid = item["id"]
         item_urls[iid] = item.get("url", "")
-        chunks = split_text_into_chunks(item.get("text", ""), tokenizer=tokenizer, max_tokens=max_len - 16)
+        if granularity == "sentence":
+            sents = _split_sentences_list(item.get("text", ""))
+            chunks = [(s, max(1, len(s))) for s in sents]
+        else:
+            chunks = split_text_into_chunks(item.get("text", ""), tokenizer=tokenizer, max_tokens=max_len - 16)
         item_chunk_count[iid] = len(chunks)
         for c_text, c_weight in chunks:
             flat_chunks.append(c_text)
@@ -224,6 +301,7 @@ def run_batched_inference(items, engine_dict, label_map, stage_prefix, batch_siz
 
     item_probs = {iid: [] for iid, count in item_chunk_count.items() if count > 0}
     item_weights = {iid: [] for iid, count in item_chunk_count.items() if count > 0}
+    item_texts = {iid: [] for iid, count in item_chunk_count.items() if count > 0}
     item_chunks_done = {iid: 0 for iid, count in item_chunk_count.items() if count > 0}
     total_chunks = len(flat_chunks)
 
@@ -263,9 +341,11 @@ def run_batched_inference(items, engine_dict, label_map, stage_prefix, batch_siz
                     out = engine_dict["model"](input_ids=input_ids, attention_mask=attention_mask)
                     probs = torch.softmax(out.logits, dim=-1).cpu().numpy()
 
-            for p, w, iid in zip(probs, batch_weights, batch_item_ids):
+            for p, w, txt, iid in zip(probs, batch_weights, batch_texts, batch_item_ids):
                 item_probs[iid].append(p)
                 item_weights[iid].append(w)
+                if granularity == "sentence" and stage_prefix == "POL":
+                    item_texts[iid].append(txt)
                 item_chunks_done[iid] += 1
                 if item_chunks_done[iid] == item_chunk_count[iid]:
                     w_arr = np.asarray(item_weights[iid], dtype=float)
@@ -283,8 +363,15 @@ def run_batched_inference(items, engine_dict, label_map, stage_prefix, batch_siz
                         "score": round(best_score, 4),
                         "probs": {k: round(v, 4) for k, v in res_probs.items()}
                     }
+                    if granularity == "sentence" and stage_prefix == "POL":
+                        ev_dict, sent_recs = _build_bert_sentence_evidence(
+                            item_texts[iid], item_probs[iid], label_map
+                        )
+                        item_res["evidence"] = ev_dict
+                        item_res["sentences"] = sent_recs
                     finished_buffer.append({"id": iid, "url": item_urls[iid], "data": item_res})
                     del item_probs[iid]
+                    item_texts.pop(iid, None)
                     completed_items += 1
 
             if len(finished_buffer) >= 20 or (i + batch_size) >= total_chunks:
@@ -314,6 +401,9 @@ def main():
     do_emotion = sys.argv[3].lower() in ("true", "1")
     emo_model_path = sys.argv[4]
     num_threads = int(sys.argv[5])
+    granularity = sys.argv[6].strip().lower() if len(sys.argv) >= 7 else "article"
+    if granularity not in ("article", "sentence"):
+        granularity = "article"
 
     if torch.cuda.is_available():
         device = torch.device("cuda")
@@ -341,7 +431,7 @@ def main():
 
         run_batched_inference(
             items, pol_engine, pol_label_map,
-            stage_prefix="POL", batch_size=batch_size
+            stage_prefix="POL", batch_size=batch_size, granularity=granularity
         )
 
         del pol_engine
@@ -361,7 +451,7 @@ def main():
 
         run_batched_inference(
             items, emo_engine, emo_label_map,
-            stage_prefix="EMO", batch_size=batch_size
+            stage_prefix="EMO", batch_size=batch_size, granularity=granularity
         )
 
         del emo_engine

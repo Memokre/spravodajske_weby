@@ -51,7 +51,10 @@ async def get_front_page_links(page) -> Set[str]:
 
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
     try:
-        await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        resp = await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        if resp is not None and resp.status >= 400:
+            print(f"[{SCRAPER_CONFIG['name']}] HTTP {resp.status}: {url}")
+            return None
         try:
             consent_btn = page.locator("button#c-p-bn")
             if await consent_btn.is_visible(timeout=500):
@@ -61,11 +64,20 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         html = await page.content()
         soup = BeautifulSoup(html, 'html.parser')
 
-        title_el = soup.select_one('.b-detail h1, article h1, h1[itemprop="headline"], h1.article-title, main h1')
-        title = title_el.get_text(strip=True) if title_el else ""
+        title = ""
+        title_el = soup.select_one('.b-detail h1, article h1, h1[itemprop="headline"], h1.article-title')
+        if title_el:
+            cand = title_el.get_text(strip=True)
+            if cand and cand.lower() not in ("irozhlas", "irozhlas.cz"):
+                title = cand
+        if not title:
+            og_title = soup.select_one('meta[property="og:title"]')
+            if og_title and og_title.get("content"):
+                title = og_title["content"].split("|")[0].strip()
         if not title and soup.title:
             title = soup.title.text.split("|")[0].strip()
         if not title:
+            print(f"[{SCRAPER_CONFIG['name']}] Missing title: {url}")
             return None
 
         author_el = soup.select_one('.author, [rel="author"], span[itemprop="author"], .article-author, .meta__author')

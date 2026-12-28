@@ -41,7 +41,7 @@ async def get_front_page_links(page) -> Set[str]:
             href = link.get('href')
             if href:
                 full_url = urljoin(SCRAPER_CONFIG["base_url"], href)
-                if full_url.startswith("https://www.novinky.cz/clanek/"):
+                if full_url.startswith("https://www.novinky.cz/clanek/") and "/clanek/vtipy-" not in full_url:
                     unique_urls.add(full_url.split('#')[0].split('?')[0])
     except Exception: pass
     return unique_urls

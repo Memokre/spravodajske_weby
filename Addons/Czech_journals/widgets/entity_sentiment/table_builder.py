@@ -181,22 +181,18 @@ def build_output_tables(aggregated_entities, mentions_records, corpus=None, ment
         var_p_pos = ContinuousVariable("P_positive")
         var_p_neu = ContinuousVariable("P_neutral")
         var_p_neg = ContinuousVariable("P_negative")
-        var_lex_score = ContinuousVariable("Lex_Score")
 
         var_url = StringVariable("Article_URL")
         var_title = StringVariable("Article_Title")
         var_gov = StringVariable("Governing_Predicate")
-        var_lex_lbl = StringVariable("Lex_Label")
-        var_lex_ev = StringVariable("Lex_Evidence")
-        var_disagree = StringVariable("Disagreement")
         var_clause = StringVariable("Context_Clause")
         var_sent = StringVariable("Sentence")
 
         ment_attrs = [
             var_entity, var_role, var_lbl, var_mtype,
-            var_score, var_p_pos, var_p_neu, var_p_neg, var_lex_score
+            var_score, var_p_pos, var_p_neu, var_p_neg
         ]
-        ment_metas = [var_url, var_title, var_gov, var_lex_lbl, var_lex_ev, var_disagree, var_clause, var_sent]
+        ment_metas = [var_url, var_title, var_gov, var_clause, var_sent]
 
         ment_domain = Domain(ment_attrs, metas=ment_metas)
 
@@ -226,16 +222,12 @@ def build_output_tables(aggregated_entities, mentions_records, corpus=None, ment
                 x_data[i, 5] = m.get("p_pos", 0.0)
                 x_data[i, 6] = m.get("p_neu", 0.0)
                 x_data[i, 7] = m.get("p_neg", 0.0)
-                x_data[i, 8] = m.get("lex_score", 0.0)
 
                 metas[i, 0] = m.get("url", "")
                 metas[i, 1] = m.get("title", "")
                 metas[i, 2] = m.get("gov_lemma", "")
-                metas[i, 3] = m.get("lex_label", "")
-                metas[i, 4] = m.get("lex_evidence", "")
-                metas[i, 5] = "YES" if m.get("disagreement") else ""
-                metas[i, 6] = m.get("clause", "")
-                metas[i, 7] = m.get("sentence", "")
+                metas[i, 3] = m.get("clause", "")
+                metas[i, 4] = m.get("sentence", "")
 
             ment_table = Table.from_numpy(ment_domain, x_data, metas=metas)
 

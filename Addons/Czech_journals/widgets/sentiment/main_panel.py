@@ -3,44 +3,6 @@ from Orange.widgets import gui
 from Addons.Czech_journals.widgets.common.style import P, style_combo, style_button_info
 
 
-def build_method_box(widget):
-    box_method, layout_m = widget.add_sidebar_card("Analysis Method")
-    row_m = QHBoxLayout()
-    lbl_m = QLabel("Method:")
-    lbl_m.setMinimumWidth(68)
-    row_m.addWidget(lbl_m)
-    widget.combo_method = QComboBox()
-    widget.combo_method.addItem("BERT models", "transformer")
-    widget.combo_method.addItem("Lexicon", "lexicon")
-    widget.combo_method.addItem("Classic methods", "classical_ml")
-    style_combo(widget.combo_method)
-    idx_m = widget.combo_method.findData(widget.sentiment_method)
-    if idx_m >= 0:
-        widget.combo_method.setCurrentIndex(idx_m)
-    widget.combo_method.currentIndexChanged.connect(widget.on_method_changed)
-    row_m.addWidget(widget.combo_method, 1)
-    layout_m.addLayout(row_m)
-
-    widget.ml_row_widget = QWidget()
-    row_ml = QHBoxLayout(widget.ml_row_widget)
-    row_ml.setContentsMargins(0, 2, 0, 0)
-    lbl_ml = QLabel("Classifier:")
-    lbl_ml.setMinimumWidth(68)
-    row_ml.addWidget(lbl_ml)
-    widget.combo_ml_classifier = QComboBox()
-    widget.combo_ml_classifier.addItem("Logistic Regression", "logreg")
-    widget.combo_ml_classifier.addItem("Linear SVM (Platt)", "svm")
-    style_combo(widget.combo_ml_classifier)
-    idx_ml = widget.combo_ml_classifier.findData(widget.ml_classifier)
-    if idx_ml >= 0:
-        widget.combo_ml_classifier.setCurrentIndex(idx_ml)
-    widget.combo_ml_classifier.currentIndexChanged.connect(widget.on_ml_classifier_changed)
-    row_ml.addWidget(widget.combo_ml_classifier, 1)
-    layout_m.addWidget(widget.ml_row_widget)
-    widget.ml_row_widget.setVisible(widget.sentiment_method == "classical_ml")
-    return box_method
-
-
 def build_tasks_box(widget):
     box_tasks, _ = widget.add_sidebar_card("Sentiment Tasks")
     gui.checkBox(
@@ -164,6 +126,21 @@ def build_calibration_box(widget):
     row_u.addWidget(widget.spin_uncertain, 1)
     layout_c.addLayout(row_u)
 
+    row_g = QHBoxLayout()
+    lbl_g = QLabel("Granularity:")
+    lbl_g.setMinimumWidth(120)
+    row_g.addWidget(lbl_g)
+    widget.combo_granularity = QComboBox()
+    widget.combo_granularity.addItem("Article-level", "article")
+    widget.combo_granularity.addItem("Sentence-level", "sentence")
+    style_combo(widget.combo_granularity)
+    idx_g = widget.combo_granularity.findData(widget.granularity)
+    if idx_g >= 0:
+        widget.combo_granularity.setCurrentIndex(idx_g)
+    widget.combo_granularity.currentIndexChanged.connect(widget.on_granularity_changed)
+    row_g.addWidget(widget.combo_granularity, 1)
+    layout_c.addLayout(row_g)
+
     widget.chk_subjectivity = gui.checkBox(
         widget.box_calibration,
         widget,
@@ -171,14 +148,7 @@ def build_calibration_box(widget):
         "Subjectivity pre-filter (objective -> neutral)",
         callback=widget.on_settings_changed,
     )
-    widget.chk_subjectivity.setVisible(bool(widget.include_sentence_evidence))
-    gui.checkBox(
-        widget.box_calibration,
-        widget,
-        "include_sentence_evidence",
-        "Sentence-level evidence (author vs. quoted)",
-        callback=widget.on_settings_changed,
-    )
+    widget.chk_subjectivity.setVisible(widget.granularity == "sentence")
     return widget.box_calibration
 
 
@@ -205,7 +175,6 @@ def build_action_controls(widget):
 
 
 def setup_sentiment_ui(widget):
-    build_method_box(widget)
     build_tasks_box(widget)
     build_calibration_box(widget)
     build_model_status_box(widget)
