@@ -1,7 +1,7 @@
 from setuptools import setup, find_packages
 
 NAME = "Orange3-Czech-Journals"
-VERSION = "0.2.3"
+VERSION = "0.2.4"
 
 DESCRIPTION = "Czech Journals Add-on for Orange3: Czech news scraping, SQLite archive export, lemmatization, corpus cleaning, NER, sentiment and topic modeling, filtering, and corpus visualizations."
 

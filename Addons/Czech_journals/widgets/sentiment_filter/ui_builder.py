@@ -38,7 +38,7 @@ def _build_metric_ui_rows(
     for key in keys:
         row_widget = QWidget()
         row_layout = QHBoxLayout(row_widget)
-        row_layout.setContentsMargins(4, 3, 4, 3)
+        row_layout.setContentsMargins(2, 1, 2, 1)
         row_layout.setSpacing(6)
 
         color = palette.get(key, default_color)
@@ -50,15 +50,15 @@ def _build_metric_ui_rows(
             info = stats[stats_section][key]
             pct = info.get("percent", 0.0)
             med_p = info.get("median_prob", 0.50)
-            stat_str = f" ({pct}% | med {med_p:.2f})"
+            stat_str = f" ({pct}% | {med_p:.2f})"
 
         lbl_name = QLabel(
-            f"<span style='color:{color}; font-size:14px;'>●</span> "
+            f"<span style='color:{color}; font-size:13px;'>●</span> "
             f"<b>{name_display}</b>"
             f"<span style='color:{P.SLATE_500}; font-size:10px;'>{stat_str}</span>"
         )
         lbl_name.setTextFormat(Qt.RichText)
-        lbl_name.setFixedWidth(180)
+        lbl_name.setFixedWidth(145)
         row_layout.addWidget(lbl_name)
 
         rule_data = rules_dict.get(key, {})
@@ -77,13 +77,13 @@ def _build_metric_ui_rows(
 
         row_layout.addWidget(chk_top)
         row_layout.addWidget(spin_top)
-        row_layout.addSpacing(10)
+        row_layout.addSpacing(8)
 
         chk_prob = QCheckBox("Prob >=")
         slider_prob = QSlider(Qt.Horizontal)
         slider_prob.setRange(0, 100)
         slider_prob.setValue(int(min_prob * 100))
-        slider_prob.setFixedWidth(75)
+        slider_prob.setFixedWidth(90)
 
         lbl_prob_val = QLabel(f"{min_prob:.2f}")
         lbl_prob_val.setFixedWidth(28)

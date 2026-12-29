@@ -24,7 +24,7 @@ class LabelerWorker(QThread):
     finished = pyqtSignal(object)
     error = pyqtSignal(str)
 
-    def __init__(self, corpus, model_name, threshold, include_sidetopics, topic_map_mode, raw_cache=None, clear_cache=False, addon_root=None, widgets_dir=None, num_threads=4, ignore_noise=True):
+    def __init__(self, corpus, model_name, threshold, include_sidetopics, topic_map_mode, raw_cache=None, clear_cache=False, addon_root=None, widgets_dir=None, num_threads=4, ignore_noise=True, use_topic_map=True):
         super().__init__()
         self.corpus = corpus
         self.model_name = model_name
@@ -35,6 +35,7 @@ class LabelerWorker(QThread):
         self.clear_cache = clear_cache
         self.num_threads = num_threads
         self.ignore_noise = ignore_noise
+        self.use_topic_map = use_topic_map
         self.widgets_dir = widgets_dir or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.addon_root = addon_root or os.path.abspath(os.path.join(self.widgets_dir, '..'))
         self.data_models_dir = os.path.join(self.addon_root, "DATA", "models")
@@ -47,6 +48,8 @@ class LabelerWorker(QThread):
         terminate_process(self.process)
 
     def load_topic_map(self):
+        if not self.use_topic_map:
+            return {}
         if not os.path.exists(self.data_maps_dir):
             return {}
         if self.model_name == "PAM" and self.topic_map_mode == 1:

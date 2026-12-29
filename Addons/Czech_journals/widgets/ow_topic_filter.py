@@ -1,8 +1,7 @@
-import json
 import numpy as np
-from AnyQt.QtWidgets import QWidget, QVBoxLayout, QScrollArea, QPushButton
+from AnyQt.QtWidgets import QWidget, QVBoxLayout, QScrollArea
 from AnyQt.QtCore import Qt
-from Orange.widgets.widget import OWWidget, Input, Output, Msg
+from Orange.widgets.widget import Input, Output, Msg
 from Orange.widgets import gui
 from Orange.widgets.settings import Setting
 from Orange.data import Table, Domain, ContinuousVariable, StringVariable
@@ -11,7 +10,7 @@ from Addons.Czech_journals.utils.signals import Corpus, to_corpus_and_table
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from Addons.Czech_journals.widgets.common.style import build_card, style_combo, style_button_secondary
-from .topic_filter.core import extract_and_update_settings, build_topic_ui_rows
+from .topic_filter.core import build_topic_ui_rows
 from .topic_filter.workers import TopicExtractWorker, TopicFilterWorker
 
 def build_selected_topics_table(active_rules, topic_settings=None):
@@ -115,7 +114,7 @@ class OWTopicFilter(CzechJournalsWidgetBase):
         )
 
         box_topics, topics_card_layout = build_card("Topics (average ratio)", self.controlArea, padding=8)
-        self.controlArea.layout().addWidget(box_topics)
+        self.controlArea.layout().addWidget(box_topics, stretch=1)
         
         sort_box = gui.hBox(box_topics)
         cb_sort = gui.comboBox(
@@ -140,6 +139,7 @@ class OWTopicFilter(CzechJournalsWidgetBase):
         
         self.scroll_area = QScrollArea()
         self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setMinimumHeight(260)
         self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         
@@ -148,9 +148,8 @@ class OWTopicFilter(CzechJournalsWidgetBase):
         self.topics_layout.setAlignment(Qt.AlignTop)
         
         self.scroll_area.setWidget(self.topics_container)
-        topics_card_layout.addWidget(self.scroll_area)
+        topics_card_layout.addWidget(self.scroll_area, stretch=1)
 
-        self.controlArea.layout().addStretch()
         self.apply_btn = self.build_action_button("Apply Filter")
         self.apply_btn.clicked.connect(self.commit)
         self.controlArea.layout().addWidget(self.apply_btn)

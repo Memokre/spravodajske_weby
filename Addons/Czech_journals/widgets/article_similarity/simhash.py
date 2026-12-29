@@ -89,6 +89,22 @@ def _oldest_sort_key(rec):
     return (1, 0.0, rec["row_idx"])
 
 
+def _canonical_sort_key(rec, mode="oldest"):
+    ts = rec.get("timestamp")
+    has_ts = 0 if ts is not None else 1
+    ts_val = ts if ts is not None else 0.0
+    row_idx = rec["row_idx"]
+    if mode == "newest":
+        return (has_ts, -ts_val if has_ts == 0 else 0.0, row_idx)
+    if mode == "longest":
+        text_len = len(rec.get("full_text") or rec.get("title") or "")
+        return (-text_len, has_ts, ts_val, row_idx)
+    if mode == "shortest":
+        text_len = len(rec.get("full_text") or rec.get("title") or "")
+        return (text_len, has_ts, ts_val, row_idx)
+    return (has_ts, ts_val, row_idx)
+
+
 _COAUTHOR_SPLIT_RE = re.compile(r"[,;/&+]+|\s+\ba\b\s+", re.UNICODE)
 
 
@@ -148,6 +164,7 @@ def cluster_articles(
     cross_source_only=False,
     omit_same_authors=False,
     unique_co_authors=False,
+    canonical_mode="oldest",
 ):
     n = len(records)
     if n == 0:
@@ -214,7 +231,7 @@ def cluster_articles(
 
     cluster_num = 1
     for members in sorted_groups:
-        ordered = sorted(members, key=lambda m: _oldest_sort_key(records[m]))
+        ordered = sorted(members, key=lambda m: _canonical_sort_key(records[m], canonical_mode))
         ordered = _dedupe_cluster_members(
             ordered,
             records,
@@ -298,10 +315,11 @@ def _build_clusters_from_adj(
     cross_source_only=False,
     omit_same_authors=False,
     unique_co_authors=False,
+    canonical_mode="oldest",
     score_formatter=None,
 ):
     n = len(records)
-    ordered_nodes = sorted(range(n), key=lambda idx: _oldest_sort_key(records[idx]))
+    ordered_nodes = sorted(range(n), key=lambda idx: _canonical_sort_key(records[idx], canonical_mode))
     assigned = set()
     all_clusters = []
     canonical_indices = []
@@ -325,6 +343,7 @@ def _build_clusters_from_adj(
             omit_same_authors=omit_same_authors,
             unique_co_authors=unique_co_authors,
         )
+        filtered = sorted(filtered, key=lambda idx: _canonical_sort_key(records[idx], canonical_mode))
         canonical_idx = filtered[0]
         for idx in grp:
             assigned.add(idx)
@@ -390,6 +409,7 @@ def cluster_articles_by_method(
     cross_source_only=False,
     omit_same_authors=False,
     unique_co_authors=False,
+    canonical_mode="oldest",
 ):
     if method == "simhash":
         clusters, groups, canonical_indices, meta = cluster_articles(
@@ -399,6 +419,7 @@ def cluster_articles_by_method(
             cross_source_only=cross_source_only,
             omit_same_authors=omit_same_authors,
             unique_co_authors=unique_co_authors,
+            canonical_mode=canonical_mode,
         )
         for cl in clusters:
             ts_c = cl["canonical"].get("timestamp")
@@ -462,6 +483,7 @@ def cluster_articles_by_method(
             cross_source_only=cross_source_only,
             omit_same_authors=omit_same_authors,
             unique_co_authors=unique_co_authors,
+            canonical_mode=canonical_mode,
             score_formatter=_fmt_sh,
         )
 
@@ -510,5 +532,6 @@ def cluster_articles_by_method(
         cross_source_only=cross_source_only,
         omit_same_authors=omit_same_authors,
         unique_co_authors=unique_co_authors,
+        canonical_mode=canonical_mode,
         score_formatter=_fmt_tf,
     )

@@ -2,7 +2,7 @@ from AnyQt.QtCore import Qt
 
 from Orange.data import Table, StringVariable
 from Orange.widgets.settings import Setting
-from Orange.widgets.widget import OWWidget, Input, Output, Msg
+from Orange.widgets.widget import Input, Output, Msg
 
 from Addons.Czech_journals.utils.signals import Corpus, RelationshipTable
 
@@ -44,6 +44,7 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
     cross_source_only = Setting(False, schema_only=True)
     omit_same_authors = Setting(False, schema_only=True)
     unique_co_authors = Setting(False, schema_only=True)
+    canonical_mode = Setting("oldest", schema_only=True)
 
     _PRESETS = {
         "STRICT": {
@@ -83,6 +84,32 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
 
     class Warning(CzechJournalsWidgetBase.Warning):
         no_text = Msg("Input Corpus lacks title/body text columns.")
+        unprocessed_text = Msg("No lemmatized/cleaned text column selected; SimHash is using unprocessed text.")
+
+    _PROCESSED_TEXT_CANDIDATES = (
+        "filtered_content",
+        "lemmatized_text",
+        "cleaned_content",
+        "lemmas",
+        "lemma_text",
+    )
+
+    def _find_processed_col(self, text_cols):
+        lower_map = {c.lower(): c for c in text_cols}
+        for cand in self._PROCESSED_TEXT_CANDIDATES:
+            if cand in lower_map:
+                return lower_map[cand]
+        return None
+
+    def _update_unprocessed_warning(self):
+        if self.similarity_method != "simhash" or not self.selected_fields:
+            self.Warning.unprocessed_text.clear()
+            return
+        processed_set = set(self._PROCESSED_TEXT_CANDIDATES)
+        if any(f.lower() in processed_set for f in self.selected_fields):
+            self.Warning.unprocessed_text.clear()
+        else:
+            self.Warning.unprocessed_text()
 
     corpus_requirements = {"text": "required"}
 
@@ -138,6 +165,7 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
         if hasattr(self, "combo_method"):
             self.similarity_method = self.combo_method.currentData() or "simhash"
         self._update_method_visibility()
+        self._update_unprocessed_warning()
         mark_workflow_unsaved(self)
         self._recluster_cached()
 
@@ -174,6 +202,7 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
         self._stop_worker()
         self.Error.clear()
         self.Warning.no_text.clear()
+        self.Warning.unprocessed_text.clear()
         self.corpus = data
         self._records = []
         self._clusters = []
@@ -194,14 +223,24 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
         if not text_cols:
             text_cols = [v.name for v in all_vars]
 
+        processed_col = self._find_processed_col(text_cols)
         active_fields = [f for f in self.selected_fields if f in text_cols]
         if not active_fields:
-            defaults = []
-            for key in ("title", "body"):
-                var = self._attr_vars.get(key)
-                if var is not None and var.name in text_cols and var.name not in defaults:
-                    defaults.append(var.name)
-            active_fields = defaults if defaults else (text_cols[:1] if text_cols else [])
+            if self.similarity_method == "simhash" and processed_col:
+                active_fields = [processed_col]
+            else:
+                defaults = []
+                for key in ("title", "body"):
+                    var = self._attr_vars.get(key)
+                    if var is not None and var.name in text_cols and var.name not in defaults:
+                        defaults.append(var.name)
+                active_fields = defaults if defaults else (text_cols[:1] if text_cols else [])
+        elif (
+            self.similarity_method == "simhash"
+            and processed_col
+            and not any(f.lower() in set(self._PROCESSED_TEXT_CANDIDATES) for f in active_fields)
+        ):
+            active_fields = [processed_col]
 
         self.selected_fields = active_fields
         self.fields_dropdown.blockSignals(True)
@@ -210,6 +249,8 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
 
         if not text_cols:
             self.Warning.no_text()
+        else:
+            self._update_unprocessed_warning()
 
         self._start_worker()
 
@@ -236,6 +277,7 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
             cross_source_only=self.cross_source_only,
             omit_same_authors=self.omit_same_authors,
             unique_co_authors=self.unique_co_authors,
+            canonical_mode=self.canonical_mode,
         )
         self.worker.progress.connect(self.progressBarSet)
         self.worker.finished.connect(self._on_worker_finished)
@@ -270,6 +312,7 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
             cross_source_only=self.cross_source_only,
             omit_same_authors=self.omit_same_authors,
             unique_co_authors=self.unique_co_authors,
+            canonical_mode=self.canonical_mode,
         )
         self._clusters = clusters
         self._canonical_indices = canonical_indices
@@ -309,7 +352,15 @@ class OWArticleSimilarity(CzechJournalsWidgetBase):
         mark_workflow_unsaved(self)
         self._recluster_cached()
 
+    def on_canonical_mode_changed(self):
+        mode = self.combo_canonical.currentData()
+        if mode:
+            self.canonical_mode = mode
+        mark_workflow_unsaved(self)
+        self._recluster_cached()
+
     def on_recompute_param_changed(self):
+        self._update_unprocessed_warning()
         mark_workflow_unsaved(self)
         self._start_worker()
 

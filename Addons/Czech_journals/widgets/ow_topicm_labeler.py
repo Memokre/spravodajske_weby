@@ -1,12 +1,7 @@
 import os
-import sys
-import json
-import ast
 import hashlib
-import numpy as np
 
-from AnyQt.QtCore import Qt
-from AnyQt.QtWidgets import QHBoxLayout, QLabel, QPushButton, QProgressBar, QComboBox
+from AnyQt.QtWidgets import QPushButton, QProgressBar, QComboBox
 
 from Orange.widgets import gui
 from Orange.widgets.widget import Input, Output, Msg
@@ -74,6 +69,7 @@ class OWTopicmLabeler(CzechJournalsTwoColumnWidget):
     num_threads = Setting(4, schema_only=True)
 
     topic_map_mode = Setting(0, schema_only=True)
+    use_topic_map = Setting(True, schema_only=True)
     ignore_noise = Setting(True, schema_only=True)
 
     class Warning(CzechJournalsTwoColumnWidget.Warning):
@@ -152,6 +148,12 @@ class OWTopicmLabeler(CzechJournalsTwoColumnWidget):
         )
         settings_layout.addWidget(self.spin_threshold)
 
+        self.chk_use_topic_map = gui.checkBox(
+            None, self, "use_topic_map", "Use annotated topic maps",
+            callback=self._on_use_topic_map_changed
+        )
+        settings_layout.addWidget(self.chk_use_topic_map)
+
         self.combo_topic_level = gui.comboBox(
             None, self, "topic_map_mode", items=["SPECIFIC", "GENERAL"],
             label="Topic Granularity:", callback=self.on_setting_changed
@@ -163,10 +165,13 @@ class OWTopicmLabeler(CzechJournalsTwoColumnWidget):
             None, self, "include_sidetopics", "Include secondary topics",
             callback=self.on_setting_changed
         ))
-        settings_layout.addWidget(gui.checkBox(
+        self.chk_ignore_noise = gui.checkBox(
             None, self, "ignore_noise", "Ignore 'Datový šum' mapping",
             callback=self.on_setting_changed
-        ))
+        )
+        settings_layout.addWidget(self.chk_ignore_noise)
+        self.combo_topic_level.setEnabled(bool(self.use_topic_map))
+        self.chk_ignore_noise.setEnabled(bool(self.use_topic_map))
         settings_layout.addWidget(gui.checkBox(
             None, self, "is_multi", "MULTITHREAD",
             callback=self.toggle_multithread
@@ -334,6 +339,14 @@ class OWTopicmLabeler(CzechJournalsTwoColumnWidget):
         self.log_activity(f"Received {len(self.corpus)} articles.")
         self.commit()
 
+    def _on_use_topic_map_changed(self):
+        enabled = bool(self.use_topic_map)
+        if hasattr(self, "combo_topic_level"):
+            self.combo_topic_level.setEnabled(enabled)
+        if hasattr(self, "chk_ignore_noise"):
+            self.chk_ignore_noise.setEnabled(enabled)
+        self.on_setting_changed()
+
     def on_setting_changed(self):
         if self.corpus:
             self._set_apply_pending()
@@ -363,22 +376,23 @@ class OWTopicmLabeler(CzechJournalsTwoColumnWidget):
             return
 
         map_file = ""
-        if selected_model == "PAM" and self.topic_map_mode == 1:
-            super_map = os.path.join(DATA_MAPS_DIR, "pam_super_topics_mapped.json")
-            if os.path.exists(super_map):
-                map_file = super_map
-        if not map_file:
-            combined_map = os.path.join(DATA_MAPS_DIR, f"{selected_model}.json")
-            if os.path.exists(combined_map):
-                map_file = combined_map
-            elif os.path.isdir(DATA_MAPS_DIR):
-                prefix = selected_model + "_"
-                for fname in os.listdir(DATA_MAPS_DIR):
-                    if fname.startswith(prefix) and fname.endswith(".json"):
-                        map_file = os.path.join(DATA_MAPS_DIR, fname)
-                        break
-        if not map_file and selected_model == "PAM":
-            map_file = os.path.join(DATA_MAPS_DIR, "PAM_K25_100_Merged.json")
+        if self.use_topic_map:
+            if selected_model == "PAM" and self.topic_map_mode == 1:
+                super_map = os.path.join(DATA_MAPS_DIR, "pam_super_topics_mapped.json")
+                if os.path.exists(super_map):
+                    map_file = super_map
+            if not map_file:
+                combined_map = os.path.join(DATA_MAPS_DIR, f"{selected_model}.json")
+                if os.path.exists(combined_map):
+                    map_file = combined_map
+                elif os.path.isdir(DATA_MAPS_DIR):
+                    prefix = selected_model + "_"
+                    for fname in os.listdir(DATA_MAPS_DIR):
+                        if fname.startswith(prefix) and fname.endswith(".json"):
+                            map_file = os.path.join(DATA_MAPS_DIR, fname)
+                            break
+            if not map_file and selected_model == "PAM":
+                map_file = os.path.join(DATA_MAPS_DIR, "PAM_K25_100_Merged.json")
 
         level_str = "super" if (selected_model == "PAM" and self.topic_map_mode == 1) else "sub"
         thresh_float = float(self.threshold) / 100.0
@@ -426,7 +440,8 @@ class OWTopicmLabeler(CzechJournalsTwoColumnWidget):
             self.topic_map_mode, getattr(self, "cached_raw_results", None),
             clear_cache=False,
             num_threads=threads_count,
-            ignore_noise=self.ignore_noise
+            ignore_noise=self.ignore_noise,
+            use_topic_map=self.use_topic_map
         )
         self.worker.progress.connect(self.progressBarSet)
         self.worker.log_msg.connect(self.log_activity)

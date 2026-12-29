@@ -234,6 +234,12 @@ class CzechJournalsWidgetBase(OWWidget, openclass=True):
         for attr in attrs:
             self.stop_worker(attr)
 
+    def set_partial_output_summary(self, name, partial_summary, *, id=None):
+        if partial_summary is not None and getattr(partial_summary, "preview_func", None) is not None:
+            from orangewidget.utils.signals import PartialSummary
+            partial_summary = PartialSummary(partial_summary.summary, partial_summary.details, None)
+        super().set_partial_output_summary(name, partial_summary, id=id)
+
     def onDeleteWidget(self):
         self._is_deleted = True
         for gen_attr in ("_run_gen", "_scrape_gen", "_query_gen"):

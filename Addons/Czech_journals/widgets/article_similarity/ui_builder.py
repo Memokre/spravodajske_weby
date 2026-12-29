@@ -125,6 +125,21 @@ def build_article_similarity_ui(widget):
     matching_layout.addWidget(widget.panel_tfidf)
 
     gui.separator(box_matching)
+    c_row = QHBoxLayout()
+    lbl_c = QLabel("Canonical article:")
+    c_row.addWidget(lbl_c)
+    widget.combo_canonical = QComboBox()
+    widget.combo_canonical.addItem("Oldest", "oldest")
+    widget.combo_canonical.addItem("Newest", "newest")
+    widget.combo_canonical.addItem("Longest", "longest")
+    widget.combo_canonical.addItem("Shortest", "shortest")
+    style_combo(widget.combo_canonical)
+    idx_c = widget.combo_canonical.findData(widget.canonical_mode)
+    if idx_c >= 0:
+        widget.combo_canonical.setCurrentIndex(idx_c)
+    widget.combo_canonical.currentIndexChanged.connect(widget.on_canonical_mode_changed)
+    c_row.addWidget(widget.combo_canonical, 1)
+    matching_layout.addLayout(c_row)
     gui.spin(
         box_matching,
         widget,
@@ -169,10 +184,12 @@ def build_article_similarity_ui(widget):
 
     tree_btns = QHBoxLayout()
     widget.btn_expand_all = QPushButton("Expand All")
-    style_button_secondary(widget.btn_expand_all)
+    style_button_secondary(widget.btn_expand_all, font_size=11)
+    widget.btn_expand_all.setFixedHeight(26)
     widget.btn_expand_all.clicked.connect(widget.expand_all_folders)
     widget.btn_collapse_all = QPushButton("Collapse All")
-    style_button_secondary(widget.btn_collapse_all)
+    style_button_secondary(widget.btn_collapse_all, font_size=11)
+    widget.btn_collapse_all.setFixedHeight(26)
     widget.btn_collapse_all.clicked.connect(widget.collapse_all_folders)
     tree_btns.addWidget(widget.btn_expand_all)
     tree_btns.addWidget(widget.btn_collapse_all)

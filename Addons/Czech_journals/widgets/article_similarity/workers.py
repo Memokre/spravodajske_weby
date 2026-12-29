@@ -31,6 +31,7 @@ class SimHashWorker(QThread):
         cross_source_only=False,
         omit_same_authors=False,
         unique_co_authors=False,
+        canonical_mode="oldest",
     ):
         super().__init__()
         self.corpus = corpus
@@ -45,6 +46,7 @@ class SimHashWorker(QThread):
         self.cross_source_only = bool(cross_source_only)
         self.omit_same_authors = bool(omit_same_authors)
         self.unique_co_authors = bool(unique_co_authors)
+        self.canonical_mode = str(canonical_mode or "oldest")
         self._is_stopped = False
 
     def stop(self):
@@ -130,6 +132,7 @@ class SimHashWorker(QThread):
                 cross_source_only=self.cross_source_only,
                 omit_same_authors=self.omit_same_authors,
                 unique_co_authors=self.unique_co_authors,
+                canonical_mode=self.canonical_mode,
             )
             self.progress.emit(100)
             if not self._is_stopped:

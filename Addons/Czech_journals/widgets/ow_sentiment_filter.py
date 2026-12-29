@@ -1,9 +1,9 @@
 import numpy as np
 from AnyQt.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame, QScrollArea
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton
 )
 from AnyQt.QtCore import Qt
-from Orange.widgets.widget import OWWidget, Input, Output, Msg
+from Orange.widgets.widget import Input, Output, Msg
 from Orange.widgets import gui
 from Orange.widgets.settings import Setting
 from Orange.data import Table, Domain, ContinuousVariable, StringVariable
@@ -13,9 +13,7 @@ from Addons.Czech_journals.utils.signals import Corpus, to_corpus_and_table
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
 from .sentiment_filter.core import (
     POLARITY_KEYS,
-    EMOTION_KEYS,
-    extract_sentiment_records,
-    evaluate_sentiment_filter
+    EMOTION_KEYS
 )
 from .sentiment_filter.ui_builder import (
     build_polarity_ui_rows,
@@ -100,7 +98,7 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
     corpus_requirements = {"sentiment": "required"}
 
     want_main_area = False
-    resizing_enabled = True
+    resizing_enabled = False
 
     combination_mode = Setting(0, schema_only=True)
     polarity_match_mode = Setting(0, schema_only=True)
@@ -124,94 +122,88 @@ class OWSentimentFilter(CzechJournalsWidgetBase):
 
         self._ensure_rules_initialized()
 
-        self.resize(880, 560)
-        self.controlArea.layout().setContentsMargins(8, 8, 8, 8)
+        self.controlArea.layout().setContentsMargins(5, 5, 5, 5)
+        self.controlArea.layout().setSpacing(6)
 
-        top_bar = gui.hBox(self.controlArea)
-        top_bar.layout().setContentsMargins(4, 2, 4, 6)
-        gui.checkBox(
-            top_bar, self, "exclude_unlabeled",
+        box_mode, mode_layout = build_card("Filtering Mode", self.controlArea, padding=8)
+        mode_layout.setSpacing(4)
+        combine_row = QHBoxLayout()
+        combine_row.setContentsMargins(0, 0, 0, 0)
+        lbl_logic = QLabel("Combine:")
+        lbl_logic.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px; font-weight: bold;")
+        combine_row.addWidget(lbl_logic)
+        logic_box = gui.hBox(None)
+        logic_box.layout().setContentsMargins(0, 0, 0, 0)
+        gui.radioButtons(
+            logic_box, self, "combination_mode",
+            btnLabels=["AND", "OR"],
+            orientation=Qt.Horizontal,
+            callback=self._on_setting_changed
+        )
+        combine_row.addWidget(logic_box)
+        combine_row.addStretch()
+        btn_reset = QPushButton("Clear Rules")
+        style_button_secondary(btn_reset, font_size=11)
+        btn_reset.clicked.connect(self.reset_all_rules)
+        combine_row.addWidget(btn_reset)
+        mode_layout.addLayout(combine_row)
+
+        chk_excl = gui.checkBox(
+            None, self, "exclude_unlabeled",
             label="Exclude unclassified / unlabeled articles",
             callback=self._on_setting_changed
         )
-        top_bar.layout().addStretch()
+        mode_layout.addWidget(chk_excl)
+        self.controlArea.layout().addWidget(box_mode)
 
-        btn_reset = QPushButton("Reset All Rules")
-        style_button_secondary(btn_reset)
-        btn_reset.clicked.connect(self.reset_all_rules)
-        top_bar.layout().addWidget(btn_reset)
-
-        rules_container = QHBoxLayout()
-        rules_container.setSpacing(6)
-
-        box_polarity, pol_layout = build_card("Sentiment Polarity Rules", self.controlArea, padding=8)
-
+        box_polarity, pol_layout = build_card("Polarity Rules", self.controlArea, padding=8)
+        pol_layout.setSpacing(4)
         pol_mode_box = gui.hBox(box_polarity)
-        pol_mode_box.layout().setContentsMargins(2, 0, 2, 4)
+        pol_mode_box.layout().setContentsMargins(2, 0, 2, 2)
         gui.radioButtons(
             pol_mode_box, self, "polarity_match_mode",
             btnLabels=["Match ANY (OR)", "Match ALL (AND)"],
             orientation=Qt.Horizontal,
             callback=self._on_setting_changed
         )
-
         self.polarity_widget = QWidget()
         self.polarity_layout = QVBoxLayout(self.polarity_widget)
         self.polarity_layout.setContentsMargins(0, 0, 0, 0)
+        self.polarity_layout.setSpacing(2)
         self.polarity_layout.setAlignment(Qt.AlignTop)
         pol_layout.addWidget(self.polarity_widget)
-        rules_container.addWidget(box_polarity, stretch=1)
-
-        center_container = QWidget()
-        center_layout = QVBoxLayout(center_container)
-        center_layout.setContentsMargins(0, 0, 0, 0)
-        center_layout.setAlignment(Qt.AlignCenter)
-        center_container.setFixedWidth(84)
-
-        center_layout.addStretch()
-        center_box, center_box_layout = build_card("Logic", center_container, padding=8)
-        center_box_layout.setAlignment(Qt.AlignCenter)
-        gui.radioButtons(
-            center_box, self, "combination_mode",
-            btnLabels=["AND", "OR"],
-            orientation=Qt.Vertical,
-            callback=self._on_setting_changed
-        )
-        center_layout.addWidget(center_box)
-        center_layout.addStretch()
-        rules_container.addWidget(center_container, stretch=0)
+        self.controlArea.layout().addWidget(box_polarity)
 
         box_emotion, emo_layout = build_card("Emotional Tone Rules", self.controlArea, padding=8)
-
+        emo_layout.setSpacing(4)
         emo_mode_box = gui.hBox(box_emotion)
-        emo_mode_box.layout().setContentsMargins(2, 0, 2, 4)
+        emo_mode_box.layout().setContentsMargins(2, 0, 2, 2)
         gui.radioButtons(
             emo_mode_box, self, "emotion_match_mode",
             btnLabels=["Match ANY (OR)", "Match ALL (AND)"],
             orientation=Qt.Horizontal,
             callback=self._on_setting_changed
         )
-
         self.emotion_widget = QWidget()
         self.emotion_layout = QVBoxLayout(self.emotion_widget)
         self.emotion_layout.setContentsMargins(0, 0, 0, 0)
+        self.emotion_layout.setSpacing(2)
         self.emotion_layout.setAlignment(Qt.AlignTop)
         emo_layout.addWidget(self.emotion_widget)
-        rules_container.addWidget(box_emotion, stretch=1)
-
-        self.controlArea.layout().addLayout(rules_container)
+        self.controlArea.layout().addWidget(box_emotion)
 
         self.lbl_summary = QLabel("No corpus connected.")
-        self.lbl_summary.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px; padding: 4px; font-weight: bold;")
+        self.lbl_summary.setStyleSheet(f"color: {P.SLATE_500}; font-size: 11px; padding: 2px 4px; font-weight: bold;")
         self.controlArea.layout().addWidget(self.lbl_summary)
 
-        self.controlArea.layout().addStretch()
+        self.controlArea.layout().addStretch(1)
         self.apply_btn = self.build_action_button("Apply Filter")
         self.apply_btn.clicked.connect(self.commit)
         self.controlArea.layout().addWidget(self.apply_btn)
 
         self._set_applied()
         self.rebuild_ui()
+        self.adjustSize()
 
     def _set_apply_pending(self):
         self.set_action_pending(self.apply_btn, "Apply Filter", font_size=12)
