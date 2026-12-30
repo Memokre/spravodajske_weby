@@ -169,6 +169,7 @@
         let hoveredIndex = -1;
         let segmentRects = [];
         let selectedNames = new Set();
+        let minimiseOther = false;
 
         const MARGIN = 32;
         const BAR_HEIGHT = 84;
@@ -223,7 +224,13 @@
             rawData = data;
             hoveredIndex = -1;
             selectedNames = new Set(data && Array.isArray(data.selected) ? data.selected : []);
+            minimiseOther = Boolean(data && data.minimiseOther);
             updateSelectionBar();
+            render();
+        };
+
+        window.setMinimiseOther = function(flag) {
+            minimiseOther = Boolean(flag);
             render();
         };
 
@@ -286,9 +293,31 @@
 
             let currentX = MARGIN;
 
+            const displayValues = segments.map(function(s) { return Math.max(0, parseFloat(s.value || 0)); });
+            if (minimiseOther) {
+                let otherIdx = -1;
+                let nonOtherSum = 0;
+                for (let i = 0; i < segments.length; i++) {
+                    if (segments[i].name === 'Other') {
+                        otherIdx = i;
+                    } else {
+                        nonOtherSum += displayValues[i];
+                    }
+                }
+                if (otherIdx >= 0 && displayValues[otherIdx] > 0.10 && nonOtherSum > 0) {
+                    displayValues[otherIdx] = 0.10;
+                    const scale = 0.90 / nonOtherSum;
+                    for (let i = 0; i < segments.length; i++) {
+                        if (i !== otherIdx) {
+                            displayValues[i] = displayValues[i] * scale;
+                        }
+                    }
+                }
+            }
+
             for (let i = 0; i < segments.length; i++) {
                 const seg = segments[i];
-                const val = parseFloat(seg.value || 0);
+                const val = displayValues[i];
                 const segWidth = containerWidth * val;
                 if (segWidth < 0.5) continue;
 

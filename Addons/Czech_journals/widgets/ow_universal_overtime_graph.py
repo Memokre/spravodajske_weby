@@ -42,9 +42,15 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
     resizing_enabled = True
 
     target_type = Setting("TOPICS", schema_only=True)
+    custom_col = Setting("", schema_only=True)
     y_metric = Setting("AUTO", schema_only=True)
     visual_type = Setting(0, schema_only=True)
     time_mode = Setting(1, schema_only=True)
+    time_granularity = Setting("1w", schema_only=True)
+    range_mode = Setting("ALL", schema_only=True)
+    range_n = Setting(14, schema_only=True)
+    range_from = Setting("", schema_only=True)
+    range_to = Setting("", schema_only=True)
     use_dominant_topic = Setting(True, schema_only=True)
     normalize_series = Setting(True, schema_only=True)
     remove_empty = Setting(True, schema_only=True)
@@ -142,6 +148,11 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
         if data is not None and not isinstance(data, Corpus):
             data, _ = to_corpus_and_table(data)
         self.corpus = data
+        if not self.validate_corpus():
+            self.available_targets = []
+            self.chart_data = {"topics": [], "daily": [], "weekly": []}
+            self._update_chart()
+            return
         self.v_info = detect_timeline_variables(self.corpus)
         self.available_targets = get_available_timeline_targets(self.v_info, self.corpus)
         from Addons.Czech_journals.utils.corpus import count_distinct_ner_entities
@@ -151,29 +162,162 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
         self.ner_top_n = self.spin_top_n.value()
         self.spin_top_n.blockSignals(False)
 
+        existing_col_keys = {k[5:] for k, _ in self.available_targets if k.startswith("COL::")}
+        all_vars = list(self.corpus.domain.variables) + list(self.corpus.domain.metas)
+        custom_cols = [v.name for v in all_vars if v.name not in existing_col_keys]
+
+        self.combo_custom_col.blockSignals(True)
+        self.combo_custom_col.clear()
+        custom_idx = 0
+        for i, col_name in enumerate(custom_cols):
+            self.combo_custom_col.addItem(col_name, col_name)
+            if col_name == self.custom_col:
+                custom_idx = i
+        if custom_cols:
+            self.combo_custom_col.setCurrentIndex(custom_idx)
+            self.custom_col = custom_cols[custom_idx]
+        else:
+            self.custom_col = ""
+        self.combo_custom_col.blockSignals(False)
+
+        target_entries = list(self.available_targets)
+        if custom_cols:
+            target_entries.append(("OTHER_CUSTOM", "Other (Custom Column)"))
+
         self.combo_target.blockSignals(True)
         self.combo_target.clear()
         selected_idx = 0
-        for i, (key, label) in enumerate(self.available_targets):
+        for i, (key, label) in enumerate(target_entries):
             self.combo_target.addItem(label, key)
             if key == self.target_type:
                 selected_idx = i
-        if self.available_targets:
+        if target_entries:
             self.combo_target.setCurrentIndex(selected_idx)
-            self.target_type = self.available_targets[selected_idx][0]
+            self.target_type = target_entries[selected_idx][0]
         self.combo_target.blockSignals(False)
 
+        if hasattr(self, "custom_col_widget"):
+            self.custom_col_widget.setVisible(self.target_type == "OTHER_CUSTOM")
+
+        self._refresh_available_timeframes()
         self._populate_y_metric_options()
         self._update_controls_visibility()
         self._reprocess_data()
+
+    def _refresh_available_timeframes(self):
+        if not hasattr(self, "combo_time"):
+            return
+        has_time = False
+        min_dt = None
+        max_dt = None
+        date_var = self.v_info.get("date") if self.v_info else None
+        if self.corpus is not None and date_var is not None:
+            from Addons.Czech_journals.utils.corpus import parse_date_value
+            for row in self.corpus:
+                dt = parse_date_value(row[date_var])
+                if dt is None:
+                    continue
+                if dt.hour != 0 or dt.minute != 0:
+                    has_time = True
+                if min_dt is None or dt < min_dt:
+                    min_dt = dt
+                if max_dt is None or dt > max_dt:
+                    max_dt = dt
+        span_days = (max_dt - min_dt).days if (min_dt is not None and max_dt is not None) else 0
+
+        options = []
+        if has_time:
+            options.extend([
+                ("1 Hour", "1h"),
+                ("4 Hours", "4h"),
+                ("12 Hours", "12h"),
+            ])
+        options.append(("Daily", "1d"))
+        if span_days >= 7:
+            options.append(("Weekly", "1w"))
+        if span_days >= 28:
+            options.append(("Monthly", "1m"))
+
+        self.combo_time.blockSignals(True)
+        self.combo_time.clear()
+        sel_idx = -1
+        for i, (label, key) in enumerate(options):
+            self.combo_time.addItem(label, key)
+            if key == self.time_granularity:
+                sel_idx = i
+        if sel_idx < 0:
+            default_key = "1d" if any(k == "1d" for _, k in options) else options[0][1]
+            sel_idx = next((i for i, (_, k) in enumerate(options) if k == default_key), 0)
+        self.combo_time.setCurrentIndex(sel_idx)
+        self.time_granularity = options[sel_idx][1]
+        self.time_mode = 1 if self.time_granularity == "1w" else 0
+        self.combo_time.blockSignals(False)
+
+        if min_dt is not None and max_dt is not None and hasattr(self, "date_from") and hasattr(self, "date_to"):
+            from AnyQt.QtCore import QDate
+            if not self.range_from:
+                self.date_from.blockSignals(True)
+                self.date_from.setDate(QDate(min_dt.year, min_dt.month, min_dt.day))
+                self.range_from = self.date_from.date().toString("yyyy-MM-dd")
+                self.date_from.blockSignals(False)
+            if not self.range_to:
+                self.date_to.blockSignals(True)
+                self.date_to.setDate(QDate(max_dt.year, max_dt.month, max_dt.day))
+                self.range_to = self.date_to.date().toString("yyyy-MM-dd")
+                self.date_to.blockSignals(False)
+
+    def _on_visual_type_changed(self, idx):
+        if idx < 0:
+            return
+        self.visual_type = int(self.combo_visual.currentData())
+        mark_workflow_unsaved(self)
+        self._update_chart()
+
+    def _update_range_controls(self):
+        mode = self.range_mode
+        if hasattr(self, "spin_range_n"):
+            self.spin_range_n.setVisible(mode in ("LAST_FRAMES", "LAST_DAYS", "LAST_WEEKS"))
+        if hasattr(self, "custom_range_widget"):
+            self.custom_range_widget.setVisible(mode == "CUSTOM")
+
+    def _on_range_changed(self):
+        if hasattr(self, "combo_range"):
+            self.range_mode = self.combo_range.currentData() or "ALL"
+        if hasattr(self, "spin_range_n"):
+            self.range_n = int(self.spin_range_n.value())
+        if hasattr(self, "date_from"):
+            self.range_from = self.date_from.date().toString("yyyy-MM-dd")
+        if hasattr(self, "date_to"):
+            self.range_to = self.date_to.date().toString("yyyy-MM-dd")
+        self._update_range_controls()
+        mark_workflow_unsaved(self)
+        self._debounce_timer.start()
+
+    def _on_time_granularity_changed(self, idx):
+        if idx < 0:
+            return
+        self.time_granularity = self.combo_time.currentData() or "1w"
+        self.time_mode = 1 if self.time_granularity == "1w" else 0
+        mark_workflow_unsaved(self)
+        self._debounce_timer.start()
 
     def _on_target_changed(self, idx):
         if idx < 0:
             return
         self.target_type = self.combo_target.currentData()
+        if hasattr(self, "custom_col_widget"):
+            self.custom_col_widget.setVisible(self.target_type == "OTHER_CUSTOM")
         self._populate_y_metric_options()
         self._update_controls_visibility()
         self._reprocess_data()
+
+    def _on_custom_col_changed(self, idx):
+        if idx < 0:
+            return
+        self.custom_col = self.combo_custom_col.currentData() or ""
+        mark_workflow_unsaved(self)
+        if self.target_type == "OTHER_CUSTOM":
+            self._reprocess_data()
 
     def _on_y_metric_changed(self, idx):
         if idx < 0:
@@ -219,16 +363,22 @@ class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
             "y_metric": self.y_metric,
         }
 
+        effective_target = f"COL::{self.custom_col}" if self.target_type == "OTHER_CUSTOM" else self.target_type
         self.worker = TimelineComputeWorker(
             self.corpus,
             self.v_info,
-            self.target_type,
+            effective_target,
             target_opts,
             normalize=self.normalize_series,
             remove_empty=self.remove_empty,
             min_occurrence=self.min_occurrence,
             top_filter_mode=self.top_filter_mode,
             top_filter_val=self.top_filter_val,
+            time_granularity=self.time_granularity,
+            range_mode=self.range_mode,
+            range_n=self.range_n,
+            range_from=self.range_from,
+            range_to=self.range_to,
         )
         self.worker.finished.connect(self._on_timeline_computed)
         self.worker.error.connect(self._on_timeline_error)

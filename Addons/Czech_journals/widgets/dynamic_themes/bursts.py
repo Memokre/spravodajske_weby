@@ -1,5 +1,6 @@
 import math
 from collections import Counter, defaultdict
+from datetime import timedelta
 import numpy as np
 from scipy.sparse import issparse
 from scipy.spatial.distance import jensenshannon
@@ -220,9 +221,14 @@ def _compute_awareness_timeline(
     extra_items=None,
 ):
     extra_days = [d for d, _, _ in (extra_items or []) if d is not None]
-    valid_days = sorted({d for d in target_dates if d is not None} | set(extra_days))
-    if not valid_days:
+    raw_days = sorted({d for d in target_dates if d is not None} | set(extra_days))
+    if not raw_days:
         return [], "ongoing", 0.0, 0.0, 0.0, 0
+    span_days = (raw_days[-1] - raw_days[0]).days
+    if 0 < span_days <= 730:
+        valid_days = [raw_days[0] + timedelta(days=i) for i in range(span_days + 1)]
+    else:
+        valid_days = raw_days
 
     lam = math.log(2.0) / max(0.5, float(half_life_days))
     member_set = set(member_indices)

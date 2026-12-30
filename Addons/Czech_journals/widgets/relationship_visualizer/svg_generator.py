@@ -7,10 +7,14 @@ from Addons.Czech_journals.widgets.common.style import P, GROUP_COLORS
 
 NODE_COLORS = {
     "Topic": P.INFO,
+    "Theme": P.INDIGO_800,
     "Person": NER_PALETTE["Person"],
     "Organization": NER_PALETTE["Organization"],
     "Location": NER_PALETTE["Location"],
     "Misc": NER_PALETTE["Misc"],
+    "Author": P.AMBER_700,
+    "Polarity": P.GREEN_700,
+    "Emotion": P.FUCHSIA_800,
     "Source": P.INDIGO_500,
     "Article": P.TEAL_500,
     "Entity": P.SLATE_500

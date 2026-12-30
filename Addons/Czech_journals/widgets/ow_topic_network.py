@@ -26,7 +26,7 @@ from .topic_network.ui_builder import build_topic_network_ui
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 
 class OWTopicNetwork(CzechJournalsWidgetBase):
-    name = "Relationship Explorer"
+    name = "Relationship Insights"
     help = "widgets/relationship_explorer"
     description = "Explore entity and topic relationships, proximity hops, and shortest paths without canvas overhead."
     icon = "icons/relationship_explorer.svg"
@@ -45,8 +45,8 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
     top_k = Setting(50, schema_only=True)
     top_paths = Setting(5, schema_only=True)
     unique_traversal_nodes = Setting(False, schema_only=True)
-    included_types = Setting(["Topic", "Person", "Organization", "Location", "Misc", "Source", "Article"], schema_only=True)
-    output_types = Setting(["Topic", "Person", "Organization", "Location", "Misc", "Source", "Article"], schema_only=True)
+    included_types = Setting(["Topic", "Theme", "Person", "Organization", "Location", "Misc", "Author", "Polarity", "Emotion", "Source", "Article"], schema_only=True)
+    output_types = Setting(["Topic", "Theme", "Person", "Organization", "Location", "Misc", "Author", "Polarity", "Emotion", "Source", "Article"], schema_only=True)
     topic_prob_threshold = Setting(0.1, schema_only=True)
 
     class Inputs:

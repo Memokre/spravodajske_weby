@@ -309,12 +309,34 @@ def process_universal_timeline(
     min_occurrence=1,
     top_filter_mode="ALL",
     top_filter_val=15,
+    time_granularity="1d",
+    range_mode="ALL",
+    range_n=14,
+    range_from="",
+    range_to="",
     is_stopped_cb=None,
 ):
     df, series_meta = extract_timeline_dataframe(
         corpus, v_info, target_type, target_opts, is_stopped_cb=is_stopped_cb
     )
     if df.empty or not series_meta:
+        return {"topics": [], "daily": [], "weekly": []}
+
+    if range_mode == "LAST_DAYS" and range_n > 0:
+        max_ts = df.index.max()
+        cutoff = max_ts - pd.Timedelta(days=int(range_n))
+        df = df[df.index >= cutoff]
+    elif range_mode == "LAST_WEEKS" and range_n > 0:
+        max_ts = df.index.max()
+        cutoff = max_ts - pd.Timedelta(weeks=int(range_n))
+        df = df[df.index >= cutoff]
+    elif range_mode == "CUSTOM":
+        if range_from:
+            df = df[df.index >= pd.Timestamp(range_from)]
+        if range_to:
+            df = df[df.index < (pd.Timestamp(range_to) + pd.Timedelta(days=1))]
+
+    if df.empty:
         return {"topics": [], "daily": [], "weekly": []}
 
     row_idx_series = df["_row_idx"] if "_row_idx" in df.columns else None
@@ -382,17 +404,50 @@ def process_universal_timeline(
         if isinstance(c_var, ContinuousVariable):
             is_score_metric = True
 
+    freq_map = {
+        "1h": ("1h", pd.Timedelta(hours=1)),
+        "4h": ("4h", pd.Timedelta(hours=4)),
+        "12h": ("12h", pd.Timedelta(hours=12)),
+        "1d": ("D", pd.Timedelta(days=1)),
+        "1w": ("W-SUN", pd.Timedelta(days=7)),
+        "1m": ("ME", pd.Timedelta(days=30)),
+    }
+    resample_freq, step_delta = freq_map.get(time_granularity, ("D", pd.Timedelta(days=1)))
+    active_indices = build_bucket_indices(resample_freq)
+
+    def format_dynamic(ts):
+        if time_granularity in ("1h", "4h", "12h"):
+            return f"{ts.day}.{ts.month}\n{ts.hour:02d}:00"
+        if time_granularity == "1w":
+            return format_weekly(ts)
+        if time_granularity == "1m":
+            return f"{ts.month:02d}/{ts.year}"
+        return format_daily(ts)
+
     if is_score_metric:
         df_daily = trim_zeros(df_vals.resample("D").max().fillna(0.0))
         df_weekly = trim_zeros(df_vals.resample("W-SUN").max().fillna(0.0))
+        df_active = trim_zeros(df_vals.resample(resample_freq).max().fillna(0.0))
     else:
         df_daily = trim_zeros(df_vals.resample("D").sum().fillna(0.0))
         df_weekly = trim_zeros(df_vals.resample("W-SUN").sum().fillna(0.0))
+        df_active = trim_zeros(df_vals.resample(resample_freq).sum().fillna(0.0))
+
+    if range_mode == "LAST_FRAMES" and range_n > 0:
+        n_keep = int(range_n)
+        if len(df_active) > n_keep:
+            df_active = df_active.iloc[-n_keep:]
+        if len(df_daily) > n_keep:
+            df_daily = df_daily.iloc[-n_keep:]
+        if len(df_weekly) > n_keep:
+            df_weekly = df_weekly.iloc[-n_keep:]
 
     if len(df_daily) == 1:
         df_daily.loc[df_daily.index[-1] + pd.Timedelta(days=1)] = 0.0
     if len(df_weekly) == 1:
         df_weekly.loc[df_weekly.index[-1] + pd.Timedelta(days=7)] = 0.0
+    if len(df_active) == 1:
+        df_active.loc[df_active.index[-1] + step_delta] = 0.0
 
     def format_daily(ts):
         return f"{ts.day}.{ts.month}\n{ts.year}"
@@ -428,8 +483,9 @@ def process_universal_timeline(
             arr.append(item)
         return arr
 
+    active_payload = to_payload(df_active, format_dynamic, active_indices)
     return {
         "topics": series_meta,
-        "daily": to_payload(df_daily, format_daily, daily_indices),
-        "weekly": to_payload(df_weekly, format_weekly, weekly_indices),
+        "daily": active_payload if time_granularity != "1w" else to_payload(df_daily, format_daily, daily_indices),
+        "weekly": active_payload if time_granularity == "1w" else to_payload(df_weekly, format_weekly, weekly_indices),
     }

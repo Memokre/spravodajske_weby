@@ -114,6 +114,18 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         self._update_bursts_visibility()
         self._update_baseline_dropdown_state()
         self._update_threshold_labels()
+        self._set_applied()
+
+    def _set_apply_pending(self):
+        self.set_action_pending(self.btn_apply, "Recalculate", font_size=12)
+
+    def _set_applied(self):
+        self.set_action_applied(self.btn_apply, "Applied", font_size=12)
+
+    def on_apply_clicked(self):
+        if self.target_corpus is None or len(self.target_corpus) == 0:
+            return
+        self._start_worker()
 
     def _stop_worker(self):
         self.stop_worker("worker")
@@ -341,6 +353,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         self._target_meta = target_meta
         self._timeline_rows = timeline_rows
         self._baseline_cache = updated_cache
+        self._set_applied()
         render_themes(self)
         emit_outputs(self)
 
@@ -487,7 +500,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         self._sync_controls_to_state()
         self._update_method_visibility()
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def _mark_custom_preset(self):
         if self.preset_name != "CUSTOM":
@@ -503,103 +516,103 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         if self._apply_preset_profile(text):
             self._sync_controls_to_state()
             mark_workflow_unsaved(self)
-            self._start_worker()
+            self._set_apply_pending()
 
     def on_fields_changed(self, selected):
         self.selected_fields = list(selected)
         self._baseline_cache = None
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_dedup_col_changed(self, text):
         self.dedup_col = text
         self._baseline_cache = None
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_source_col_changed(self, text):
         self.source_col = "" if text == "(None)" else text
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_baseline_param_changed(self):
         self._baseline_cache = None
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_cluster_slider_changed(self, val):
         self.cluster_threshold = round(val / 100.0, 2)
         self._update_threshold_labels()
         self._mark_custom_preset()
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_nmf_topics_changed(self, val):
         self.nmf_topics = int(val)
         self._update_threshold_labels()
         self._mark_custom_preset()
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_nmf_min_weight_changed(self, val):
         self.nmf_min_weight = round(val / 100.0, 2)
         self._update_threshold_labels()
         self._mark_custom_preset()
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_hdbscan_min_changed(self, val):
         self.hdbscan_min_cluster = int(val)
         self._update_threshold_labels()
         self._mark_custom_preset()
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_umap_neighbors_changed(self, val):
         self.umap_neighbors = int(val)
         self._update_threshold_labels()
         self._mark_custom_preset()
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_bursts_toggled(self):
         self._update_bursts_visibility()
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_burst_s_changed(self, val):
         self.burst_s = round(val / 10.0, 1)
         self._update_threshold_labels()
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_burst_gamma_changed(self, val):
         self.burst_gamma = round(val / 10.0, 1)
         self._update_threshold_labels()
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_novelty_slider_changed(self, val):
         self.novelty_threshold = round(val / 100.0, 2)
         self._update_threshold_labels()
         self._mark_custom_preset()
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_manual_param_changed(self):
         self._mark_custom_preset()
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_spin_param_changed(self, attr, val):
         setattr(self, attr, int(val))
         self._mark_custom_preset()
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_recompute_param_changed(self):
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def _update_baseline_dropdown_state(self):
         enabled = bool(self.append_baseline_related)
@@ -611,20 +624,20 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
     def on_append_baseline_toggled(self):
         self._update_baseline_dropdown_state()
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_baseline_statuses_changed(self, selected):
         self.append_baseline_statuses = list(selected)
         mark_workflow_unsaved(self)
         if self.append_baseline_related:
-            self._start_worker()
+            self._set_apply_pending()
 
     def on_ner_weight_changed(self, val):
         self.ner_weight = round(val / 100.0, 2)
         self._update_threshold_labels()
         self._mark_custom_preset()
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def on_baseline_sim_slider_changed(self, val):
         self.baseline_match_similarity = round(val / 100.0, 2)
@@ -632,7 +645,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
         self._mark_custom_preset()
         mark_workflow_unsaved(self)
         if self.append_baseline_related:
-            self._start_worker()
+            self._set_apply_pending()
 
     def _update_passed_visibility(self):
         enabled = bool(self.detect_passed)
@@ -644,7 +657,7 @@ class OWDynamicThemes(CzechJournalsWidgetBase):
     def on_passed_toggled(self):
         self._update_passed_visibility()
         mark_workflow_unsaved(self)
-        self._start_worker()
+        self._set_apply_pending()
 
     def expand_all_themes(self):
         self.theme_tree.expandAll()

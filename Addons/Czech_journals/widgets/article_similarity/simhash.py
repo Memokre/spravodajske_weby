@@ -165,6 +165,8 @@ def cluster_articles(
     omit_same_authors=False,
     unique_co_authors=False,
     canonical_mode="oldest",
+    use_simhash_prefilter=False,
+    progress_cb=None,
 ):
     n = len(records)
     if n == 0:
@@ -360,7 +362,7 @@ def _build_clusters_from_adj(
         max_cluster_dist = 0
         for m in filtered:
             rec_m = records[m]
-            d = 0 if m == canonical_idx else hamming_distance_128(canon_rec["simhash"], rec_m["simhash"])
+            d = 0 if (m == canonical_idx or not canon_rec.get("simhash") or not rec_m.get("simhash")) else hamming_distance_128(canon_rec["simhash"], rec_m["simhash"])
             if d > max_cluster_dist:
                 max_cluster_dist = d
             info = adj.get(anchor, {}).get(m, {})
@@ -405,11 +407,14 @@ def cluster_articles_by_method(
     jaccard_threshold=0.50,
     containment_threshold=0.65,
     tfidf_threshold=0.45,
+    embedding_threshold=0.76,
     min_cluster_size=2,
     cross_source_only=False,
     omit_same_authors=False,
     unique_co_authors=False,
     canonical_mode="oldest",
+    use_simhash_prefilter=False,
+    progress_cb=None,
 ):
     if method == "simhash":
         clusters, groups, canonical_indices, meta = cluster_articles(
@@ -446,15 +451,18 @@ def cluster_articles_by_method(
             shingles.append(sh)
 
         for i in range(n):
-            hi = records[i]["simhash"]
+            if progress_cb is not None and (i == 0 or i % max(1, n // 25) == 0):
+                progress_cb(int((i / max(1, n)) * 90))
+            hi = records[i]["simhash"] if use_simhash_prefilter else 0
             si = shingles[i]
             if not si:
                 continue
             src_i = records[i].get("source", "")
             for j in range(i + 1, n):
-                hj = records[j]["simhash"]
-                if hi and hj and hamming_distance_128(hi, hj) > max_dist:
-                    continue
+                if use_simhash_prefilter:
+                    hj = records[j]["simhash"]
+                    if hi and hj and hamming_distance_128(hi, hj) > max_dist:
+                        continue
                 if cross_source_only and src_i and src_i == records[j].get("source", ""):
                     continue
                 sj = shingles[j]
@@ -485,6 +493,61 @@ def cluster_articles_by_method(
             unique_co_authors=unique_co_authors,
             canonical_mode=canonical_mode,
             score_formatter=_fmt_sh,
+        )
+
+    if method == "embedding":
+        from Addons.Czech_journals.widgets.dynamic_themes.clustering import (
+            _compute_sentence_embeddings,
+            is_bertopic_model_available,
+        )
+        if not is_bertopic_model_available():
+            raise RuntimeError("MiniLM-L12-v2 model is not downloaded. Download it in Dynamic Themes first.")
+        if all(rec.get("embedding") is not None for rec in records):
+            E = np.vstack([rec["embedding"] for rec in records])
+            if progress_cb is not None:
+                progress_cb(85)
+        else:
+            texts = [rec.get("full_text", rec.get("title", "")) or "" for rec in records]
+            emb_cb = (lambda p: progress_cb(int(p * 0.85))) if progress_cb is not None else None
+            E = _compute_sentence_embeddings(texts, use_cache=True, progress_cb=emb_cb)
+            for i, rec in enumerate(records):
+                rec["embedding"] = E[i]
+
+        batch_size = 500
+        for start in range(0, n, batch_size):
+            end = min(n, start + batch_size)
+            block = E[start:end] @ E.T
+            if progress_cb is not None:
+                progress_cb(85 + int((end / max(1, n)) * 12))
+            for local_i in range(end - start):
+                i = start + local_i
+                src_i = records[i].get("source", "")
+                row_sims = block[local_i]
+                hits = np.where(row_sims >= embedding_threshold)[0]
+                for j in hits:
+                    j = int(j)
+                    if j <= i:
+                        continue
+                    if cross_source_only and src_i and src_i == records[j].get("source", ""):
+                        continue
+                    sc = float(row_sims[j])
+                    info = {"score": sc}
+                    adj[i][j] = info
+                    adj[j][i] = info
+
+        def _fmt_emb(info, _d, lag):
+            base = f"{info.get('score', 0):.2f} emb"
+            return f"{base} ({lag})" if lag else base
+
+        return _build_clusters_from_adj(
+            records,
+            adj,
+            min_cluster_size=min_cluster_size,
+            cross_source_only=cross_source_only,
+            omit_same_authors=omit_same_authors,
+            unique_co_authors=unique_co_authors,
+            canonical_mode=canonical_mode,
+            score_formatter=_fmt_emb,
         )
 
     from sklearn.feature_extraction.text import TfidfVectorizer

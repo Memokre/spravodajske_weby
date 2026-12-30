@@ -144,6 +144,37 @@ class RelationshipIndexWorker(QThread):
                         except Exception:
                             pass
 
+                if v_info.get("author"):
+                    raw_auth = get_instance_value(item, v_info["author"])
+                    if raw_auth is not None:
+                        auth_str = str(raw_auth).strip()
+                        if auth_str and auth_str.lower() not in ("?", "nan", "none", "null", "unknown", "-"):
+                            for part in auth_str.replace(";", ",").split(","):
+                                a_name = part.strip()
+                                if a_name and a_name.lower() not in ("?", "nan", "none", "null", "unknown", "-"):
+                                    _add_item(a_name, "Author")
+
+                if v_info.get("theme_label"):
+                    raw_theme = get_instance_value(item, v_info["theme_label"])
+                    if raw_theme is not None:
+                        th_str = str(raw_theme).strip()
+                        if th_str and th_str.lower() not in ("?", "nan", "none", "null", "unknown"):
+                            _add_item(th_str, "Theme")
+
+                if v_info.get("pol_var"):
+                    raw_pol = get_instance_value(item, v_info["pol_var"])
+                    if raw_pol is not None:
+                        pol_str = str(raw_pol).strip()
+                        if pol_str and pol_str.lower() not in ("?", "nan", "none", "null", "unknown"):
+                            _add_item(pol_str.capitalize(), "Polarity")
+
+                if v_info.get("emo_var"):
+                    raw_emo = get_instance_value(item, v_info["emo_var"])
+                    if raw_emo is not None:
+                        emo_str = str(raw_emo).strip()
+                        if emo_str and emo_str.lower() not in ("?", "nan", "none", "null", "unknown"):
+                            _add_item(emo_str.capitalize(), "Emotion")
+
                 ner_specs = [
                     (v_info.get("ner_per"), "Person"),
                     (v_info.get("ner_org"), "Organization"),

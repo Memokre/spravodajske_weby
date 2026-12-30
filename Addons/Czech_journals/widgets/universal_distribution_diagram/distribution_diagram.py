@@ -59,7 +59,7 @@ class UniversalDistributionDiagram(QWidget):
                 self._send_to_web(self._pending_payload)
                 self._pending_payload = None
 
-    def set_data(self, title, segments_data, subtitle="", selected_names=None):
+    def set_data(self, title, segments_data, subtitle="", selected_names=None, minimise_other=False):
         self.title = title
         self.subtitle = subtitle
         if isinstance(segments_data, str):
@@ -90,12 +90,18 @@ class UniversalDistributionDiagram(QWidget):
             "subtitle": self.subtitle,
             "segments": web_segments,
             "selected": list(selected_names) if selected_names else [],
+            "minimiseOther": bool(minimise_other),
         }
 
         if self._html_loaded:
             self._send_to_web(payload)
         else:
             self._pending_payload = payload
+
+    def set_minimise_other(self, enabled):
+        if self._html_loaded:
+            flag = "true" if enabled else "false"
+            self.webview.page().runJavaScript(f"if (window.setMinimiseOther) window.setMinimiseOther({flag});")
 
     def set_selection(self, names):
         if self._html_loaded:

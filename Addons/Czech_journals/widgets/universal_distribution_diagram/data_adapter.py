@@ -401,7 +401,14 @@ def extract_ner(corpus, v_info, mode, ner_mode, top_n=10, ner_filter="ALL", inst
     entity_counts = Counter()
     entity_articles = defaultdict(set)
     target_rows = [inst] if mode == "ARTICLE" and inst is not None else corpus
-    active_cats = list(cat_map.keys()) if ner_filter == "ALL" else [ner_filter]
+    if isinstance(ner_filter, (list, tuple, set)):
+        active_cats = [c for c in ner_filter if c in cat_map]
+    elif ner_filter == "ALL":
+        active_cats = list(cat_map.keys())
+    else:
+        active_cats = [ner_filter] if ner_filter in cat_map else []
+    if not active_cats:
+        return []
     for idx, row in enumerate(target_rows):
         for cat_name in active_cats:
             var_ref = cat_map.get(cat_name)

@@ -324,7 +324,17 @@ def build_dynamic_themes_ui(widget):
     box_params.layout().addWidget(widget.panel_bursts)
 
     widget.sidebar_layout.addStretch(1)
-    widget.main_h_layout.addWidget(widget.sidebar_scroll)
+    sidebar_col = QWidget()
+    sidebar_col_layout = QVBoxLayout(sidebar_col)
+    sidebar_col_layout.setContentsMargins(0, 0, 0, 0)
+    sidebar_col_layout.setSpacing(6)
+    sidebar_col_layout.addWidget(widget.sidebar_scroll, stretch=1)
+    widget.btn_apply = widget.build_action_button("Recalculate")
+    widget.btn_apply.clicked.connect(widget.on_apply_clicked)
+    sidebar_col_layout.addWidget(widget.btn_apply)
+    sidebar_col.setMinimumWidth(275)
+    sidebar_col.setMaximumWidth(305)
+    widget.main_h_layout.addWidget(sidebar_col)
 
     widget.vis_area = QWidget()
     widget.vis_layout = QVBoxLayout()

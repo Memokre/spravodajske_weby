@@ -7,10 +7,14 @@ from Addons.Czech_journals.widgets.common.toggle_dropdown import (
 class ToggleDropdown(BaseToggleDropdown):
     DEFAULT_OPTIONS = [
         ("Topic", "Topics"),
+        ("Theme", "Dynamic Themes"),
         ("Person", "Persons"),
         ("Organization", "Organizations"),
         ("Location", "Locations"),
         ("Misc", "Misc Entities"),
+        ("Author", "Authors"),
+        ("Polarity", "Sentiment Polarity"),
+        ("Emotion", "Sentiment Emotion"),
         ("Source", "News Sources"),
         ("Article", "Articles"),
     ]

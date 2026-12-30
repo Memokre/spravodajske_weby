@@ -1,9 +1,9 @@
 import os
 from AnyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
-    QScrollArea, QFrame, QSpinBox, QPushButton
+    QScrollArea, QFrame, QSpinBox, QPushButton, QDateEdit
 )
-from AnyQt.QtCore import Qt
+from AnyQt.QtCore import Qt, QDate
 from AnyQt.QtWebEngineWidgets import QWebEngineView
 from Orange.widgets import gui
 from Addons.Czech_journals.widgets.common.web_utils import BridgeWebPage
@@ -43,6 +43,17 @@ def build_overtime_ui(widget):
     widget.combo_target.currentIndexChanged.connect(widget._on_target_changed)
     target_layout.addWidget(widget.combo_target)
 
+    widget.custom_col_widget = QWidget()
+    custom_col_layout = QHBoxLayout(widget.custom_col_widget)
+    custom_col_layout.setContentsMargins(0, 4, 0, 0)
+    custom_col_layout.addWidget(QLabel("Column:"))
+    widget.combo_custom_col = QComboBox()
+    style_combo(widget.combo_custom_col)
+    widget.combo_custom_col.currentIndexChanged.connect(widget._on_custom_col_changed)
+    custom_col_layout.addWidget(widget.combo_custom_col, 1)
+    widget.custom_col_widget.hide()
+    target_layout.addWidget(widget.custom_col_widget)
+
     widget.y_metric_widget = QWidget()
     y_metric_layout = QHBoxLayout(widget.y_metric_widget)
     y_metric_layout.setContentsMargins(0, 4, 0, 0)
@@ -53,23 +64,85 @@ def build_overtime_ui(widget):
     y_metric_layout.addWidget(widget.combo_y_metric, 1)
     target_layout.addWidget(widget.y_metric_widget)
 
-    box_visual, _ = build_card("Visual Type", controls_body)
-    controls_layout.addWidget(box_visual)
-    gui.radioButtons(
-        box_visual, widget, "visual_type",
-        btnLabels=["Lines", "Stacked", "Columns"],
-        orientation=Qt.Horizontal,
-        callback=widget._update_chart
-    )
+    box_display, display_layout = build_card("Display", controls_body)
+    controls_layout.addWidget(box_display)
+    display_row = QHBoxLayout()
+    display_row.setContentsMargins(0, 0, 0, 0)
+    display_row.setSpacing(6)
+    widget.combo_visual = QComboBox()
+    style_combo(widget.combo_visual)
+    for label, idx_val in (("Lines", 0), ("Stacked", 1), ("Columns", 2)):
+        widget.combo_visual.addItem(label, idx_val)
+    v_idx = widget.combo_visual.findData(int(widget.visual_type))
+    if v_idx >= 0:
+        widget.combo_visual.setCurrentIndex(v_idx)
+    widget.combo_visual.currentIndexChanged.connect(widget._on_visual_type_changed)
+    display_row.addWidget(widget.combo_visual, 1)
 
-    box_time, _ = build_card("Time Window", controls_body)
-    controls_layout.addWidget(box_time)
-    gui.radioButtons(
-        box_time, widget, "time_mode",
-        btnLabels=["Daily", "Weekly"],
-        orientation=Qt.Horizontal,
-        callback=widget._update_chart
-    )
+    widget.combo_time = QComboBox()
+    style_combo(widget.combo_time)
+    for label, key in (
+        ("1 Hour", "1h"),
+        ("4 Hours", "4h"),
+        ("12 Hours", "12h"),
+        ("Daily", "1d"),
+        ("Weekly", "1w"),
+        ("Monthly", "1m"),
+    ):
+        widget.combo_time.addItem(label, key)
+    t_idx = widget.combo_time.findData(widget.time_granularity)
+    if t_idx >= 0:
+        widget.combo_time.setCurrentIndex(t_idx)
+    widget.combo_time.currentIndexChanged.connect(widget._on_time_granularity_changed)
+    display_row.addWidget(widget.combo_time, 1)
+    display_layout.addLayout(display_row)
+
+    range_row = QHBoxLayout()
+    range_row.setContentsMargins(0, 4, 0, 0)
+    range_row.setSpacing(6)
+    widget.combo_range = QComboBox()
+    style_combo(widget.combo_range)
+    for label, key in (
+        ("All Time", "ALL"),
+        ("Last N Frames", "LAST_FRAMES"),
+        ("Last N Days", "LAST_DAYS"),
+        ("Last N Weeks", "LAST_WEEKS"),
+        ("Custom (From–To)", "CUSTOM"),
+    ):
+        widget.combo_range.addItem(label, key)
+    r_idx = widget.combo_range.findData(widget.range_mode)
+    if r_idx >= 0:
+        widget.combo_range.setCurrentIndex(r_idx)
+    widget.combo_range.currentIndexChanged.connect(widget._on_range_changed)
+    range_row.addWidget(widget.combo_range, 1)
+
+    widget.spin_range_n = QSpinBox()
+    widget.spin_range_n.setRange(1, 10000)
+    widget.spin_range_n.setValue(int(widget.range_n))
+    widget.spin_range_n.valueChanged.connect(widget._on_range_changed)
+    widget.spin_range_n.setFixedWidth(68)
+    range_row.addWidget(widget.spin_range_n)
+    display_layout.addLayout(range_row)
+
+    widget.custom_range_widget = QWidget()
+    custom_range_lay = QHBoxLayout(widget.custom_range_widget)
+    custom_range_lay.setContentsMargins(0, 2, 0, 0)
+    custom_range_lay.setSpacing(4)
+    widget.date_from = QDateEdit()
+    widget.date_from.setCalendarPopup(True)
+    widget.date_from.setDisplayFormat("yyyy-MM-dd")
+    widget.date_from.setDate(QDate.currentDate().addDays(-30))
+    widget.date_from.dateChanged.connect(widget._on_range_changed)
+    widget.date_to = QDateEdit()
+    widget.date_to.setCalendarPopup(True)
+    widget.date_to.setDisplayFormat("yyyy-MM-dd")
+    widget.date_to.setDate(QDate.currentDate())
+    widget.date_to.dateChanged.connect(widget._on_range_changed)
+    custom_range_lay.addWidget(widget.date_from, 1)
+    custom_range_lay.addWidget(QLabel("–"))
+    custom_range_lay.addWidget(widget.date_to, 1)
+    display_layout.addWidget(widget.custom_range_widget)
+    widget._update_range_controls()
 
     widget.box_filters, _ = build_card("Configuration", controls_body)
     controls_layout.addWidget(widget.box_filters)
@@ -154,21 +227,24 @@ def build_overtime_ui(widget):
 
     controls_layout.addStretch(1)
 
-    box_legend, legend_card_layout = build_card("Tracked Series", widget.sidebar, padding=8)
+    box_legend, legend_card_layout = build_card("", widget.sidebar, padding=8)
     widget.sidebar_layout.addWidget(box_legend, 1)
 
     legend_btns = QHBoxLayout()
     legend_btns.setContentsMargins(0, 0, 0, 2)
     legend_btns.setSpacing(4)
+    lbl_tracked = QLabel("Tracked Series")
+    lbl_tracked.setStyleSheet(f"font-weight: bold; font-size: 12px; color: {P.SLATE_800};")
+    legend_btns.addWidget(lbl_tracked)
     legend_btns.addStretch(1)
     widget.btn_series_all = QPushButton("ALL")
-    style_button_secondary(widget.btn_series_all)
-    widget.btn_series_all.setFixedHeight(22)
+    style_button_secondary(widget.btn_series_all, font_size=11)
+    widget.btn_series_all.setMinimumHeight(24)
     widget.btn_series_all.clicked.connect(widget._select_all_series)
     legend_btns.addWidget(widget.btn_series_all)
     widget.btn_series_none = QPushButton("NONE")
-    style_button_secondary(widget.btn_series_none)
-    widget.btn_series_none.setFixedHeight(22)
+    style_button_secondary(widget.btn_series_none, font_size=11)
+    widget.btn_series_none.setMinimumHeight(24)
     widget.btn_series_none.clicked.connect(widget._select_none_series)
     legend_btns.addWidget(widget.btn_series_none)
     legend_card_layout.addLayout(legend_btns)

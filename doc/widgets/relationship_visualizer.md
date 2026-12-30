@@ -8,7 +8,7 @@ Signals
 
 **Inputs**:
 
-- **Visualizer Table**: A graph edge table emitted by Relationship Explorer or an equivalent data table.
+- **Visualizer Table**: A graph edge table emitted by Relationship Insights or an equivalent data table.
 
 **Outputs**:
 

@@ -1,6 +1,6 @@
 import html
 from AnyQt.QtWidgets import (
-    QWidget, QToolTip
+    QWidget, QToolTip, QPushButton
 )
 from AnyQt.QtGui import (
     QPainter, QColor, QFont, QPen, QBrush, QFontMetrics
@@ -39,8 +39,25 @@ class InteractiveGraphCanvas(QWidget):
         self.setMouseTracking(True)
         self.setStyleSheet("background: transparent;")
 
+        self.btn_fit = QPushButton("Fit", self)
+        self.btn_fit.setCursor(Qt.PointingHandCursor)
+        self.btn_fit.setToolTip("Reset zoom & center graph")
+        self.btn_fit.setFixedSize(44, 26)
+        self.btn_fit.setStyleSheet(
+            f"QPushButton {{ background: {P.WHITE}; color: {P.SLATE_800}; border: 1px solid {P.SLATE_300}; "
+            "border-radius: 5px; font-size: 11px; font-weight: bold; }"
+            f"QPushButton:hover {{ background: {P.SLATE_100}; }}"
+        )
+        self.btn_fit.clicked.connect(self.reset_view)
+        self._position_fit_btn()
+
+    def _position_fit_btn(self):
+        if hasattr(self, "btn_fit"):
+            self.btn_fit.move(max(8, self.width() - self.btn_fit.width() - 12), max(8, self.height() - self.btn_fit.height() - 12))
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self._position_fit_btn()
         if not self._has_fitted and self.positions:
             self.reset_view()
 

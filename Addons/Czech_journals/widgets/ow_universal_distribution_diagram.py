@@ -48,6 +48,9 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
     ner_submode = Setting("CATEGORIES", schema_only=True)
     ner_top_n = Setting(10, schema_only=True)
     ner_filter = Setting("ALL", schema_only=True)
+    ner_filter_cats = Setting(["Person", "Organization", "Location", "Misc"], schema_only=True)
+    ner_minimise_other = Setting(False, schema_only=True)
+    custom_col = Setting("", schema_only=True)
     selected_by_target = Setting({}, schema_only=True)
 
     class Error(CzechJournalsWidgetBase.Error):
@@ -81,7 +84,7 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
         self._debounce_timer.timeout.connect(self.render_visualization)
         self.worker = None
 
-        self.resize(1150, 620)
+        self.resize(1100, 420)
         build_distribution_ui(self, VisContainer)
         self.diagram.selectionChanged.connect(self._on_selection_changed)
         self.update_subcontrols_visibility()
@@ -117,22 +120,44 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
         self.ner_top_n = self.spin_top_n.value()
         self.spin_top_n.blockSignals(False)
 
+        existing_col_keys = {k[5:] for k, _ in self.available_targets if k.startswith("COL::")}
+        all_vars = list(self.corpus.domain.variables) + list(self.corpus.domain.metas)
+        custom_cols = [v.name for v in all_vars if v.name not in existing_col_keys]
+
+        self.combo_custom_col.blockSignals(True)
+        self.combo_custom_col.clear()
+        custom_idx = 0
+        for i, col_name in enumerate(custom_cols):
+            self.combo_custom_col.addItem(col_name, col_name)
+            if col_name == self.custom_col:
+                custom_idx = i
+        if custom_cols:
+            self.combo_custom_col.setCurrentIndex(custom_idx)
+            self.custom_col = custom_cols[custom_idx]
+        else:
+            self.custom_col = ""
+        self.combo_custom_col.blockSignals(False)
+
+        target_entries = list(self.available_targets)
+        if custom_cols:
+            target_entries.append(("OTHER_CUSTOM", "Other (Custom Column)"))
+
         self.combo_target.blockSignals(True)
         self.combo_target.clear()
         prev_target = self.target_type
         selected_idx = 0
-        for i, (key, label) in enumerate(self.available_targets):
+        for i, (key, label) in enumerate(target_entries):
             self.combo_target.addItem(label, key)
             if key == self.target_type:
                 selected_idx = i
-        if self.available_targets:
+        if target_entries:
             self.combo_target.setCurrentIndex(selected_idx)
-            self.target_type = self.available_targets[selected_idx][0]
+            self.target_type = target_entries[selected_idx][0]
             if prev_target and prev_target != self.target_type:
                 self.Warning.target_substituted(prev_target, self.target_type)
         self.combo_target.blockSignals(False)
 
-        if not self.available_targets:
+        if not target_entries:
             self.Warning.no_targets()
             self._last_segments = []
             self._active_selection = []
@@ -167,6 +192,7 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
         self.box_sentiment_opts.setVisible(is_sentiment and is_corpus)
         self.box_ner_opts.setVisible(is_ner)
         self.ner_extra_widget.setVisible(self.ner_submode == "TOP_ENTITIES")
+        self.custom_col_widget.setVisible(self.target_type == "OTHER_CUSTOM")
 
     def on_mode_changed(self):
         self.view_mode = "CORPUS" if self.radio_corpus.isChecked() else "ARTICLE"
@@ -189,6 +215,14 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
         self.update_subcontrols_visibility()
         self.render_visualization()
 
+    def on_custom_col_changed(self, idx):
+        if idx < 0:
+            return
+        self.custom_col = self.combo_custom_col.currentData() or ""
+        mark_workflow_unsaved(self)
+        if self.target_type == "OTHER_CUSTOM":
+            self.render_visualization()
+
     def on_sentiment_submode_changed(self):
         self.sentiment_submode = "PROBABILITIES" if self.radio_sent_prob.isChecked() else "DOMINANT"
         self._debounce_timer.start()
@@ -200,8 +234,17 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
 
     def on_ner_params_changed(self):
         self.ner_top_n = self.spin_top_n.value()
-        self.ner_filter = self.combo_ner_filter.currentData()
         self._debounce_timer.start()
+
+    def on_ner_filter_changed(self, selected):
+        self.ner_filter_cats = list(selected)
+        mark_workflow_unsaved(self)
+        self._debounce_timer.start()
+
+    def on_minimise_other_toggled(self):
+        mark_workflow_unsaved(self)
+        active = bool(self.ner_minimise_other) and self.target_type == "NER" and self.ner_submode != "CATEGORIES"
+        self.diagram.set_minimise_other(active)
 
     def select_random(self):
         if self.article_list.count() > 0:
@@ -236,7 +279,7 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
             self.lbl_empty.show()
             return
 
-        if not self.available_targets:
+        if not self.available_targets and not self.custom_col:
             self.scroll_area.hide()
             self.lbl_empty.setText("No supported distribution features found.")
             self.lbl_empty.show()
@@ -256,15 +299,16 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
                 return
 
         self._stop_workers()
+        effective_target = f"COL::{self.custom_col}" if self.target_type == "OTHER_CUSTOM" else self.target_type
         self.worker = DistributionComputeWorker(
             self.corpus,
             self.v_info,
-            self.target_type,
+            effective_target,
             self.view_mode,
             self.sentiment_submode,
             self.ner_submode,
             self.ner_top_n,
-            self.ner_filter,
+            list(self.ner_filter_cats),
             inst,
             title
         )
@@ -364,7 +408,8 @@ class OWUniversalDistributionDiagram(CzechJournalsWidgetBase):
         self._active_selection = active_sel
 
         self.lbl_empty.hide()
-        self.diagram.set_data(heading, segments, selected_names=active_sel)
+        minimise = bool(self.ner_minimise_other) and self.target_type == "NER" and self.ner_submode != "CATEGORIES"
+        self.diagram.set_data(heading, segments, selected_names=active_sel, minimise_other=minimise)
         self.scroll_area.show()
         self._emit_outputs(active_sel)
 

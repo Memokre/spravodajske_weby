@@ -225,6 +225,7 @@ async def _run_round_robin(
 
         emit(ScraperEvents.LOG, "=== PHASE 1: INITIALIZE BROWSER, HARVEST & FILTER ===")
         await manager.start()
+        emit(ScraperEvents.LOG, "Browser ready. Harvesting links...")
 
         harvest_sem = asyncio.Semaphore(max(1, min(max_workers, 6)))
 

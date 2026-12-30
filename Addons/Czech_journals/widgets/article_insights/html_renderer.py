@@ -23,7 +23,7 @@ def escape_text(text):
         return ""
     return html.escape(str(text))
 
-from Addons.Czech_journals.utils.corpus import safe_float
+from Addons.Czech_journals.utils.corpus import safe_float, POLARITY_PALETTE, EMOTION_PALETTE
 from Addons.Czech_journals.widgets.common.style import P
 
 def highlight_entities_in_text(raw_text, entities_dict):
@@ -66,88 +66,34 @@ def highlight_entities_in_text(raw_text, entities_dict):
 
 def render_status_badges_html(article_data, corpus_caps=None):
     badges = []
-    pill_bg = P.BLUE_100
-    pill_col = P.INDIGO_800
-    pill_border = P.BLUE_200
-    pill_style = (
-        f"background: {pill_bg}; color: {pill_col}; border: 1px solid {pill_border}; "
-        "padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: 600;"
+    tab_style = (
+        f"background: {P.BLUE_100}; color: {P.INDIGO_800}; border: 1px solid {P.BLUE_200}; "
+        "padding: 3px 11px; border-radius: 12px; font-size: 11px; font-weight: 700; letter-spacing: 0.3px;"
     )
 
-    primary_topic = article_data.get("primary_topic", "")
-    topics = article_data.get("topics", [])
-    if primary_topic or topics:
-        major = primary_topic or (topics[0]["name"] if topics else "")
-        total_topics = len(topics) if topics else 1
-        extra = total_topics - 1
-        extra_str = f" (+{extra})" if extra > 0 else ""
-        label = f"Topics: {escape_text(major)}{extra_str}"
-        badges.append(
-            f'<a href="action:topics" style="text-decoration:none;">'
-            f'<span style="{pill_style}">{label}</span>'
-            f'</a>'
-        )
-    else:
-        badges.append(
-            '<a href="action:topics" style="text-decoration:none;">'
-            f'<span style="{pill_style}">Topics: None <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
-            '</a>'
-        )
+    has_topics = bool(article_data.get("primary_topic") or article_data.get("topics"))
+    t_warn = "" if has_topics else f" <b style='color:{P.DANGER};'>!</b>"
+    badges.append(f'<a href="action:topics" style="text-decoration:none;"><span style="{tab_style}">TOPICS{t_warn}</span></a>')
 
     entities = article_data.get("entities", {})
-    per_count = len(entities.get("PER", []))
-    loc_count = len(entities.get("LOC", []))
-    org_count = len(entities.get("ORG", []))
-    misc_count = len(entities.get("MISC", []))
-    total_ner = per_count + loc_count + org_count + misc_count
-
-    if total_ner > 0:
-        for cat_name, cnt in (("PER", per_count), ("LOC", loc_count), ("ORG", org_count), ("MISC", misc_count)):
-            if cnt > 0:
-                badges.append(
-                    f'<a href="action:ner_{cat_name}" style="text-decoration:none;">'
-                    f'<span style="{pill_style}">{cat_name} {cnt}</span>'
-                    f'</a>'
-                )
-    else:
-        badges.append(
-            '<a href="action:ner" style="text-decoration:none;">'
-            f'<span style="{pill_style}">Entities: 0 <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
-            '</a>'
-        )
+    total_ner = sum(len(entities.get(k, [])) for k in ("PER", "LOC", "ORG", "MISC"))
+    n_warn = "" if total_ner > 0 else f" <b style='color:{P.DANGER};'>!</b>"
+    badges.append(f'<a href="action:ner" style="text-decoration:none;"><span style="{tab_style}">NER{n_warn}</span></a>')
 
     sentiment = article_data.get("sentiment", {})
-    emotion = sentiment.get("emotion", "")
-    emo_score = safe_float(sentiment.get("emotion_score", 0.0))
-    if emotion:
-        score_str = f" ({int(emo_score * 100)}%)" if emo_score > 0 else ""
-        badges.append(
-            f'<a href="action:emotion" style="text-decoration:none;">'
-            f'<span style="{pill_style}">Emotion: {escape_text(emotion.capitalize())}{score_str}</span>'
-            f'</a>'
-        )
+    polarity = str(sentiment.get("polarity") or "").strip()
+    emotion = str(sentiment.get("emotion") or "").strip()
+    if polarity or emotion:
+        pol_dot = POLARITY_PALETTE.get(polarity.lower(), P.INDIGO_800) if polarity else P.INDIGO_800
+        s_dot = f'<span style="color:{pol_dot};">&#9679;</span> '
+        badges.append(f'<a href="action:sentiment" style="text-decoration:none;"><span style="{tab_style}">{s_dot}SENTIMENT</span></a>')
     else:
-        badges.append(
-            '<a href="action:emotion" style="text-decoration:none;">'
-            f'<span style="{pill_style}">Emotion: None <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
-            '</a>'
-        )
+        badges.append(f'<a href="action:sentiment" style="text-decoration:none;"><span style="{tab_style}">SENTIMENT <b style="color:{P.DANGER};">!</b></span></a>')
 
-    polarity = sentiment.get("polarity", "")
-    pol_score = safe_float(sentiment.get("polarity_score", 0.0))
-    if polarity:
-        score_str = f" ({int(pol_score * 100)}%)" if pol_score > 0 else ""
-        badges.append(
-            f'<a href="action:sentiment" style="text-decoration:none;">'
-            f'<span style="{pill_style}">Sentiment: {escape_text(polarity.capitalize())}{score_str}</span>'
-            f'</a>'
-        )
-    else:
-        badges.append(
-            '<a href="action:sentiment" style="text-decoration:none;">'
-            f'<span style="{pill_style}">Sentiment: None <b style="color: {P.DANGER}; font-size: 11px;">!</b></span>'
-            '</a>'
-        )
+    theme_label = str(article_data.get("theme_label") or "").strip()
+    has_theme = bool(theme_label and theme_label.lower() not in ("nan", "none", "?"))
+    th_warn = "" if has_theme else f" <b style='color:{P.DANGER};'>!</b>"
+    badges.append(f'<a href="action:theme" style="text-decoration:none;"><span style="{tab_style}">THEMES{th_warn}</span></a>')
 
     return ' &nbsp; '.join(badges)
 
@@ -184,6 +130,46 @@ def render_article_html(article_data, corpus_caps=None, view_mode="article"):
             f'<img src="icon://link" width="13" height="13" style="vertical-align: middle;" alt="Link">'
             f'</a>'
         )
+
+    raw_title = str(article_data.get("title", "") or "")
+    t_len = len(raw_title)
+    if t_len <= 42:
+        title_px = 20
+    elif t_len <= 60:
+        title_px = 18
+    elif t_len <= 80:
+        title_px = 16
+    else:
+        title_px = 14
+
+    if url:
+        esc_url = escape_text(url)
+        title_html = (
+            f'<a href="{esc_url}" title="Open online article: {esc_url}" '
+            f'style="color: {P.SLATE_800}; text-decoration: none;">{title} '
+            f'<span style="font-size: 12px; color: {P.SKY_600};">&#8599;</span></a>'
+        )
+    else:
+        title_html = title
+
+    summary_parts = []
+    primary_topic = str(article_data.get("primary_topic") or "").strip()
+    topics_list = article_data.get("topics") or []
+    main_topic = primary_topic or (str(topics_list[0].get("name", "")).strip() if topics_list else "")
+    if main_topic:
+        summary_parts.append(
+            f'<span style="color:{P.GREEN_700}; font-size:12px;"><b>Topic:</b> {escape_text(main_topic)}</span>'
+        )
+    theme_label = str(article_data.get("theme_label") or "").strip()
+    theme_status = str(article_data.get("theme_status") or "").strip()
+    if theme_label and theme_label.lower() not in ("nan", "none", "?"):
+        st_lbl = f" ({escape_text(theme_status.capitalize())})" if theme_status else ""
+        summary_parts.append(
+            f'<span style="color:{P.INDIGO_800}; font-size:12px;"><b>Theme:</b> {escape_text(theme_label)}{st_lbl}</span>'
+        )
+    summary_line = ""
+    if summary_parts:
+        summary_line = f'<div style="margin: 0 0 8px 0; line-height: 1.5;">{" &nbsp;•&nbsp; ".join(summary_parts)}</div>'
 
     meta_line = ' &nbsp;•&nbsp; '.join(meta_parts)
 
@@ -266,9 +252,9 @@ def render_article_html(article_data, corpus_caps=None, view_mode="article"):
         color: {P.SLATE_800};
       }}
       h1 {{
-        font-size: 20px;
-        line-height: 1.35;
-        margin: 0 0 10px 0;
+        font-size: {title_px}px;
+        line-height: 1.25;
+        margin: 0 0 6px 0;
         color: {P.SLATE_800};
       }}
       .status-container {{
@@ -291,7 +277,8 @@ def render_article_html(article_data, corpus_caps=None, view_mode="article"):
     </head>
     <body>
       {status_box}
-      <h1>{title}</h1>
+      <h1>{title_html}</h1>
+      {summary_line}
       <div class="meta-line">
         {meta_line}
       </div>

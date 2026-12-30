@@ -1,4 +1,4 @@
-Relationship Explorer
+Relationship Insights
 =====================
 
 Explore entity and topic relationships, proximity hops, and shortest paths without canvas overhead.
@@ -19,7 +19,7 @@ Signals
 Description
 -----------
 
-The **Relationship Explorer** constructs dynamic co-occurrence graphs across topics, persons, organizations, locations, and articles.
+The **Relationship Insights** constructs dynamic co-occurrence graphs across topics, persons, organizations, locations, and articles.
 
 ### Query Modes
 

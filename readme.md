@@ -25,7 +25,7 @@ A local-first **Orange Data Mining** add-on (**Orange3-Czech-Journals** v0.2.1) 
 5. **Exploration**
    - **Article Insights:** Inspects individual articles with highlighted entities, topics, and metadata.
    - **Topic Insights:** Examines global topic keywords and per-article topic distributions.
-   - **Relationship Explorer:** Queries co-occurrence and shortest-path connections across entities and topics.
+   - **Relationship Insights:** Queries co-occurrence and shortest-path connections across entities and topics.
    - **Dynamic Themes:** Clusters recent target articles against a historical baseline to track `emerging`, `ongoing`, `decaying`, `resurfacing`, and `passed` themes with confidence-based baseline timeline reconstruction.
 6. **Visualisation**
    - **Relationship Visualizer:** Interactive graph visualisation of entity/topic relationships.

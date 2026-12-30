@@ -87,6 +87,10 @@ class BatchAutoRulesMixin:
         self.bar_auto_progress.setMaximum(max(1, total))
         self.bar_auto_progress.setValue(done)
         self.lbl_auto_status.setText(f"{done}/{total}: {label}")
+        parent = getattr(self, "parent_widget", None)
+        if parent is not None and getattr(parent, "processingState", 0) == 1:
+            pct = 15.0 + (float(done) / max(1, total)) * 60.0
+            parent.progressBarSet(pct)
 
     def _on_batch_auto_finished(self, rules, processed, skipped):
         self._batch_worker = None
@@ -102,6 +106,9 @@ class BatchAutoRulesMixin:
         self._batch_worker = None
         self._set_batch_running_ui(False)
         self.lbl_auto_status.setText(f"Error: {err_msg}")
+        parent = getattr(self, "parent_widget", None)
+        if parent is not None and getattr(parent, "processingState", 0) == 1:
+            parent.progressBarFinished()
 
     def open_batch_auto_rules(self):
         self.btn_auto_rules.setChecked(True)

@@ -1,9 +1,12 @@
 from Addons.Czech_journals.widgets.news_scraper.scrapers.base_scraper import OrderedUrlSet
 import asyncio
+import logging
 import re
 from datetime import datetime
 from typing import Set, Dict, Any, Optional
 from bs4 import BeautifulSoup
+
+logger = logging.getLogger(__name__)
 
 SCRAPER_CONFIG = {
     "name": "iRozhlas.cz",
@@ -45,23 +48,21 @@ async def get_front_page_links(page) -> Set[str]:
                 if AbstractScraper.is_valid_article_url(clean_url, base_domain="irozhlas.cz"):
                     unique_urls.add(clean_url)
     except Exception as e:
-        print(f"[{SCRAPER_CONFIG['name']}] Harvest Error: {e}")
+        logger.debug("[%s] Harvest Error: %s", SCRAPER_CONFIG["name"], e)
     return unique_urls
 
 
 async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
     try:
-        resp = await page.goto(url, wait_until="domcontentloaded", timeout=30000)
-        if resp is not None and resp.status >= 400:
-            print(f"[{SCRAPER_CONFIG['name']}] HTTP {resp.status}: {url}")
+        def _fetch():
+            import requests
+            r = requests.get(url, timeout=20)
+            return r.status_code, r.text
+
+        status_code, html = await asyncio.to_thread(_fetch)
+        if status_code >= 400:
+            logger.debug("[%s] HTTP %s: %s", SCRAPER_CONFIG["name"], status_code, url)
             return None
-        try:
-            consent_btn = page.locator("button#c-p-bn")
-            if await consent_btn.is_visible(timeout=500):
-                await consent_btn.click()
-        except Exception:
-            pass
-        html = await page.content()
         soup = BeautifulSoup(html, 'html.parser')
 
         title = ""
@@ -77,7 +78,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
         if not title and soup.title:
             title = soup.title.text.split("|")[0].strip()
         if not title:
-            print(f"[{SCRAPER_CONFIG['name']}] Missing title: {url}")
+            logger.debug("[%s] Missing title: %s", SCRAPER_CONFIG["name"], url)
             return None
 
         author_el = soup.select_one('.author, [rel="author"], span[itemprop="author"], .article-author, .meta__author')
@@ -105,7 +106,7 @@ async def scrape_article(page, url: str) -> Optional[Dict[str, Any]]:
                 except ValueError:
                     continue
 
-        body_el = soup.select_one(".b-detail, article, .article-content, .article-body, #article-content, main")
+        body_el = soup.select_one("article, .b-detail, .article-content, .article-body, #article-content, main")
         full_content = ""
         if body_el:
             for junk in body_el.select("script, style, aside, .m-social, .c-social, .b-inline, [class*='social'], [class*='related'], [class*='share']"):

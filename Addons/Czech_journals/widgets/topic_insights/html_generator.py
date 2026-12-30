@@ -146,6 +146,11 @@ def generate_topics_table_html(topics_to_render, sort_column, sort_reverse, use_
     html += "<th width='50%' style='padding: 10px; text-align: left;'>Keywords</th>"
     html += "</tr>"
 
+    grand_total = sum(
+        sum(kw.get("weight", 0.0) for kw in t.get("keywords", []))
+        for t in topics_to_render
+    )
+
     for idx, topic in enumerate(topics_to_render):
         name = _html_mod.escape(str(topic.get("name", "Unknown")))
         prob = topic.get("prob")
@@ -156,10 +161,8 @@ def generate_topics_table_html(topics_to_render, sort_column, sort_reverse, use_
         active_words = [kw for kw in topic.get("keywords", []) if kw.get("weight", 0.0) > 0]
         num_words = len(active_words)
 
-        if use_weighted:
-            count_str = f"{total_count:.1f}"
-        else:
-            count_str = f"{int(round(total_count))}"
+        pct_str = f" ({(total_count / grand_total * 100.0):.1f}%)" if grand_total > 0 else ""
+        count_str = f"{int(round(total_count))}{pct_str}"
 
         id_col = f"<div style='font-family: monospace; font-weight: bold; color: {P.SLATE_500};'>{id_str}</div>"
 
@@ -174,7 +177,7 @@ def generate_topics_table_html(topics_to_render, sort_column, sort_reverse, use_
             for kw in active_words:
                 word = _html_mod.escape(str(kw.get("word", "")))
                 weight = kw.get("weight", 0.0)
-                keywords_html += f"<span class='keyword-box'>{word} <span class='keyword-weight'>({weight:.2f})</span></span>"
+                keywords_html += f"<span class='keyword-box'>{word} <span class='keyword-weight'>({int(round(weight))})</span></span>"
         else:
             empty_msg = "No unique words" if unique_words_only else "No terms"
             keywords_html = f"<span style='color: {P.SLATE_300}; font-style: italic; font-size: 11px;'>{empty_msg}</span>"

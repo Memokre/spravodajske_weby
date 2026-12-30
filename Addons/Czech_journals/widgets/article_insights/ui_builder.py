@@ -31,6 +31,43 @@ def build_ui(widget):
     widget.sidebar.setMinimumWidth(260)
     widget.sidebar.setMaximumWidth(340)
 
+    sort_row = QHBoxLayout()
+    sort_row.setContentsMargins(0, 0, 0, 2)
+    sort_row.setSpacing(6)
+    lbl_sort = QLabel("Sort:")
+    lbl_sort.setStyleSheet(f"font-size: 11px; color: {P.SLATE_500}; font-weight: bold;")
+    sort_row.addWidget(lbl_sort)
+    widget.combo_sort = QComboBox()
+    style_combo(widget.combo_sort)
+    for label, key in (
+        ("Default", "default"),
+        ("Title (A–Z)", "title_asc"),
+        ("Title (Z–A)", "title_desc"),
+        ("Newest", "newest"),
+        ("Oldest", "oldest"),
+        ("Longest", "longest"),
+        ("Shortest", "shortest"),
+        ("Sentiment (Pos → Neg)", "sent_pos"),
+        ("Sentiment (Neg → Pos)", "sent_neg"),
+    ):
+        widget.combo_sort.addItem(label, key)
+    s_idx = widget.combo_sort.findData(getattr(widget, "sort_mode", "default"))
+    if s_idx >= 0:
+        widget.combo_sort.setCurrentIndex(s_idx)
+    widget.combo_sort.currentIndexChanged.connect(widget._on_sort_changed)
+    sort_row.addWidget(widget.combo_sort, 1)
+    widget.sidebar_layout.addLayout(sort_row)
+
+    widget.chk_similar = gui.checkBox(
+        widget.sidebar,
+        widget,
+        "show_similar_articles",
+        label="Show similar articles",
+        callback=widget._on_similar_toggled,
+    )
+    widget.chk_similar.setEnabled(False)
+    widget.chk_similar.setToolTip("Requires Cluster_ID from Article Similarity.")
+
     widget.article_list = QListWidget()
     widget.article_list.setSelectionMode(QAbstractItemView.ExtendedSelection)
     widget.article_list.setSpacing(2)
@@ -47,7 +84,22 @@ def build_ui(widget):
     """)
     widget.article_list.currentRowChanged.connect(widget._on_article_selected)
     widget.article_list.itemSelectionChanged.connect(widget._on_selection_changed)
-    widget.sidebar_layout.addWidget(widget.article_list, stretch=1)
+    widget.sidebar_layout.addWidget(widget.article_list, stretch=2)
+
+    widget.similar_panel = QWidget()
+    sim_panel_layout = QVBoxLayout(widget.similar_panel)
+    sim_panel_layout.setContentsMargins(0, 4, 0, 0)
+    sim_panel_layout.setSpacing(3)
+    widget.lbl_similar = QLabel("Similar Articles (0)")
+    widget.lbl_similar.setStyleSheet(f"font-size: 11px; font-weight: bold; color: {P.INDIGO_800};")
+    sim_panel_layout.addWidget(widget.lbl_similar)
+    widget.similar_list = QListWidget()
+    widget.similar_list.setSpacing(2)
+    widget.similar_list.setStyleSheet(widget.article_list.styleSheet())
+    widget.similar_list.currentRowChanged.connect(widget._on_similar_selected)
+    sim_panel_layout.addWidget(widget.similar_list, stretch=1)
+    widget.similar_panel.setVisible(False)
+    widget.sidebar_layout.addWidget(widget.similar_panel, stretch=1)
 
     bottom_bar = QHBoxLayout()
     bottom_bar.setContentsMargins(0, 2, 0, 0)

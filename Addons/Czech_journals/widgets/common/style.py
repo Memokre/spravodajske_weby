@@ -334,7 +334,6 @@ def style_button_secondary(btn: QPushButton, font_size: int | None = None) -> No
             {font_rule}
             background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {P.WHITE}, stop:1 {P.BG_MUTED});
             border: 1px solid {P.BORDER};
-            border-top: 1px solid {P.WHITE};
             border-bottom: 1px solid {P.SLATE_300};
             border-radius: 4px;
             color: {P.TEXT_MUTED};

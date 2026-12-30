@@ -198,18 +198,21 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
     def _stop_workers(self):
         if hasattr(self, "mapping_editor"):
             self.mapping_editor.stop_workers()
+        had_worker = bool(self._extract_worker or self._apply_worker)
         if self._extract_worker and self._extract_worker.isRunning():
             self._extract_worker.stop()
             if not self._extract_worker.wait(500):
                 self._extract_worker.terminate()
                 self._extract_worker.wait()
-            self._extract_worker = None
+        self._extract_worker = None
         if self._apply_worker and self._apply_worker.isRunning():
             self._apply_worker.stop()
             if not self._apply_worker.wait(500):
                 self._apply_worker.terminate()
                 self._apply_worker.wait()
-            self._apply_worker = None
+        self._apply_worker = None
+        if had_worker and not getattr(self, "_is_deleted", False):
+            self.progressBarFinished()
 
     @Inputs.data
     def set_data(self, data):
@@ -226,6 +229,8 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
                 self.mapping_editor.set_suggester(None)
             return
 
+        self.progressBarInit()
+        self.progressBarSet(5)
         self._extract_worker = NERCleanExtractWorker(self.corpus)
         self._extract_worker.finished.connect(self._on_extract_finished)
         self._extract_worker.error.connect(self._on_worker_error)
@@ -242,10 +247,12 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
         entities_list, _, _, has_ner = res
         self.extracted_entities = entities_list
         if not has_ner or not entities_list:
+            self.progressBarFinished()
             self.Error.missing_upstream("Corpus has NER metadata, but no valid entities were extracted.")
             self.ner_selector.set_entities([])
             self._clear_outputs()
             return
+        self.progressBarSet(15)
         self.suggester = EntitySuggester(self.extracted_entities)
         self.mapping_editor.set_suggester(self.suggester)
         self.ner_selector.set_excluded_lookup(self.mapping_editor.get_assigned_lookup(), rebuild=False)
@@ -257,6 +264,7 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
         elif self.mapping_rules:
             self.apply_rules()
         else:
+            self.progressBarFinished()
             self.Outputs.corpus.send(self.corpus)
             self.mapping_editor.set_applied()
 
@@ -283,10 +291,14 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
             copy.deepcopy(self.extracted_entities),
             self.min_freq
         )
-        self._apply_worker.progress.connect(self.progressBarSet)
+        self._apply_worker.progress.connect(self._on_apply_progress)
         self._apply_worker.finished.connect(self._on_apply_finished)
         self._apply_worker.error.connect(self._on_worker_error)
         self._apply_worker.start()
+
+    def _on_apply_progress(self, value):
+        pct = 75.0 + (float(value) * 0.25) if getattr(self, "_apply_after_batch", False) else float(value)
+        self.progressBarSet(pct)
 
     def progressBarSet(self, value, *args, **kwargs):
         if getattr(self, "processingState", 0) == 1:
@@ -295,9 +307,10 @@ class OWCzechNERCleaner(CzechJournalsWidgetBase):
     def _on_apply_finished(self, res):
         if self._apply_worker:
             try:
-                self._apply_worker.progress.disconnect(self.progressBarSet)
+                self._apply_worker.progress.disconnect(self._on_apply_progress)
             except Exception:
                 pass
+        self._apply_after_batch = False
         new_corpus, map_table = res
         self.progressBarFinished()
         self.Outputs.corpus.send(new_corpus)

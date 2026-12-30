@@ -24,7 +24,12 @@ def save_article(article_data: Dict[str, Any]) -> bool:
         if not scraped_at:
             scraped_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         raw_date = str(article_data.get('date') or article_data.get('date_published') or "").strip()
-        date_pub = scraped_at if (not raw_date or raw_date.upper() == "N/A") else raw_date
+        if not raw_date or raw_date.lower() in ("n/a", "?", "nan", "none", "null", "unknown"):
+            date_pub = scraped_at
+        else:
+            from Addons.Czech_journals.utils.corpus import parse_date_value
+            dt_pub = parse_date_value(raw_date)
+            date_pub = dt_pub.strftime("%Y-%m-%d %H:%M:%S") if dt_pub is not None else scraped_at
         has_tags = 'tagged_content' in article_data
         
         if has_tags:

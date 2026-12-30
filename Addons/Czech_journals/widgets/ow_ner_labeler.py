@@ -246,14 +246,22 @@ class OWCzechNER(CzechJournalsTwoColumnWidget):
 
     def _stop_running_worker(self):
         self._run_gen += 1
-        if self.worker and self.worker.isRunning():
-            self.log_activity("Stopping previous extraction process...")
-            self.worker.stop()
-            if not self.worker.wait(500):
-                self.worker.terminate()
-                self.worker.wait(500)
-            self.progressBarFinished()
+        worker = self.worker
         self.worker = None
+        if worker:
+            for sig in (worker.progress, worker.finished, worker.error):
+                try:
+                    sig.disconnect()
+                except Exception:
+                    pass
+            if worker.isRunning():
+                self.log_activity("Stopping previous extraction process...")
+                worker.stop()
+                if not worker.wait(500):
+                    worker.terminate()
+                    worker.wait(500)
+            if not getattr(self, "_is_deleted", False):
+                self.progressBarFinished()
 
     @Inputs.data
     def set_data(self, data):

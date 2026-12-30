@@ -7,6 +7,7 @@ from Orange.widgets import gui
 from Addons.Czech_journals.widgets.universal_drawer import UniversalDrawer
 from .distribution_diagram import UniversalDistributionDiagram
 from Addons.Czech_journals.widgets.common.style import P, hover_color, build_card, style_combo
+from Addons.Czech_journals.widgets.common.toggle_dropdown import BaseToggleDropdown
 
 
 def build_distribution_ui(widget, vis_container_cls):
@@ -40,6 +41,19 @@ def build_distribution_ui(widget, vis_container_cls):
     style_combo(widget.combo_target)
     widget.combo_target.currentIndexChanged.connect(widget.on_target_changed)
     target_layout.addWidget(widget.combo_target)
+
+    widget.custom_col_widget = QWidget()
+    custom_col_layout = QHBoxLayout(widget.custom_col_widget)
+    custom_col_layout.setContentsMargins(0, 4, 0, 0)
+    lbl_custom_col = QLabel("Column:")
+    lbl_custom_col.setStyleSheet(f"font-weight: normal; color: {P.SLATE_500};")
+    widget.combo_custom_col = QComboBox()
+    style_combo(widget.combo_custom_col)
+    widget.combo_custom_col.currentIndexChanged.connect(widget.on_custom_col_changed)
+    custom_col_layout.addWidget(lbl_custom_col)
+    custom_col_layout.addWidget(widget.combo_custom_col, 1)
+    widget.custom_col_widget.hide()
+    target_layout.addWidget(widget.custom_col_widget)
 
     widget.box_sentiment_opts, _ = build_card("Sentiment Options", widget.sidebar)
     widget.sidebar_layout.addWidget(widget.box_sentiment_opts)
@@ -86,20 +100,26 @@ def build_distribution_ui(widget, vis_container_cls):
     hbox_filter = QHBoxLayout()
     lbl_filter = QLabel("Filter:")
     lbl_filter.setStyleSheet(f"font-weight: normal; color: {P.SLATE_500};")
-    widget.combo_ner_filter = QComboBox()
-    style_combo(widget.combo_ner_filter)
-    widget.combo_ner_filter.addItem("All Categories", "ALL")
-    widget.combo_ner_filter.addItem("Persons (PER)", "Person")
-    widget.combo_ner_filter.addItem("Organizations (ORG)", "Organization")
-    widget.combo_ner_filter.addItem("Locations (LOC)", "Location")
-    widget.combo_ner_filter.addItem("Misc (MISC)", "Misc")
-    filter_idx = widget.combo_ner_filter.findData(widget.ner_filter)
-    if filter_idx >= 0:
-        widget.combo_ner_filter.setCurrentIndex(filter_idx)
-    widget.combo_ner_filter.currentIndexChanged.connect(widget.on_ner_params_changed)
+    widget.ner_filter_dropdown = BaseToggleDropdown(
+        options=["Person", "Organization", "Location", "Misc"],
+        selected=list(widget.ner_filter_cats),
+    )
+    widget.ner_filter_dropdown.changed.connect(widget.on_ner_filter_changed)
     hbox_filter.addWidget(lbl_filter)
-    hbox_filter.addWidget(widget.combo_ner_filter)
+    hbox_filter.addWidget(widget.ner_filter_dropdown, 1)
     ner_extra_layout.addLayout(hbox_filter)
+
+    widget.chk_minimise_other = gui.checkBox(
+        widget.ner_extra_widget,
+        widget,
+        "ner_minimise_other",
+        label="Minimise Other (max 10%)",
+        callback=widget.on_minimise_other_toggled,
+    )
+    widget.chk_minimise_other.setToolTip(
+        "Visually caps the 'Other' slice at 10% so top entities are easier to see and click.\n"
+        "Hover tooltips and exported tables still show true shares."
+    )
 
     widget.box_ner_opts.layout().addWidget(widget.ner_extra_widget)
 

@@ -347,7 +347,7 @@ def compute_corpus_matching(corpus, global_topics, use_weighted=True, is_stopped
                 lookup = token if token in kw_map else (token.replace(" ", "_") if " " in token else "")
                 if lookup and lookup in kw_map:
                     orig_w = kw_map[lookup]
-                    topic_word_counts[tname][orig_w] += (count / doc_len) * tweight
+                    topic_word_counts[tname][orig_w] += count
 
     out_topics = []
     for gt in global_topics:

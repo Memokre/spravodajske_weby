@@ -175,7 +175,7 @@ CORPUS_FEATURES: Dict[str, Dict[str, Any]] = {
             "target",
             "weight",
         ),
-        "upstream": "Relationship Explorer",
+        "upstream": "Relationship Insights",
         "hint": "before Relationship Visualizer",
         "schema_variants": (
             ("target_node", "type", "total_weight"),

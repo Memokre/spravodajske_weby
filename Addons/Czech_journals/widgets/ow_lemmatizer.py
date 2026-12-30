@@ -221,8 +221,8 @@ class OWCzechLemmatizer(CzechJournalsTwoColumnWidget):
                 if not worker.wait(500):
                     worker.terminate()
                     worker.wait(500)
-                if update_ui and not getattr(self, "_is_deleted", False):
-                    self.progressBarFinished()
+            if update_ui and not getattr(self, "_is_deleted", False):
+                self.progressBarFinished()
 
     def onDeleteWidget(self):
         self._is_deleted = True

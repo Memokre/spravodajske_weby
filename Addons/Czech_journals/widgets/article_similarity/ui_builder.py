@@ -37,6 +37,7 @@ def build_article_similarity_ui(widget):
     widget.combo_method.addItem("SimHash (Fast Copies)", "simhash")
     widget.combo_method.addItem("Shingle Verified (Jaccard + Contain)", "shingle")
     widget.combo_method.addItem("TF-IDF Cosine (Story Rewrites)", "tfidf")
+    widget.combo_method.addItem("Embedding Cosine (MiniLM)", "embedding")
     style_combo(widget.combo_method)
     idx_m = widget.combo_method.findData(widget.similarity_method)
     if idx_m >= 0:
@@ -76,6 +77,18 @@ def build_article_similarity_ui(widget):
     )
     widget.sidebar_layout.addWidget(box_matching)
 
+    widget.chk_simhash_prefilter = gui.checkBox(
+        box_matching,
+        widget,
+        "shingle_simhash_prefilter",
+        "Pre-filter with SimHash (runs before Jaccard)",
+        callback=widget.on_simhash_prefilter_toggled,
+    )
+    widget.chk_simhash_prefilter.setToolTip(
+        "Speeds up Shingle Verified on large corpora by skipping pairs above Max Bits before Jaccard/Containment.\n"
+        "May miss short articles contained in much longer ones."
+    )
+
     widget.panel_simhash = QWidget()
     sim_lay = QVBoxLayout(widget.panel_simhash)
     sim_lay.setContentsMargins(0, 0, 0, 0)
@@ -89,6 +102,16 @@ def build_article_similarity_ui(widget):
     widget.slider_dist.setTickInterval(4)
     widget.slider_dist.valueChanged.connect(widget.on_dist_slider_changed)
     sim_lay.addWidget(widget.slider_dist)
+    widget.spin_lead_words = gui.spin(
+        widget.panel_simhash,
+        widget,
+        "lead_words",
+        50,
+        500,
+        step=25,
+        label="SimHash lead words:",
+        callback=widget.on_recompute_param_changed,
+    )
     matching_layout.addWidget(widget.panel_simhash)
 
     widget.panel_shingle = QWidget()
@@ -124,6 +147,19 @@ def build_article_similarity_ui(widget):
     tf_lay.addWidget(widget.slider_tfidf)
     matching_layout.addWidget(widget.panel_tfidf)
 
+    widget.panel_embedding = QWidget()
+    em_lay = QVBoxLayout(widget.panel_embedding)
+    em_lay.setContentsMargins(0, 0, 0, 0)
+    em_lay.setSpacing(4)
+    widget.lbl_embedding = QLabel("")
+    em_lay.addWidget(widget.lbl_embedding)
+    widget.slider_embedding = QSlider(Qt.Horizontal)
+    widget.slider_embedding.setRange(40, 98)
+    widget.slider_embedding.setValue(int(round(widget.embedding_threshold * 100)))
+    widget.slider_embedding.valueChanged.connect(widget.on_embedding_slider_changed)
+    em_lay.addWidget(widget.slider_embedding)
+    matching_layout.addWidget(widget.panel_embedding)
+
     gui.separator(box_matching)
     c_row = QHBoxLayout()
     lbl_c = QLabel("Canonical article:")
@@ -150,16 +186,6 @@ def build_article_similarity_ui(widget):
         label="Min articles in folder:",
         callback=widget.on_recluster_param_changed,
     )
-    gui.spin(
-        box_matching,
-        widget,
-        "lead_words",
-        50,
-        500,
-        step=25,
-        label="Lead words:",
-        callback=widget.on_recompute_param_changed,
-    )
     gui.checkBox(
         box_matching,
         widget,
@@ -183,17 +209,23 @@ def build_article_similarity_ui(widget):
     )
 
     tree_btns = QHBoxLayout()
+    tree_btns.setContentsMargins(0, 4, 0, 0)
+    tree_btns.setSpacing(6)
     widget.btn_expand_all = QPushButton("Expand All")
     style_button_secondary(widget.btn_expand_all, font_size=11)
-    widget.btn_expand_all.setFixedHeight(26)
+    widget.btn_expand_all.setMinimumHeight(28)
     widget.btn_expand_all.clicked.connect(widget.expand_all_folders)
     widget.btn_collapse_all = QPushButton("Collapse All")
     style_button_secondary(widget.btn_collapse_all, font_size=11)
-    widget.btn_collapse_all.setFixedHeight(26)
+    widget.btn_collapse_all.setMinimumHeight(28)
     widget.btn_collapse_all.clicked.connect(widget.collapse_all_folders)
     tree_btns.addWidget(widget.btn_expand_all)
     tree_btns.addWidget(widget.btn_collapse_all)
     matching_layout.addLayout(tree_btns)
+
+    widget.btn_apply = widget.build_action_button("Recalculate")
+    widget.btn_apply.clicked.connect(widget.on_apply_clicked)
+    widget.sidebar_layout.addWidget(widget.btn_apply)
 
     widget.sidebar_layout.addStretch(1)
     widget.main_h_layout.addWidget(widget.sidebar)
@@ -213,12 +245,11 @@ def build_article_similarity_ui(widget):
     widget.folder_tree.setWordWrap(True)
 
     header = widget.folder_tree.header()
-    header.setSectionResizeMode(0, QHeaderView.Stretch)
-    header.setSectionResizeMode(1, QHeaderView.ResizeToContents)
-    header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
-    header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
-    header.setSectionResizeMode(4, QHeaderView.ResizeToContents)
-    header.setSectionResizeMode(5, QHeaderView.ResizeToContents)
+    header.setSectionResizeMode(QHeaderView.Interactive)
+    header.setStretchLastSection(False)
+    for col, width in enumerate((340, 75, 115, 140, 125, 115)):
+        widget.folder_tree.setColumnWidth(col, width)
+    widget.folder_tree.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
     header.setSectionsClickable(True)
     header.setSortIndicatorShown(True)
     header.setSortIndicator(widget._folder_sort_col, widget._folder_sort_order)

@@ -60,7 +60,7 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
 
     class Warning(CzechJournalsWidgetBase.Warning):
         no_data = Msg("No relationship edges found in input table.")
-        wrong_schema = Msg("Input Table lacks relationship columns. Connect from Relationship Explorer.")
+        wrong_schema = Msg("Input Table lacks relationship columns. Connect from Relationship Insights.")
 
     corpus_requirements = {"relationships": "required"}
 
@@ -153,24 +153,21 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
         self.dropdown_highlight.selectionChanged.connect(self._on_highlight_types_changed)
         hl_layout.addWidget(self.dropdown_highlight)
 
-        box_generate, gen_layout = build_card("Layout & Rendering", self.sidebar)
-        self.sidebar_layout.addWidget(box_generate)
+        box_actions, actions_layout = build_card("Actions", self.sidebar)
+        self.sidebar_layout.addWidget(box_actions)
+        actions_row = QHBoxLayout()
+        actions_row.setContentsMargins(0, 0, 0, 0)
+        actions_row.setSpacing(6)
         self.btn_generate = self.build_action_button("Generate Graph")
         self.btn_generate.clicked.connect(self._on_generate_clicked)
         self.btn_generate.setEnabled(False)
-        gen_layout.addWidget(self.btn_generate)
+        actions_row.addWidget(self.btn_generate, 1)
 
-        box_actions, actions_layout = build_card("Controls & Export", self.sidebar)
-        self.sidebar_layout.addWidget(box_actions)
-        btn_reset = QPushButton("Reset Zoom / Center")
-        style_button_secondary(btn_reset)
-        btn_reset.clicked.connect(self._reset_canvas_view)
-        actions_layout.addWidget(btn_reset)
-
-        btn_export = QPushButton("Export Graph...")
+        btn_export = QPushButton("Export...")
         style_button_info(btn_export)
         btn_export.clicked.connect(self._open_export_dialog)
-        actions_layout.addWidget(btn_export)
+        actions_row.addWidget(btn_export, 1)
+        actions_layout.addLayout(actions_row)
 
         box_nodes = gui.widgetBox(self.sidebar, "Visible Nodes")
         self.nodes_list_layout = QVBoxLayout()
@@ -222,6 +219,7 @@ class OWRelationshipVisualizer(CzechJournalsWidgetBase):
         self.Warning.wrong_schema.clear()
         self._clear_outputs()
         if not self.validate_corpus(corpus=self.rel_table):
+            import networkx as nx
             self.full_graph = nx.DiGraph()
             self.active_graph = nx.DiGraph()
             self.positions = {}

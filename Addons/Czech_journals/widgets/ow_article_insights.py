@@ -12,7 +12,10 @@ from .article_insights.controller import (
     handle_article_selected,
     handle_selection_changed,
     handle_select_random,
-    handle_link_clicked
+    handle_link_clicked,
+    handle_sort_changed,
+    handle_similar_toggled,
+    handle_similar_selected,
 )
 
 
@@ -32,6 +35,8 @@ class OWArticleInsights(CzechJournalsWidgetBase):
     use_custom_body_field = Setting(False, schema_only=True)
     body_field = Setting("", schema_only=True)
     field_mapping = Setting({}, schema_only=True)
+    sort_mode = Setting("default", schema_only=True)
+    show_similar_articles = Setting(False, schema_only=True)
 
     class Inputs:
         corpus = Input("Corpus", Corpus) if Corpus else None
@@ -74,6 +79,15 @@ class OWArticleInsights(CzechJournalsWidgetBase):
 
     def _on_link_clicked(self, url):
         handle_link_clicked(self, url)
+
+    def _on_sort_changed(self):
+        handle_sort_changed(self)
+
+    def _on_similar_toggled(self):
+        handle_similar_toggled(self)
+
+    def _on_similar_selected(self, row):
+        handle_similar_selected(self, row)
 
     def _open_field_mapping_dialog(self):
         if not self.corpus:

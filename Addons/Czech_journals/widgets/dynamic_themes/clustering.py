@@ -259,7 +259,13 @@ def _compute_sentence_embeddings(
     model_name=BERTOPIC_MODEL_NAME,
     batch_size=32,
     use_cache=True,
+    progress_cb=None,
 ):
+    import json
+    import subprocess
+    import sys
+    import tempfile
+
     cache_path = None
     if use_cache:
         cache_dir = _resolve_embedding_cache_dir()
@@ -268,39 +274,63 @@ def _compute_sentence_embeddings(
         ).hexdigest()[:12]
         cache_path = os.path.join(cache_dir, f"emb_{digest}_{len(texts)}.npz")
         if os.path.exists(cache_path):
+            if progress_cb is not None:
+                progress_cb(100)
             return np.load(cache_path)["embeddings"]
 
-    import torch
-    from transformers import AutoModel, AutoTokenizer
-
-    tokenizer = AutoTokenizer.from_pretrained(model_name, local_files_only=True)
-    model = AutoModel.from_pretrained(model_name, local_files_only=True)
-    model.eval()
-
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    model.to(device)
-
-    all_embs = []
-    with torch.no_grad():
-        for start in range(0, len(texts), batch_size):
-            batch = [t[:1000] for t in texts[start : start + batch_size]]
-            enc = tokenizer(
-                batch,
-                padding=True,
-                truncation=True,
-                max_length=256,
-                return_tensors="pt",
-            ).to(device)
-            out = model(**enc)
-            mask = enc["attention_mask"].unsqueeze(-1).expand(out.last_hidden_state.size()).float()
-            summed = torch.sum(out.last_hidden_state * mask, dim=1)
-            counts = torch.clamp(mask.sum(dim=1), min=1e-9)
-            all_embs.append((summed / counts).cpu().numpy())
-
-    mat = normalize(np.vstack(all_embs), norm="l2")
-    if cache_path is not None:
-        np.savez_compressed(cache_path, embeddings=mat)
-    return mat
+    runner = os.path.join(
+        os.path.dirname(os.path.dirname(__file__)),
+        "common",
+        "embed_runner.py",
+    )
+    in_fd, in_path = tempfile.mkstemp(suffix=".json")
+    out_path = cache_path
+    temp_out = False
+    if out_path is None:
+        out_fd, out_path = tempfile.mkstemp(suffix=".npz")
+        os.close(out_fd)
+        temp_out = True
+    try:
+        with os.fdopen(in_fd, "w", encoding="utf-8") as f:
+            json.dump(
+                {"texts": list(texts), "model_name": model_name, "batch_size": int(batch_size)},
+                f,
+                ensure_ascii=False,
+            )
+        kwargs = {
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.PIPE,
+            "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
+        }
+        if sys.platform == "win32":
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        proc = subprocess.Popen([sys.executable, runner, in_path, out_path], **kwargs)
+        for line in proc.stdout:
+            line = line.strip()
+            if line.startswith("PROGRESS:") and progress_cb is not None:
+                try:
+                    progress_cb(int(line.split(":", 1)[1]))
+                except ValueError:
+                    pass
+        stderr_out = proc.stderr.read() if proc.stderr else ""
+        rc = proc.wait()
+        if rc != 0:
+            err = (stderr_out or "").strip()[-800:]
+            raise RuntimeError(f"Embedding subprocess failed (exit {rc}): {err}")
+        return np.load(out_path)["embeddings"]
+    finally:
+        if os.path.exists(in_path):
+            try:
+                os.remove(in_path)
+            except OSError:
+                pass
+        if temp_out and out_path and os.path.exists(out_path):
+            try:
+                os.remove(out_path)
+            except OSError:
+                pass
 
 
 def cluster_target_bertopic(
