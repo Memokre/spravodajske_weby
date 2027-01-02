@@ -10,6 +10,7 @@ INSTALL_REQUIRES = [
     "Orange3-Text>=1.14,<2",
     "AnyQt>=0.2",
     "beautifulsoup4>=4.12",
+    "requests>=2.28",
     "pandas>=2.0,<3",
     "numpy>=1.26,<3",
     "scikit-learn>=1.4,<2",
