@@ -20,22 +20,22 @@ from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 from Addons.Czech_journals.utils.signals import Corpus, table_to_corpus
 
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
-from .universal_matrix.matrix_diagram import UniversalMatrixDiagram
-from .universal_matrix.data_processor import (
+from .universal_cooccurrence_matrix.matrix_diagram import UniversalMatrixDiagram
+from .universal_cooccurrence_matrix.data_processor import (
     detect_matrix_variables,
     get_available_matrix_axes,
     compute_matrix_crosstab,
     count_axis_distinct_values,
 )
-from .universal_matrix.workers import MatrixComputeWorker
-from .universal_matrix.ui_builder import build_matrix_ui
+from .universal_cooccurrence_matrix.workers import MatrixComputeWorker
+from .universal_cooccurrence_matrix.ui_builder import build_matrix_ui
 
 
-class OWUniversalMatrix(CzechJournalsWidgetBase):
+class OWUniversalCooccurrenceMatrix(CzechJournalsWidgetBase):
     name = "Universal Co-occurrence Matrix"
-    help = "widgets/universal_matrix"
+    help = "widgets/universal_cooccurrence_matrix"
     description = "Cross-tabulate interactions across topics, entities, sentiment, sources, and dates."
-    icon = "icons/universal_matrix.svg"
+    icon = "icons/universal_cooccurrence_matrix.svg"
     priority = 72
     category = "Czech Journals"
 

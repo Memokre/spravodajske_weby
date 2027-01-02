@@ -11,8 +11,8 @@ from Orange.data import Table
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsTwoColumnWidget
 from Addons.Czech_journals.utils.signals import Corpus, TopicModelConfig
 from Addons.Czech_journals.utils.corpus import detect_corpus_attributes
-from Addons.Czech_journals.widgets.topicm_labeler.worker import LabelerWorker, TopicModelDownloadWorker
-from Addons.Czech_journals.widgets.topicm_labeler.topic_mapper import build_topic_labels_table
+from Addons.Czech_journals.widgets.topic_map_labeler.worker import LabelerWorker, TopicModelDownloadWorker
+from Addons.Czech_journals.widgets.topic_map_labeler.topic_mapper import build_topic_labels_table
 from Addons.Czech_journals.utils.models import (
     find_topic_model_file,
     get_topic_maps_dir,
@@ -48,11 +48,11 @@ def _classify_model_type(model_name):
     return "Transformer"
 
 
-class OWTopicmLabeler(CzechJournalsTwoColumnWidget):
+class OWTopicMapLabeler(CzechJournalsTwoColumnWidget):
     name = "Topic Map Labeler"
-    help = "widgets/topicm_labeler"
+    help = "widgets/topic_map_labeler"
     description = "Assigns topic labels and exact probability distributions to articles using trained topic models."
-    icon = "icons/topicm_labeler.svg"
+    icon = "icons/topic_map_labeler.svg"
     priority = 30
     category = "Czech Journals"
 

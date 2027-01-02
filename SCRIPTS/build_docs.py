@@ -66,8 +66,8 @@ def discover_widgets():
             continue
         base_name = os.path.basename(py_file)
         slug = base_name.replace("ow_", "").replace(".py", "")
-        if slug == "topic_network":
-            slug = "relationship_explorer"
+        if slug == "relationship_insights":
+            slug = "relationship_insights"
         if info["help"] and info["help"].startswith("widgets/"):
             slug = info["help"].split("widgets/")[1]
         icon_name = os.path.basename(info["icon"]) if info["icon"] else f"{slug}.svg"
@@ -125,28 +125,28 @@ def enhance_images_in_html(html_text):
 
 WIDGET_DEPENDENCIES = {
     "news_scraper": {"mandatory": [], "recommended": []},
-    "db_data_exporter": {"mandatory": [], "recommended": []},
-    "corpus_cleaner": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": []},
-    "lemmatizer": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["corpus_cleaner"]},
-    "ner_labeler": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["corpus_cleaner"]},
+    "database_insights": {"mandatory": [], "recommended": []},
+    "corpus_cleaner": {"mandatory": ["news_scraper", "database_insights"], "recommended": []},
+    "lemmatizer": {"mandatory": ["news_scraper", "database_insights"], "recommended": ["corpus_cleaner"]},
+    "ner_labeler": {"mandatory": ["news_scraper", "database_insights"], "recommended": ["corpus_cleaner"]},
     "ner_cleaner": {"mandatory": ["ner_labeler"], "recommended": []},
     "entity_filter": {"mandatory": ["ner_labeler"], "recommended": ["ner_cleaner"]},
-    "sentiment_labeler": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["corpus_cleaner"]},
+    "sentiment_labeler": {"mandatory": ["news_scraper", "database_insights"], "recommended": ["corpus_cleaner"]},
     "sentiment_filter": {"mandatory": ["sentiment_labeler"], "recommended": []},
     "entity_sentiment_labeler": {"mandatory": ["ner_labeler"], "recommended": ["ner_cleaner"]},
-    "topicm_labeler": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["lemmatizer", "corpus_cleaner"]},
-    "topic_filter": {"mandatory": ["topicm_labeler"], "recommended": []},
-    "topic_insights": {"mandatory": ["topicm_labeler"], "recommended": []},
-    "relationship_explorer": {"mandatory": ["ner_labeler"], "recommended": ["topicm_labeler", "ner_cleaner"]},
-    "relationship_visualizer": {"mandatory": ["relationship_explorer"], "recommended": []},
-    "corpus_attribute_extractor": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["ner_labeler", "topicm_labeler", "sentiment_labeler"]},
-    "universal_matrix": {"mandatory": ["topicm_labeler"], "recommended": ["ner_labeler"]},
-    "universal_distribution_diagram": {"mandatory": ["topicm_labeler", "sentiment_labeler"], "recommended": []},
-    "universal_overtime_graph": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["topicm_labeler", "sentiment_labeler"]},
-    "article_similarity": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["topicm_labeler", "ner_labeler"]},
-    "dynamic_themes": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["article_similarity", "lemmatizer", "corpus_cleaner"]},
+    "topic_map_labeler": {"mandatory": ["news_scraper", "database_insights"], "recommended": ["lemmatizer", "corpus_cleaner"]},
+    "topic_filter": {"mandatory": ["topic_map_labeler"], "recommended": []},
+    "topic_insights": {"mandatory": ["topic_map_labeler"], "recommended": []},
+    "relationship_insights": {"mandatory": ["ner_labeler"], "recommended": ["topic_map_labeler", "ner_cleaner"]},
+    "relationship_visualizer": {"mandatory": ["relationship_insights"], "recommended": []},
+    "corpus_attribute_extractor": {"mandatory": ["news_scraper", "database_insights"], "recommended": ["ner_labeler", "topic_map_labeler", "sentiment_labeler"]},
+    "universal_cooccurrence_matrix": {"mandatory": ["topic_map_labeler"], "recommended": ["ner_labeler"]},
+    "universal_distribution_diagram": {"mandatory": ["topic_map_labeler", "sentiment_labeler"], "recommended": []},
+    "universal_over_time_visual": {"mandatory": ["news_scraper", "database_insights"], "recommended": ["topic_map_labeler", "sentiment_labeler"]},
+    "article_similarity": {"mandatory": ["news_scraper", "database_insights"], "recommended": ["topic_map_labeler", "ner_labeler"]},
+    "dynamic_themes": {"mandatory": ["news_scraper", "database_insights"], "recommended": ["article_similarity", "lemmatizer", "corpus_cleaner"]},
     "dynamic_theme_filter": {"mandatory": ["dynamic_themes"], "recommended": []},
-    "article_insights": {"mandatory": ["news_scraper", "db_data_exporter"], "recommended": ["ner_labeler", "sentiment_labeler", "topicm_labeler"]},
+    "article_insights": {"mandatory": ["news_scraper", "database_insights"], "recommended": ["ner_labeler", "sentiment_labeler", "topic_map_labeler"]},
 }
 
 def build_signals_html(signals_list, signal_type):

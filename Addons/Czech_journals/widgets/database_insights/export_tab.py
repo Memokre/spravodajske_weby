@@ -4,14 +4,14 @@ from AnyQt.QtCore import Qt, QTimer
 from Orange.data.pandas_compat import table_from_frame
 from Addons.Czech_journals.utils import database
 from Addons.Czech_journals.widgets.news_scraper.db_helpers import get_dates_from_ui, build_startup_export_dict
-from Addons.Czech_journals.widgets.db_data_exporter.export_ui import build_export_tab_ui
-from Addons.Czech_journals.widgets.db_data_exporter.export_query import (
+from Addons.Czech_journals.widgets.database_insights.export_ui import build_export_tab_ui
+from Addons.Czech_journals.widgets.database_insights.export_query import (
     ALL_STANZA_POS,
     ALL_MODEL_TASKS,
     build_stanza_export_query,
     build_model_export_query,
 )
-from Addons.Czech_journals.widgets.db_data_exporter.workers import (
+from Addons.Czech_journals.widgets.database_insights.workers import (
     DbExportArticlesWorker,
     DbExportStanzaWorker,
     DbExportModelWorker,

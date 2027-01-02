@@ -13,23 +13,23 @@ from Orange.data import Table
 from Addons.Czech_journals.utils.signals import Corpus, RelationshipTable, to_relationship_table
 
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsWidgetBase
-from .topic_network.relationship_engine import (
+from .relationship_insights.relationship_engine import (
     RelationshipIndexWorker,
     QueryExecutionWorker,
     build_orange_outputs,
     aggregate_by_target
 )
-from .topic_network.node_selector_dialog import NodeSelectorDialog
-from .topic_network.toggle_dropdown import ToggleDropdown
-from .topic_network.results_view import ResultsViewManager
-from .topic_network.ui_builder import build_topic_network_ui
+from .relationship_insights.node_selector_dialog import NodeSelectorDialog
+from .relationship_insights.toggle_dropdown import ToggleDropdown
+from .relationship_insights.results_view import ResultsViewManager
+from .relationship_insights.ui_builder import build_relationship_insights_ui
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
 
-class OWTopicNetwork(CzechJournalsWidgetBase):
+class OWRelationshipInsights(CzechJournalsWidgetBase):
     name = "Relationship Insights"
-    help = "widgets/relationship_explorer"
+    help = "widgets/relationship_insights"
     description = "Explore entity and topic relationships, proximity hops, and shortest paths without canvas overhead."
-    icon = "icons/relationship_explorer.svg"
+    icon = "icons/relationship_insights.svg"
     priority = 76
     category = "Czech Journals"
 
@@ -63,7 +63,7 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
         no_path = Msg("No connecting path found between selected nodes.")
         no_node = Msg("Selected start node is not present in the graph.")
 
-    corpus_requirements = {"any_of": ("topics", "ner"), "check_configdata": False}
+    corpus_requirements = {"any_of": ("topics", "ner", "themes", "sentiment", "author", "source"), "check_configdata": False}
 
     def __init__(self):
         super().__init__()
@@ -77,7 +77,7 @@ class OWTopicNetwork(CzechJournalsWidgetBase):
         self._is_pending = False
 
         self.resize(1150, 680)
-        build_topic_network_ui(self)
+        build_relationship_insights_ui(self)
 
         self._update_visibility()
         self._update_button_labels()

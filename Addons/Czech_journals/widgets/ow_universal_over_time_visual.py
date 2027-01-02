@@ -20,19 +20,19 @@ from Orange.data import Table, Domain, ContinuousVariable, StringVariable
 from Addons.Czech_journals.utils.signals import Corpus, to_corpus_and_table
 
 from Addons.Czech_journals.utils.funcs import mark_workflow_unsaved
-from .universal_overtime_graph.data_processor import (
+from .universal_over_time_visual.data_processor import (
     detect_timeline_variables,
     get_available_timeline_targets,
     process_universal_timeline
 )
-from .universal_overtime_graph.workers import TimelineComputeWorker
-from .universal_overtime_graph.ui_builder import build_overtime_ui
+from .universal_over_time_visual.workers import TimelineComputeWorker
+from .universal_over_time_visual.ui_builder import build_overtime_ui
 from Addons.Czech_journals.widgets.common.style import P
 
 
-class OWUniversalOverTimeGraph(CzechJournalsWidgetBase):
+class OWUniversalOverTimeVisual(CzechJournalsWidgetBase):
     name = "Universal Over Time Visual"
-    help = "widgets/universal_overtime_graph"
+    help = "widgets/universal_over_time_visual"
     description = "Visualize trends over time across topics, sentiment, entities, and sources."
     icon = "icons/topic_trends.svg"
     priority = 74

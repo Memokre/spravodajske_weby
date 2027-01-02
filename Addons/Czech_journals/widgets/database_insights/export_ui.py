@@ -6,7 +6,7 @@ from AnyQt.QtWidgets import (
 )
 from AnyQt.QtCore import QDate, Qt, pyqtSignal
 from Orange.widgets import gui
-from Addons.Czech_journals.widgets.db_data_exporter.toggle_dropdown import ToggleDropdown
+from Addons.Czech_journals.widgets.database_insights.toggle_dropdown import ToggleDropdown
 from Addons.Czech_journals.widgets.common.style import style_button_primary, style_button_info, style_button_utility, P
 
 

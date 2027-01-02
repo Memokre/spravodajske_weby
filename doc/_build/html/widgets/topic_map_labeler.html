@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Topic Map Labeler</title>
+    <link rel="stylesheet" href="../_static/help_style.css">
+</head>
+<body>
+    <aside id="sidebar">
+        <div class="sidebar-header">
+            <a href="../index.html" class="brand-title">
+                <img src="../_static/icons/category.svg" alt="Czech Journals Icon">
+                <span>Czech Journals</span>
+            </a>
+            <a href="../Czech_Journals_Documentation.pdf" class="sidebar-pdf-btn" target="_blank" title="Open PDF Documentation">PDF</a>
+        </div>
+        <nav class="sidebar-menu">
+            <ul class="sidebar-nav-list">
+                <li class="sidebar-nav-item"><a href="article_insights.html"><img src="../_static/icons/article_insights.svg" alt=""><span>Article Insights</span></a></li>
+<li class="sidebar-nav-item"><a href="article_similarity.html"><img src="../_static/icons/article_similarity.svg" alt=""><span>Article Similarity</span></a></li>
+<li class="sidebar-nav-item"><a href="corpus_attribute_extractor.html"><img src="../_static/icons/corpus_attribute_extractor.svg" alt=""><span>Corpus Attribute Extractor</span></a></li>
+<li class="sidebar-nav-item"><a href="corpus_cleaner.html"><img src="../_static/icons/corpus_cleaner.svg" alt=""><span>Corpus Cleaner</span></a></li>
+<li class="sidebar-nav-item"><a href="data_transformer.html"><img src="../_static/icons/data_transformer.svg" alt=""><span>Data Transformer</span></a></li>
+<li class="sidebar-nav-item"><a href="database_insights.html"><img src="../_static/icons/database_insights.svg" alt=""><span>Database Insights</span></a></li>
+<li class="sidebar-nav-item"><a href="dynamic_theme_filter.html"><img src="../_static/icons/dynamic_theme_filter.svg" alt=""><span>Dynamic Theme Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="dynamic_themes.html"><img src="../_static/icons/dynamic_themes.svg" alt=""><span>Dynamic Themes</span></a></li>
+<li class="sidebar-nav-item"><a href="entity_filter.html"><img src="../_static/icons/entity_filter.svg" alt=""><span>Entity Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="entity_sentiment_labeler.html"><img src="../_static/icons/entity_sentiment_labeler.svg" alt=""><span>Entity Sentiment Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="lemmatizer.html"><img src="../_static/icons/lemmatizer.svg" alt=""><span>Lemmatizer</span></a></li>
+<li class="sidebar-nav-item"><a href="ner_cleaner.html"><img src="../_static/icons/ner_cleaner.svg" alt=""><span>NER Cleaner</span></a></li>
+<li class="sidebar-nav-item"><a href="ner_labeler.html"><img src="../_static/icons/ner_labeler.svg" alt=""><span>NER Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="news_scraper.html"><img src="../_static/icons/news_scraper.svg" alt=""><span>News Scraper</span></a></li>
+<li class="sidebar-nav-item"><a href="relationship_insights.html"><img src="../_static/icons/relationship_insights.svg" alt=""><span>Relationship Insights</span></a></li>
+<li class="sidebar-nav-item"><a href="relationship_visualizer.html"><img src="../_static/icons/network_graph.svg" alt=""><span>Relationship Visualizer</span></a></li>
+<li class="sidebar-nav-item"><a href="sentiment_filter.html"><img src="../_static/icons/sentiment_filter.svg" alt=""><span>Sentiment Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="sentiment_labeler.html"><img src="../_static/icons/sentiment_labeler.svg" alt=""><span>Sentiment Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="topic_filter.html"><img src="../_static/icons/topic_filter.svg" alt=""><span>Topic Filter</span></a></li>
+<li class="sidebar-nav-item"><a href="topic_insights.html"><img src="../_static/icons/topic_insights.svg" alt=""><span>Topic Insights</span></a></li>
+<li class="sidebar-nav-item active"><a href="topic_map_labeler.html"><img src="../_static/icons/topic_map_labeler.svg" alt=""><span>Topic Map Labeler</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_cooccurrence_matrix.html"><img src="../_static/icons/universal_cooccurrence_matrix.svg" alt=""><span>Universal Co-occurrence Matrix</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_distribution_diagram.html"><img src="../_static/icons/distribution_diagram.svg" alt=""><span>Universal Distribution Diagram</span></a></li>
+<li class="sidebar-nav-item"><a href="universal_over_time_visual.html"><img src="../_static/icons/topic_trends.svg" alt=""><span>Universal Over Time Visual</span></a></li>
+            </ul>
+        </nav>
+    </aside>
+
+    <main id="main-content">
+        <section class="hero-card">
+            <div class="hero-icon">
+                <img src="../_static/icons/topic_map_labeler.svg" alt="Topic Map Labeler Icon">
+            </div>
+            <div class="hero-body">
+                <div class="hero-header-row">
+                    <h1 class="hero-title">Topic Map Labeler</h1>
+                </div>
+                <p class="hero-description">Assigns topic labels and exact probability distributions to articles using trained topic models.</p>
+            </div>
+        </section>
+
+        <section class="signals-container">
+            <div class="signal-group">
+                <span class="signal-label">Inputs:</span>
+                <span class="signal-pill input" title="An Orange Corpus containing cleaned/lemmatized Czech text (`filtered_content`, `lemmatized`, or body text).">Corpus</span>
+            </div>
+            <div class="signal-group">
+                <span class="signal-label">Outputs:</span>
+                <span class="signal-pill output" title="*(Default)* The input Corpus enriched with `TOPICS` JSON and dominant topic columns.">Corpus</span> <span class="signal-pill output" title="Summary table of discovered topics and label mappings.">Topic Labels Data</span> <span class="signal-pill output" title="Active `TopicModelConfig` metadata passed downstream to **Topic Insights**.">Model Config</span>
+            </div>
+        </section>
+
+        <section class="depends-container">
+            <div class="depends-group">
+                <span class="depends-label">Depends On:</span>
+                <a href="news_scraper.html" class="signal-pill depends-mandatory" title="Mandatory upstream dependency">News Scraper</a> <a href="database_insights.html" class="signal-pill depends-mandatory" title="Mandatory upstream dependency">Database Insights</a> <a href="lemmatizer.html" class="signal-pill depends-recommended" title="Recommended upstream dependency">Lemmatizer</a> <a href="corpus_cleaner.html" class="signal-pill depends-recommended" title="Recommended upstream dependency">Corpus Cleaner</a>
+            </div>
+        </section>
+
+        <article class="article-content">
+            <h2>Description</h2>
+<p>The <strong>Topic Map Labeler</strong> widget applies local Gensim (LDA) or Tomotopy (CTM/PAM) topic models to an incoming corpus, maps raw model topic IDs to human-readable labels, and caches results for fast repeated runs.</p>
+<h3>Settings</h3>
+<ul>
+<li><strong>Model</strong>: Select from installed topic models (or click <strong>Download Model</strong> if not yet downloaded locally).</li>
+<li><strong>Confidence Threshold (%)</strong>: Minimum topic probability required to assign a topic to an article.</li>
+<li><strong>Topic Granularity</strong>: Switch between <code>SPECIFIC</code> (fine-grained subtopics) and <code>GENERAL</code> (broader topic groups).</li>
+<li><strong>Include secondary topics</strong>: Retains non-dominant topics above the confidence threshold alongside the primary topic.</li>
+<li><strong>Ignore 'Datový šum' mapping</strong>: Excludes noise/stop-topic mappings from assigned article labels.</li>
+<li><strong>MULTITHREAD / THREADS</strong>: Enables parallel inference across multiple worker threads (<code>1–16</code>).</li>
+<li><strong>APPLY MODEL</strong>: Runs topic inference and emits the enriched Corpus, Topic Labels Data, and Model Config.</li>
+</ul>
+<h3>Example</h3>
+<p>Connect <strong>Corpus Cleaner</strong> → <strong>Topic Map Labeler</strong>, choose a model and <code>Confidence Threshold (%)</code>, click <strong>APPLY MODEL</strong>, and pass the <code>Corpus</code> + <code>Model Config</code> outputs to <strong>Topic Insights</strong> or <strong>Topic Filter</strong>.</p>
+
+        </article>
+    </main>
+
+    <div id="lightbox-modal">
+        <span id="lightbox-close">&times;</span>
+        <img id="lightbox-img" src="" alt="Enlarged view">
+    </div>
+
+    <script src="../_static/help.js"></script>
+</body>
+</html>

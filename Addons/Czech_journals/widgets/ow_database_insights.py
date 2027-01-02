@@ -9,21 +9,21 @@ from Addons.Czech_journals.utils.signals import Corpus, HAS_CORPUS as TRY_CORPUS
 from Addons.Czech_journals.widgets.core_ui import CzechJournalsTabbedWidget
 from Addons.Czech_journals.utils import database
 from Addons.Czech_journals.utils import funcs
-from Addons.Czech_journals.widgets.db_data_exporter.export_tab import ExportTab
-from Addons.Czech_journals.widgets.db_data_exporter.maintenance_tab import MaintenanceTab
-from Addons.Czech_journals.widgets.db_data_exporter.article_maintenance_tab import ArticleMaintenanceTab
-from Addons.Czech_journals.widgets.db_data_exporter.on_start_tab import OnStartTab
-from Addons.Czech_journals.widgets.db_data_exporter.startup_executor import execute_startup_export
+from Addons.Czech_journals.widgets.database_insights.export_tab import ExportTab
+from Addons.Czech_journals.widgets.database_insights.maintenance_tab import MaintenanceTab
+from Addons.Czech_journals.widgets.database_insights.article_maintenance_tab import ArticleMaintenanceTab
+from Addons.Czech_journals.widgets.database_insights.on_start_tab import OnStartTab
+from Addons.Czech_journals.widgets.database_insights.startup_executor import execute_startup_export
 
 
-class OWDbDataExporter(CzechJournalsTabbedWidget):
+class OWDatabaseInsights(CzechJournalsTabbedWidget):
     name = "Database Insights"
     description = "Exports articles from local database to Orange Data/Corpus and manages database cache & defragmentation."
-    icon = "icons/db_data_exporter.svg"
+    icon = "icons/database_insights.svg"
     priority = 11
     category = "Czech Journals"
     keywords = ["database", "db", "insights", "export", "cache", "vacuum", "defragment", "czech"]
-    help = "widgets/db_data_exporter"
+    help = "widgets/database_insights"
 
     want_main_area = False
     resizing_enabled = True
@@ -195,4 +195,4 @@ class OWDbDataExporter(CzechJournalsTabbedWidget):
 
 if __name__ == "__main__":
     from Orange.widgets.utils.widgetpreview import WidgetPreview
-    WidgetPreview(OWDbDataExporter).run()
+    WidgetPreview(OWDatabaseInsights).run()

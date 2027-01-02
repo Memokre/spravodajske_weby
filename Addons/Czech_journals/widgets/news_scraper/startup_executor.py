@@ -1,6 +1,6 @@
 import datetime
 import calendar
-from Addons.Czech_journals.widgets.db_data_exporter.startup_executor import StartupExportWorker
+from Addons.Czech_journals.widgets.database_insights.startup_executor import StartupExportWorker
 
 
 def _safe_int(val, default, lo=None, hi=None):

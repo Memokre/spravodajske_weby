@@ -8,7 +8,7 @@ from Orange.widgets import gui
 from .toggle_dropdown import ToggleDropdown
 from Addons.Czech_journals.widgets.common.style import P, build_card
 
-def build_topic_network_ui(w):
+def build_relationship_insights_ui(w):
     w.controlArea.layout().setContentsMargins(8, 8, 8, 8)
 
     w.main_h_layout = QHBoxLayout()

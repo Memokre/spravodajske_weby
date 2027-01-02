@@ -8,8 +8,8 @@ from AnyQt.QtWidgets import (
 from Orange.widgets import gui
 
 from Addons.Czech_journals.utils import database
-from Addons.Czech_journals.widgets.db_data_exporter.toggle_dropdown import ToggleDropdown
-from Addons.Czech_journals.widgets.db_data_exporter.workers import DbStatsWorker
+from Addons.Czech_journals.widgets.database_insights.toggle_dropdown import ToggleDropdown
+from Addons.Czech_journals.widgets.database_insights.workers import DbStatsWorker
 from Addons.Czech_journals.widgets.news_scraper.db_helpers import get_dates_from_ui
 from Addons.Czech_journals.widgets.news_scraper.stats_tab import (
     StatsWorker,
@@ -265,7 +265,7 @@ class ArticleMaintenanceTab(QWidget):
             QMessageBox.Yes | QMessageBox.No,
         )
         if confirm == QMessageBox.Yes:
-            from Addons.Czech_journals.widgets.db_data_exporter.workers import DbDeleteArticlesWorker
+            from Addons.Czech_journals.widgets.database_insights.workers import DbDeleteArticlesWorker
             start, end = self.get_dates()
             self._del_worker = DbDeleteArticlesWorker(selected_doms, start, end)
             self._del_worker.finished.connect(self._on_articles_deleted)

@@ -212,7 +212,7 @@ class LabelerWorker(QThread):
             results = []
             if all_data:
                 self.log_msg.emit(f"Loading {self.model_name} model into memory and inferring {len(all_data)} articles...")
-                worker_script = os.path.join(self.widgets_dir, "topicm_labeler", "topic_inference_worker.py")
+                worker_script = os.path.join(self.widgets_dir, "topic_map_labeler", "topic_inference_worker.py")
                 level_arg = "super" if (self.model_name == "PAM" and self.topic_map_mode == 1) else "sub"
                 cmd = [sys.executable, worker_script, model_file, self.model_name, str(self.threshold), level_arg, str(self.num_threads)]
 
